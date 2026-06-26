@@ -1,0 +1,208 @@
+package config
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+
+	"github.com/BurntSushi/toml"
+	"github.com/carloslimasis/grimoire/internal/secret"
+)
+
+type Config struct {
+	Formats              []string `toml:"formats"`
+	LibraryDir           string   `toml:"library_dir"`
+	DelayBetweenRequests int      `toml:"delay_between_requests_seconds"`
+}
+
+type Credentials struct {
+	Manning      PlatformCredentials     `toml:"manning"`
+	Pragprog     PlatformCredentials     `toml:"pragprog"`
+	CasaDoCodigo CasaDoCodigoCredentials `toml:"casa_do_codigo"`
+	HumbleBundle HumbleCredentials       `toml:"humble_bundle"`
+}
+
+type PlatformCredentials struct {
+	Email    string `toml:"email"`
+	Password string `toml:"password"`
+}
+
+// CasaDoCodigoCredentials uses an order number as the password (first purchase
+// order number is the default; can be changed on the library portal).
+type CasaDoCodigoCredentials struct {
+	Email       string `toml:"email"`
+	OrderNumber string `toml:"order_number"`
+}
+
+// HumbleCredentials holds the session cookie copied from a browser and the
+// per-bundle order keys. Humble Bundle's API requires the _simpleauth_sess
+// cookie; grimoire reads it from the browser instead of automating login,
+// because Humble's anti-bot stack makes scripted login brittle.
+type HumbleCredentials struct {
+	OrderKeys     []string `toml:"order_keys"`
+	SessionCookie string   `toml:"session_cookie"`
+}
+
+// secretField describes one sensitive credential field: where to read/write it
+// in the Credentials struct and what account name to use in the OS keychain.
+type secretField struct {
+	account string
+	get     func(*Credentials) string
+	set     func(*Credentials, string)
+}
+
+// secretStore is the indirection between LoadCredentials/SaveCredentials and
+// the OS keychain. It is a package-level var so tests can swap in an
+// in-memory implementation; production code never mutates it.
+var secretStore secret.Store = secret.OSStore{}
+
+// secretFields enumerates every sensitive value that should live in the
+// keychain rather than credentials.toml. Order doesn't matter.
+var secretFields = []secretField{
+	{
+		account: "manning.password",
+		get:     func(c *Credentials) string { return c.Manning.Password },
+		set:     func(c *Credentials, v string) { c.Manning.Password = v },
+	},
+	{
+		account: "pragprog.password",
+		get:     func(c *Credentials) string { return c.Pragprog.Password },
+		set:     func(c *Credentials, v string) { c.Pragprog.Password = v },
+	},
+	{
+		account: "casa_do_codigo.order_number",
+		get:     func(c *Credentials) string { return c.CasaDoCodigo.OrderNumber },
+		set:     func(c *Credentials, v string) { c.CasaDoCodigo.OrderNumber = v },
+	},
+	{
+		account: "humble_bundle.session_cookie",
+		get:     func(c *Credentials) string { return c.HumbleBundle.SessionCookie },
+		set:     func(c *Credentials, v string) { c.HumbleBundle.SessionCookie = v },
+	},
+}
+
+// Dir returns the grimoire config directory, resolving to the OS-appropriate
+// location:
+//   - Linux:   ~/.config/grimoire
+//   - macOS:   ~/Library/Application Support/grimoire
+//   - Windows: %APPDATA%\grimoire
+//
+// If both os.UserConfigDir and os.UserHomeDir fail (extremely rare — neither
+// HOME/USERPROFILE nor APPDATA set), falls back to a relative path in the cwd.
+func Dir() string {
+	if dir, err := os.UserConfigDir(); err == nil {
+		return filepath.Join(dir, "grimoire")
+	}
+	if home, err := os.UserHomeDir(); err == nil {
+		return filepath.Join(home, ".config", "grimoire")
+	}
+	return ".grimoire"
+}
+
+// defaultLibraryDir returns the OS-appropriate default for where books land.
+// We use ~/Books/grimoire on every platform; on Windows that becomes
+// C:\Users\<user>\Books\grimoire.
+func defaultLibraryDir() string {
+	if home, err := os.UserHomeDir(); err == nil {
+		return filepath.Join(home, "Books", "grimoire")
+	}
+	return "grimoire-books"
+}
+
+func Load() (*Config, error) {
+	path := filepath.Join(Dir(), "config.toml")
+	cfg := &Config{
+		Formats:              []string{"epub", "pdf"},
+		LibraryDir:           defaultLibraryDir(),
+		DelayBetweenRequests: 2,
+	}
+	if _, err := os.Stat(path); os.IsNotExist(err) {
+		return cfg, nil
+	}
+	if _, err := toml.DecodeFile(path, cfg); err != nil {
+		return nil, fmt.Errorf("reading config: %w", err)
+	}
+	return cfg, nil
+}
+
+// LoadCredentials reads non-sensitive fields from credentials.toml and
+// overlays any sensitive fields found in the OS keychain. Missing keychain
+// entries leave the toml value in place (legacy / fallback path).
+func LoadCredentials() (*Credentials, error) {
+	path := filepath.Join(Dir(), "credentials.toml")
+	creds := &Credentials{}
+	if _, err := os.Stat(path); err == nil {
+		if _, err := toml.DecodeFile(path, creds); err != nil {
+			return nil, fmt.Errorf("reading credentials: %w", err)
+		}
+	}
+
+	for _, f := range secretFields {
+		v, err := secretStore.Get(f.account)
+		if err == nil {
+			f.set(creds, v)
+		}
+		// ErrNotFound and ErrUnavailable both fall through to whatever was
+		// in toml; no error is propagated because keychain is best-effort.
+	}
+	return creds, nil
+}
+
+// SaveCredentials writes sensitive fields to the OS keychain and the rest to
+// credentials.toml. If the keychain is unavailable, the sensitive fields are
+// left in the toml file as a fallback and the returned slice lists the
+// platforms whose secrets ended up on disk so callers can warn the user.
+func SaveCredentials(creds *Credentials) (fallbackToFile []string, err error) {
+	toFile := *creds
+
+	for _, f := range secretFields {
+		val := f.get(creds)
+		if val == "" {
+			// Empty means "no credential" — clear any stale keychain entry.
+			_ = secretStore.Delete(f.account)
+			continue
+		}
+		if setErr := secretStore.Set(f.account, val); setErr != nil {
+			if errors.Is(setErr, secret.ErrUnavailable) {
+				fallbackToFile = append(fallbackToFile, f.account)
+				continue // leave value in toFile so it lands in the toml file
+			}
+			return nil, fmt.Errorf("saving %s to keychain: %w", f.account, setErr)
+		}
+		f.set(&toFile, "") // keychain has it; keep it out of the file
+	}
+
+	if err := writeCredentialsFile(&toFile); err != nil {
+		return nil, err
+	}
+	return fallbackToFile, nil
+}
+
+func writeCredentialsFile(creds *Credentials) error {
+	dir := Dir()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("creating config dir: %w", err)
+	}
+	path := filepath.Join(dir, "credentials.toml")
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return fmt.Errorf("opening credentials file: %w", err)
+	}
+	defer f.Close()
+	return toml.NewEncoder(f).Encode(creds)
+}
+
+func SaveConfig(cfg *Config) error {
+	dir := Dir()
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("creating config dir: %w", err)
+	}
+	path := filepath.Join(dir, "config.toml")
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o644)
+	if err != nil {
+		return fmt.Errorf("opening config file: %w", err)
+	}
+	defer f.Close()
+	return toml.NewEncoder(f).Encode(cfg)
+}

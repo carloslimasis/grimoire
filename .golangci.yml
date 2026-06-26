@@ -1,0 +1,70 @@
+version: "2"
+
+# Linter selection: standard set + extras chosen for a small Go CLI.
+# - "standard" gives us errcheck, govet, ineffassign, staticcheck, unused
+# - extras target error-handling correctness, perf hints, and stale code
+linters:
+  default: standard
+  enable:
+    - bodyclose      # warns when an *http.Response.Body is not Close()d
+    - copyloopvar    # post-Go 1.22 loop-var capture nit
+    - errorlint      # catches `err == X` instead of errors.Is / errors.As
+    - gocritic       # bundle of diagnostic + style + perf checks
+    - misspell       # typos in identifiers, comments, strings
+    - noctx          # http.NewRequest without context.Context
+    - nolintlint     # keep //nolint directives honest (linter name + reason)
+    - prealloc       # suggest make([]T, 0, n) when len is known
+    - revive         # community fork of golint; cheap style checks
+    - unconvert      # removes redundant type conversions
+    - unparam        # finds unused params and always-same return values
+    - usestdlibvars  # replace magic strings (e.g., "GET" → http.MethodGet)
+  settings:
+    errcheck:
+      # Ignoring the return of Close() in a defer is idiomatic in Go —
+      # nothing useful to do with the error when releasing a resource. Same
+      # for cleanup os.Remove on temp files we're already discarding.
+      exclude-functions:
+        - (io.Closer).Close
+        - (*os.File).Close
+        - (*net/http.Response).Body.Close
+        - (*github.com/go-rod/rod.Page).Close
+        - os.Remove
+    gocritic:
+      enabled-tags:
+        - diagnostic
+        - style
+        - performance
+      disabled-checks:
+        - ifElseChain  # often clearer than a switch for 2-3 cases
+        - hugeParam    # micro-opt at readability cost
+        - rangeValCopy # same
+    revive:
+      rules:
+        - name: var-naming
+        - name: indent-error-flow
+        - name: error-return
+        - name: error-naming
+        - name: errorf
+        - name: context-as-argument
+        - name: unexported-return
+  exclusions:
+    presets:
+      - comments           # accept missing comments on exported X
+      - std-error-handling # accept the usual stdlib err-handling forms
+    rules:
+      - path: _test\.go
+        linters:
+          - errcheck
+          - unparam
+          - noctx
+
+# Formatters run separately from linters in v2; this gives us a single source
+# of truth instead of having `make fmt` (gofmt) and lint disagree.
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

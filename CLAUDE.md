@@ -1,0 +1,56 @@
+# Working on grimoire
+
+Conventions, layout, and useful commands for contributors (human and AI).
+
+## Layout
+
+| Path | Purpose |
+|---|---|
+| `cmd/` | Cobra commands (`sync`, `list`, `config`) |
+| `internal/config/` | TOML credentials file + OS keychain split |
+| `internal/download/` | Generic HTTP downloader with retry and a progress UI |
+| `internal/platform/<name>/` | One package per ebook store |
+| `internal/platform/platform.go` | The `Platform` interface every store implements |
+| `internal/secret/` | OS keychain abstraction (with an in-memory implementation for tests) |
+| `internal/ui/` | Lipgloss output helpers |
+| `docs/adr/` | Architecture decision records — read these for *why* something is the way it is |
+| `CONTEXT.md` | Domain glossary — start here to learn what the words mean |
+
+## Common commands
+
+| Task | Command |
+|---|---|
+| Build | `make build` |
+| Tests | `make test` (fast) or `make cover` (with coverage) |
+| Lint | `make lint` (golangci-lint v2, configured in `.golangci.yml`) |
+| Vulnerability scan | `make vuln` (govulncheck) |
+| Dead code | `make deadcode` |
+| All-in-one | `make audit` (test + lint + vuln + deadcode) |
+| Install dev tools | `make tools` (golangci-lint, govulncheck, deadcode) |
+| Format | `make fmt` |
+
+CI runs `make audit` on every PR — don't merge red.
+
+## Conventions
+
+- **Go version** is pinned in `mise.toml`. Use `mise install` to match.
+- **URLs that we scrape** should be package-level `var` (not `const`) so tests can repoint them at `httptest.NewServer`.
+- **HTTP requests** use `http.NewRequestWithContext` and `http.NoBody` — lint enforces both (`noctx`, `gocritic/httpNoBody`).
+- **Octal file modes** use Go 1.13+ syntax: `0o600`, `0o755` (enforced by `gocritic/octalLiteral`).
+- **Errors**: use `errors.Is` / `errors.As`, never `err == X` (enforced by `errorlint`).
+- **No browser, no keychain, no network in tests.** Use `httptest`, an in-memory `secret.Store`, and hand-rolled fakes for the `Platform` interface.
+- **Browser-based platforms** (`pragprog`, `casadocodigo`) follow a *launch-work-close* pattern in `New()` so we never hold two Rod browsers concurrently — they invalidate each other's sessions. See ADR-0001.
+
+## Adding a new platform
+
+1. Create `internal/platform/<name>/<name>.go` implementing `platform.Platform` (`Name`, `Books`, `Download`).
+2. Wire it into `cmd/sync.go` `buildPlatforms`.
+3. Add `<name>_test.go` exercising `Books()` and `Download()` via `httptest.NewServer`.
+4. Document the scraping strategy in `CONTEXT.md` and add an ADR if the approach is non-obvious.
+
+## Adding a new secret field
+
+1. Add the field to the relevant struct in `internal/config/config.go`.
+2. Append an entry to `secretFields` so it's routed to the keychain automatically.
+3. Update the wizard in `cmd/config.go` to prompt for it.
+4. Update the README example and `CONTEXT.md`.

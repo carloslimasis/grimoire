@@ -1,0 +1,37 @@
+# Build artifacts
+/grimoire
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+
+# Coverage
+coverage.out
+coverage.html
+
+# goreleaser snapshot/release output
+/dist/
+
+# IDE / editor
+/.vscode/
+/.idea/
+*.swp
+*.swo
+*~
+
+# OS junk
+.DS_Store
+Thumbs.db
+
+# Claude Code / agent local state
+/.claude/
+/.ai-jail
+
+# Local credentials never belong in the repo (they live in
+# ~/.config/grimoire/credentials.toml). This is defence-in-depth in case
+# someone drops a copy into the working tree while debugging.
+credentials.toml
+*.bak
+*.bak.*

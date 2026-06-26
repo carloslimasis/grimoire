@@ -1,0 +1,95 @@
+version: 2
+
+project_name: grimoire
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: grimoire
+    main: .
+    binary: grimoire
+    env:
+      - CGO_ENABLED=0 # produce static binaries; nothing here needs cgo
+    goos:
+      - linux
+      - darwin
+      - windows
+    goarch:
+      - amd64
+      - arm64
+    ignore:
+      # Rod's Chromium download story on windows/arm64 is patchy and we have
+      # no test coverage there. Drop the combination until someone asks for it.
+      - goos: windows
+        goarch: arm64
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X github.com/carloslimasis/grimoire/cmd.Version={{.Version}}
+
+archives:
+  - id: default
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: >-
+      {{ .ProjectName }}_
+      {{- .Version }}_
+      {{- .Os }}_
+      {{- if eq .Arch "amd64" }}x86_64
+      {{- else }}{{ .Arch }}{{ end }}
+    files:
+      - LICENSE
+      - README.md
+      - CONTEXT.md
+
+checksum:
+  name_template: checksums.txt
+  algorithm: sha256
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot-{{ .ShortCommit }}"
+
+changelog:
+  sort: asc
+  use: github
+  filters:
+    exclude:
+      - "^docs:"
+      - "^test:"
+      - "^chore:"
+      - "^ci:"
+      - "^style:"
+      - "^refactor:"
+      - "Merge pull request"
+      - "Merge branch"
+  groups:
+    - title: Features
+      regexp: "^.*feat[(\\w)]*:+.*$"
+      order: 0
+    - title: Bug fixes
+      regexp: "^.*fix[(\\w)]*:+.*$"
+      order: 1
+    - title: Performance
+      regexp: "^.*perf[(\\w)]*:+.*$"
+      order: 2
+    - title: Other
+      order: 999
+
+release:
+  github:
+    owner: carloslimasis
+    name: grimoire
+  draft: false
+  prerelease: auto # rc/beta/alpha tags become pre-releases automatically
+  mode: replace
+  header: |
+    ## grimoire {{ .Tag }}
+
+    Download your purchased ebooks from Manning, Pragprog, Casa do Código, and Humble Bundle.
+  footer: |
+    ---
+    **Full changelog**: https://github.com/carloslimasis/grimoire/compare/{{ .PreviousTag }}...{{ .Tag }}
