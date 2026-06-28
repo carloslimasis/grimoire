@@ -10,6 +10,7 @@ import (
 
 	"github.com/carloslimasis/grimoire/internal/config"
 	"github.com/carloslimasis/grimoire/internal/download"
+	"github.com/carloslimasis/grimoire/internal/notify"
 	"github.com/carloslimasis/grimoire/internal/platform"
 	"github.com/carloslimasis/grimoire/internal/platform/casadocodigo"
 	"github.com/carloslimasis/grimoire/internal/platform/humblebundle"
@@ -58,32 +59,52 @@ func runSync(cmd *cobra.Command, args []string) error {
 	}
 	delay := time.Duration(cfg.DelayBetweenRequests) * time.Second
 
+	stats := make([]platformStats, 0, len(platforms))
 	for _, p := range platforms {
-		if err := syncPlatform(ctx, p, cfg, delay); err != nil {
+		s, err := syncPlatform(ctx, p, cfg, delay)
+		if err != nil {
 			ui.Failure(fmt.Sprintf("%s: %v", p.Name(), err))
+			// Record a fully-failed platform so the post-sync summary still
+			// mentions it (a fetch-library failure isn't per-book but the
+			// notification should still surface that the platform didn't run).
+			s.Name = p.Name()
+			s.FetchError = true
 		}
+		stats = append(stats, s)
 	}
+
+	sendNotification(ctx, cfg.Notifications.Channel, stats)
 	return nil
 }
 
-func syncPlatform(ctx context.Context, p platform.Platform, cfg *config.Config, delay time.Duration) error {
+// platformStats aggregates one platform's outcome so the post-sync
+// notification can describe the whole run on one line.
+type platformStats struct {
+	Name       string
+	Downloaded int
+	Skipped    int
+	Failed     int
+	FetchError bool // true when the platform's library fetch itself failed
+}
+
+func syncPlatform(ctx context.Context, p platform.Platform, cfg *config.Config, delay time.Duration) (platformStats, error) {
 	ui.Header(fmt.Sprintf("Syncing %s...", ui.Platform(p.Name())))
+	stats := platformStats{Name: p.Name()}
 
 	ui.Step("fetching library...")
 	books, err := p.Books(ctx)
 	if err != nil {
-		return fmt.Errorf("fetching library: %w", err)
+		return stats, fmt.Errorf("fetching library: %w", err)
 	}
 	ui.Step(fmt.Sprintf("found %d books", len(books)))
 
-	var downloaded, skipped, failed int
 	var failures []string
 
 	for _, book := range books {
 		format := pickFormat(book.Formats, cfg.Formats)
 		if format == "" {
 			ui.Skip(fmt.Sprintf("%s %s", book.Title, ui.Dim("(no preferred format)")))
-			skipped++
+			stats.Skipped++
 			continue
 		}
 
@@ -92,7 +113,7 @@ func syncPlatform(ctx context.Context, p platform.Platform, cfg *config.Config, 
 		if !forceDownload {
 			if _, err := os.Stat(destPath); err == nil {
 				ui.Skip(book.Title)
-				skipped++
+				stats.Skipped++
 				continue
 			}
 		}
@@ -104,18 +125,74 @@ func syncPlatform(ctx context.Context, p platform.Platform, cfg *config.Config, 
 		if err != nil {
 			ui.Failure(fmt.Sprintf("%s (after %d attempts: %v)", book.Title, attempts, err))
 			failures = append(failures, book.Title)
-			failed++
+			stats.Failed++
 		} else {
 			ui.Success(book.Title)
-			downloaded++
+			stats.Downloaded++
 		}
 
 		time.Sleep(delay)
 	}
 
-	ui.SyncSummary(p.Name(), downloaded, skipped, failed)
+	ui.SyncSummary(p.Name(), stats.Downloaded, stats.Skipped, stats.Failed)
 	ui.FailureSummary(failures)
-	return nil
+	return stats, nil
+}
+
+// sendNotification posts a one-line summary to the configured channel. An
+// empty channel is a silent no-op. The send is best-effort: failures are
+// surfaced as a local warning so the user can fix the channel URL, but
+// they never fail the sync.
+func sendNotification(ctx context.Context, channel string, stats []platformStats) {
+	sender := notify.New(channel)
+	if !sender.Enabled() {
+		return
+	}
+	msg, priority := summariseRun(stats)
+	if err := sender.Send(ctx, msg, priority); err != nil {
+		ui.Warning(fmt.Sprintf("notification failed: %v", err))
+	}
+}
+
+// summariseRun renders the run into a one-line summary and picks a
+// priority. A boring run (nothing downloaded, nothing failed) is sent
+// at Low priority so the user can silence weekly ticks without losing
+// the loud ones that actually report new books or failures.
+func summariseRun(stats []platformStats) (string, notify.Priority) {
+	var totalDl, totalFail int
+	parts := make([]string, 0, len(stats))
+	for _, s := range stats {
+		switch {
+		case s.FetchError:
+			parts = append(parts, fmt.Sprintf("%s !fetch", s.Name))
+			totalFail++
+		case s.Downloaded == 0 && s.Failed == 0:
+			// Omit silent platforms from the per-platform breakdown to keep
+			// the line short; the "no changes" branch below handles the
+			// all-quiet case.
+		default:
+			seg := fmt.Sprintf("%s +%d", s.Name, s.Downloaded)
+			if s.Failed > 0 {
+				seg += fmt.Sprintf(" (%d fail)", s.Failed)
+			}
+			parts = append(parts, seg)
+		}
+		totalDl += s.Downloaded
+		totalFail += s.Failed
+	}
+
+	if totalDl == 0 && totalFail == 0 {
+		return fmt.Sprintf("no changes (%s)", joinPlatformNames(stats)), notify.PriorityLow
+	}
+	return strings.Join(parts, ", "), notify.PriorityDefault
+}
+
+func joinPlatformNames(stats []platformStats) string {
+	names := make([]string, 0, len(stats))
+	for _, s := range stats {
+		names = append(names, s.Name)
+	}
+	return strings.Join(names, ", ")
 }
 
 func buildPlatforms(ctx context.Context, creds *config.Credentials, filter []string) ([]platform.Platform, error) {

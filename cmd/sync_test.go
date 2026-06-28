@@ -3,6 +3,9 @@ package cmd
 import (
 	"context"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"sync/atomic"
@@ -11,6 +14,7 @@ import (
 
 	"github.com/carloslimasis/grimoire/internal/config"
 	"github.com/carloslimasis/grimoire/internal/download"
+	"github.com/carloslimasis/grimoire/internal/notify"
 	"github.com/carloslimasis/grimoire/internal/platform"
 )
 
@@ -135,7 +139,7 @@ func TestSyncPlatform_downloadsAndSkipsExisting(t *testing.T) {
 			return os.WriteFile(destPath, []byte("fresh"), 0o600)
 		},
 	}
-	if err := syncPlatform(context.Background(), fp, cfg, 0); err != nil {
+	if _, err := syncPlatform(context.Background(), fp, cfg, 0); err != nil {
 		t.Fatalf("syncPlatform: %v", err)
 	}
 
@@ -166,7 +170,7 @@ func TestSyncPlatform_skipsBooksWithNoPreferredFormat(t *testing.T) {
 			return nil
 		},
 	}
-	if err := syncPlatform(context.Background(), fp, newCfg(t), 0); err != nil {
+	if _, err := syncPlatform(context.Background(), fp, newCfg(t), 0); err != nil {
 		t.Fatalf("syncPlatform: %v", err)
 	}
 	if downloaded != 0 {
@@ -190,7 +194,7 @@ func TestSyncPlatform_retriesThenGivesUp(t *testing.T) {
 			return errors.New("network down")
 		},
 	}
-	if err := syncPlatform(context.Background(), fp, newCfg(t), 0); err != nil {
+	if _, err := syncPlatform(context.Background(), fp, newCfg(t), 0); err != nil {
 		t.Fatalf("syncPlatform should not return an error on per-book failure: %v", err)
 	}
 	if calls != 3 { // WithRetry exhausts at maxRetries=3
@@ -221,7 +225,7 @@ func TestSyncPlatform_retriesUntilSuccess(t *testing.T) {
 			return os.WriteFile(destPath, []byte("ok"), 0o600)
 		},
 	}
-	if err := syncPlatform(context.Background(), fp, cfg, 0); err != nil {
+	if _, err := syncPlatform(context.Background(), fp, cfg, 0); err != nil {
 		t.Fatalf("syncPlatform: %v", err)
 	}
 	if calls != 2 {
@@ -238,7 +242,7 @@ func TestSyncPlatform_booksFetchErrorIsWrapped(t *testing.T) {
 		name:     "fake",
 		booksErr: errors.New("library down"),
 	}
-	err := syncPlatform(context.Background(), fp, newCfg(t), 0)
+	_, err := syncPlatform(context.Background(), fp, newCfg(t), 0)
 	if err == nil {
 		t.Fatal("expected error when Books() fails")
 	}
@@ -271,13 +275,143 @@ func TestSyncPlatform_forceRedownloadsExistingFile(t *testing.T) {
 			return os.WriteFile(destPath, []byte("new"), 0o600)
 		},
 	}
-	if err := syncPlatform(context.Background(), fp, cfg, 0); err != nil {
+	if _, err := syncPlatform(context.Background(), fp, cfg, 0); err != nil {
 		t.Fatalf("syncPlatform: %v", err)
 	}
 	got, _ := os.ReadFile(target)
 	if string(got) != "new" {
 		t.Errorf("file content = %q, want %q (force should overwrite)", got, "new")
 	}
+}
+
+func TestSummariseRun(t *testing.T) {
+	tests := []struct {
+		name         string
+		stats        []platformStats
+		wantMsg      string
+		wantPriority notify.Priority
+	}{
+		{
+			name: "single platform with downloads is default priority",
+			stats: []platformStats{
+				{Name: "leanpub", Downloaded: 11, Skipped: 3},
+			},
+			wantMsg:      "leanpub +11",
+			wantPriority: notify.PriorityDefault,
+		},
+		{
+			name: "multiple platforms list only the noisy ones",
+			stats: []platformStats{
+				{Name: "manning", Downloaded: 2},
+				{Name: "pragprog", Skipped: 5}, // silent — must not appear in breakdown
+				{Name: "leanpub", Downloaded: 11, Failed: 1},
+			},
+			wantMsg:      "manning +2, leanpub +11 (1 fail)",
+			wantPriority: notify.PriorityDefault,
+		},
+		{
+			name: "all platforms quiet → low priority and a 'no changes' summary",
+			stats: []platformStats{
+				{Name: "manning", Skipped: 4},
+				{Name: "leanpub", Skipped: 14},
+			},
+			wantMsg:      "no changes (manning, leanpub)",
+			wantPriority: notify.PriorityLow,
+		},
+		{
+			name: "fetch error surfaces with !fetch marker and default priority",
+			stats: []platformStats{
+				{Name: "humble-bundle", FetchError: true},
+				{Name: "leanpub", Downloaded: 3},
+			},
+			wantMsg:      "humble-bundle !fetch, leanpub +3",
+			wantPriority: notify.PriorityDefault,
+		},
+		{
+			name: "only failures (no downloads) is still default priority",
+			stats: []platformStats{
+				{Name: "manning", Failed: 2},
+			},
+			wantMsg:      "manning +0 (2 fail)",
+			wantPriority: notify.PriorityDefault,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			gotMsg, gotPriority := summariseRun(tt.stats)
+			if gotMsg != tt.wantMsg {
+				t.Errorf("msg = %q, want %q", gotMsg, tt.wantMsg)
+			}
+			if gotPriority != tt.wantPriority {
+				t.Errorf("priority = %v, want %v", gotPriority, tt.wantPriority)
+			}
+		})
+	}
+}
+
+func TestSendNotification_emptyChannelDoesNothing(t *testing.T) {
+	silenceStdout(t)
+	// Just must not panic / not warn. Reach for a server only so a regression
+	// that drops the empty-channel guard is loud (the server call would 404).
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, _ *http.Request) {
+		t.Error("notification with empty channel must not hit the network")
+	}))
+	t.Cleanup(srv.Close)
+
+	sendNotification(context.Background(), "", []platformStats{{Name: "leanpub", Downloaded: 1}})
+}
+
+func TestSendNotification_postsSummaryToChannel(t *testing.T) {
+	silenceStdout(t)
+	var gotBody, gotPriority string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		gotBody = string(body)
+		gotPriority = r.Header.Get("Priority")
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+
+	sendNotification(context.Background(), srv.URL, []platformStats{
+		{Name: "leanpub", Downloaded: 11, Failed: 1},
+	})
+	if gotBody != "leanpub +11 (1 fail)" {
+		t.Errorf("body = %q, want %q", gotBody, "leanpub +11 (1 fail)")
+	}
+	if gotPriority != "" {
+		t.Errorf("priority header = %q, want empty (default)", gotPriority)
+	}
+}
+
+func TestSendNotification_quietRunIsLowPriority(t *testing.T) {
+	silenceStdout(t)
+	var gotPriority string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPriority = r.Header.Get("Priority")
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+
+	sendNotification(context.Background(), srv.URL, []platformStats{
+		{Name: "leanpub", Skipped: 14},
+	})
+	if gotPriority != "low" {
+		t.Errorf("priority = %q, want \"low\" for quiet run", gotPriority)
+	}
+}
+
+func TestSendNotification_channelFailureWarnsButDoesNotPanic(t *testing.T) {
+	silenceStdout(t)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		http.Error(w, "down", http.StatusInternalServerError)
+	}))
+	t.Cleanup(srv.Close)
+
+	// We only need to assert this returns normally — the failure path
+	// is a Warning print, not a panic and not a re-raised error.
+	sendNotification(context.Background(), srv.URL, []platformStats{
+		{Name: "leanpub", Downloaded: 1},
+	})
 }
 
 func TestPickFormat(t *testing.T) {

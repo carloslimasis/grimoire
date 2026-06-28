@@ -48,6 +48,9 @@ On failure, grimoire retries a book download up to 3 times with exponential back
 ## Request Delay
 A configurable pause between HTTP requests to a Platform, defaulting to 2 seconds. Configured globally in `~/.config/grimoire/config.toml`. Prevents account bans from aggressive scraping.
 
+## Notification Channel
+An optional outbound channel that receives a one-line summary at the end of every Sync run. Configured under `[notifications] channel = "<url>"` in `~/.config/grimoire/config.toml`; empty (the default) disables notifications. v1 only knows ntfy.sh — the URL is the full topic endpoint and the message body becomes the notification text. The channel is addressed by URL rather than a typed enum so future Pushover/Telegram/email backends slot in without breaking config. Quiet Syncs (nothing downloaded, nothing failed) are sent at the channel's *low* priority so the user can silence weekly ticks without losing the loud ones that report new books or failures. A Notification Channel that fails to accept the POST never fails the Sync — the run prints a local warning and proceeds.
+
 ## Scraping Strategy
 The per-Platform mechanism used to discover and download books:
 - **Manning**: CAS form login (`login.manning.com/cas/login`) + HTML fragment scraping of `manning.com/dashboard/getLicensesAjax` (returns bare `<tr>` rows, not a full page). Download via `manning.com/dashboard/download?productId=&downloadFormat=`.

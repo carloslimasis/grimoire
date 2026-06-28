@@ -293,9 +293,17 @@ library_dir = "/home/you/Books/grimoire"
 
 # Seconds to wait between requests to each platform.
 delay_between_requests_seconds = 2
+
+# Optional. POST a one-line summary to a channel when sync finishes.
+# Empty (the default) disables notifications. v1 only knows ntfy.sh —
+# create a topic at https://ntfy.sh and paste its URL below.
+[notifications]
+channel = "https://ntfy.sh/your-private-topic"
 ```
 
 All fields are optional — the values above are the defaults.
+
+When `notifications.channel` is set, every `grimoire sync` POSTs a one-line summary to that URL. Runs with downloads or failures send at the channel's default priority; quiet runs (nothing downloaded, nothing failed) send at **low** priority so you can mute the boring weekly ticks without losing the loud ones. The message format is one `<platform> +<count>` segment per platform that had activity, e.g. `leanpub +11 (1 fail), manning +2`. A platform whose library fetch itself fails appears as `<platform> !fetch`. If posting to the channel errors out, the sync still completes — a local warning prints, and the failure does not propagate.
 
 ### `credentials.toml` (mode 0600)
 

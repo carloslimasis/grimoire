@@ -22,9 +22,9 @@ Read-only inventory. Prints config/library paths, per-platform book counts, and 
 
 Doc-only. New section in README ("Running on a schedule") after First-time setup, before Commands. Recommends **weekly cadence** via `systemd --user` timer; copy-paste templates for macOS (`launchd`) and Windows (Task Scheduler) included for completeness. No `grimoire install-schedule` helper — package managers (brew, AUR) are the right place to automate that downstream. *Documented 2026-06-27.*
 
-### 4. Notification post-Sync 🛠
+### 4. Notification post-Sync ✅
 
-When Sync finishes with downloads or detected updates, POST a one-line summary to a notification channel. Default channel: **ntfy.sh** (zero setup, just pick a topic). Configurable in `config.toml` to switch to Pushover/Telegram/email if needed. Critical pair with Scheduled Sync — without it, scheduled syncs are silent and the "I forget to run it" pain resurfaces as "I forget to check what it did".
+When Sync finishes, POST a one-line summary to a notification channel. Default channel: **ntfy.sh** (zero setup, just pick a topic). The channel is configured by URL (`[notifications] channel = "<url>"`) so future Pushover/Telegram/email backends slot in without breaking config. Quiet runs (nothing downloaded, nothing failed) send at *low* priority so the user can silence weekly ticks without losing the loud ones that report new books or failures. Channel-side failures never fail the Sync — a local warning prints and the run proceeds. *Implemented 2026-06-27.*
 
 ### 5. Leanpub as a 5th Platform ✅
 
@@ -80,7 +80,7 @@ Smallest blast radius first; each item independently shippable:
 1. **Scheduled Sync** (item 3) — *done 2026-06-27.* Pure doc. No code. Unlocks the "I forget to run it" pain immediately.
 2. **`grimoire status`** (item 2) — read-only command, no integration risk.
 3. **`grimoire doctor`** (item 1) — read-only command; reuses existing platform clients.
-4. **Notification post-Sync** (item 4) — small additive feature; pairs naturally with scheduled sync from step 1.
+4. **Notification post-Sync** (item 4) — *done 2026-06-27.* Small additive feature; pairs naturally with scheduled sync from step 1.
 5. **Leanpub** (item 5) — *done 2026-06-27.* New platform under the existing model; no conceptual change.
 6. **Edition Detection** (item 6) — the only conceptually-novel feature. Ship behind a flag (e.g., `edition_detection = false` default in `config.toml`) for a release or two, validate the sidecar model, then flip the default. ADR-0002 already records the design.
 7. **Measure items 7 & 8** — only after the above are real.

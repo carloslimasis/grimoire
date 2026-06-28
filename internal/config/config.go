@@ -11,9 +11,21 @@ import (
 )
 
 type Config struct {
-	Formats              []string `toml:"formats"`
-	LibraryDir           string   `toml:"library_dir"`
-	DelayBetweenRequests int      `toml:"delay_between_requests_seconds"`
+	Formats              []string           `toml:"formats"`
+	LibraryDir           string             `toml:"library_dir"`
+	DelayBetweenRequests int                `toml:"delay_between_requests_seconds"`
+	Notifications        NotificationConfig `toml:"notifications"`
+}
+
+// NotificationConfig holds the (optional) target a sync run sends its
+// one-line summary to. Empty Channel disables notifications entirely —
+// it is the default and the silent no-op path. The URL format is
+// channel-specific; v1 only knows ntfy.sh, where the URL is the full
+// topic endpoint (e.g., "https://ntfy.sh/your-topic"). The channel is
+// addressed by URL rather than a typed enum so a future Pushover /
+// Telegram / mailto backend can be added without touching this struct.
+type NotificationConfig struct {
+	Channel string `toml:"channel"`
 }
 
 type Credentials struct {
