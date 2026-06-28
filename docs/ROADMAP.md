@@ -18,9 +18,9 @@ Read-only health check. Default mode runs HTTP-only checks (Manning CAS login, H
 
 Read-only inventory. Prints config/library paths, per-platform book counts, and the newest local file's mtime (approximation of "last sync"). For Humble Bundle, also shows order-key count and session-cookie presence. Complements `doctor`: doctor answers "is it healthy?", status answers "what do I have?". *Implemented 2026-06-26.*
 
-### 3. Scheduled Sync 🛠
+### 3. Scheduled Sync ✅
 
-Doc-only. New section in README ("Running on a schedule") after First-time setup, before Commands. Recommends **weekly cadence** via `systemd --user` timer; copy-paste templates for macOS (`launchd`) and Windows (Task Scheduler) included for completeness. No `grimoire install-schedule` helper — package managers (brew, AUR) are the right place to automate that downstream.
+Doc-only. New section in README ("Running on a schedule") after First-time setup, before Commands. Recommends **weekly cadence** via `systemd --user` timer; copy-paste templates for macOS (`launchd`) and Windows (Task Scheduler) included for completeness. No `grimoire install-schedule` helper — package managers (brew, AUR) are the right place to automate that downstream. *Documented 2026-06-27.*
 
 ### 4. Notification post-Sync 🛠
 
@@ -77,7 +77,7 @@ Pain reported as "sync is noisy". The noise is more likely Chromium boot output 
 
 Smallest blast radius first; each item independently shippable:
 
-1. **Scheduled Sync** (item 3) — pure doc. No code. Unlocks the "I forget to run it" pain immediately.
+1. **Scheduled Sync** (item 3) — *done 2026-06-27.* Pure doc. No code. Unlocks the "I forget to run it" pain immediately.
 2. **`grimoire status`** (item 2) — read-only command, no integration risk.
 3. **`grimoire doctor`** (item 1) — read-only command; reuses existing platform clients.
 4. **Notification post-Sync** (item 4) — small additive feature; pairs naturally with scheduled sync from step 1.

@@ -191,7 +191,7 @@ To trigger a run on demand: `Start-ScheduledTask -TaskName "grimoire-sync"`.
 ### Caveats for scheduled runs
 
 - **Don't pass `--force`** in the scheduled command — it re-downloads everything every run, hammers the platforms, and wastes bandwidth.
-- **HumbleBundle's session cookie expires every few months.** When it does, the scheduled sync fails for that platform and the others keep working. Until `grimoire doctor` is implemented, occasionally peek at the logs (or wait for the planned notification feature).
+- **HumbleBundle's session cookie expires every few months.** When it does, the scheduled sync fails for that platform and the others keep working. Run `grimoire doctor` periodically (or chain it before the sync, see above) to catch an expired cookie before the next scheduled run; post-sync notifications are still planned (`docs/ROADMAP.md` item 4).
 - **Don't rely on the timer running while the laptop is suspended.** `systemd` `Persistent=true` and launchd's `StartCalendarInterval` both catch up on missed runs after wake; Windows Task Scheduler does too with the default settings. But the run still needs the machine to be awake long enough to finish.
 
 ## Commands
