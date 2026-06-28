@@ -41,10 +41,13 @@ The wizard prompts platform by platform; you can leave any prompt blank to skip 
 | **Pragprog** | The email + password you use to log into pragprog.com. |
 | **Casa do Código** | Your email + the **order number from your first purchase** (it acts as the password, and can be changed later from the library portal at `biblioteca.casadocodigo.com.br/painel`). |
 | **Humble Bundle** | One **order key** per bundle, plus the `_simpleauth_sess` **session cookie**. See below. |
+| **Leanpub** | The full cookie string from your authenticated browser session (similar to Humble Bundle). See below. |
 
 **Humble Bundle order keys** — open `humblebundle.com/home/orders` while logged in. Click into each bundle you want to sync; the URL becomes `…/downloads?key=AbCdEfGhIjKlMnOp`. That `AbCdEfGhIjKlMnOp` is one order key. Repeat for each bundle.
 
 **Humble Bundle session cookie** — log in to `humblebundle.com` in your browser, open DevTools (F12), go to **Application → Cookies → `https://www.humblebundle.com`**, and copy the value of `_simpleauth_sess`. The cookie typically lasts months, so this is a rare step. When it expires you'll see a clear 401 error from grimoire and just re-do this one step.
+
+**Leanpub cookie** — Leanpub's sign-in form is reCAPTCHA-protected and its API is author-only, so grimoire uses the same cookie-paste model as Humble Bundle. Log in to `leanpub.com` in your browser, open DevTools (F12), and either copy each cookie under **Application → Cookies → `leanpub.com`** into a `name=value; name=value; …` string, or right-click the `/library` request in the Network tab and choose **Copy → Copy as cURL** to grab the entire `cookie:` header. Paste the result as `cookie` under `[leanpub]` in `credentials.toml`. The cookie typically lasts months; when it expires `grimoire doctor` reports it and the next sync fails clearly.
 
 ### 2. Run the wizard
 
@@ -79,6 +82,118 @@ grimoire sync humble-bundle --force    # re-download even if files exist
 
 Books land at `~/Books/grimoire/{platform}/{title}.{ext}` by default. Already-downloaded books are skipped unless you pass `--force`. Failed downloads are retried up to 3× with exponential backoff and reported in a summary at the end — the sync doesn't abort.
 
+## Running on a schedule
+
+The easiest way to never miss a new purchase is to let your OS run `grimoire sync` for you. Weekly is the recommended cadence — it catches new bundles and Manning updates with at most a 7-day lag, and stays well below any rate-limit territory on the platforms.
+
+Find the absolute path of your installed binary first:
+
+```sh
+which grimoire
+```
+
+Use that path in the templates below.
+
+> Scheduled syncs run silently — failures (an expired Humble Bundle session cookie, a Manning credential change) won't reach you unless you check the logs. Pair this with `grimoire doctor` (chained as `grimoire doctor && grimoire sync` so a broken auth aborts the run with a clear log) and `grimoire status` for visibility. Post-sync notifications are still planned — see `docs/ROADMAP.md`.
+
+### Linux — `systemd --user` timer
+
+Create `~/.config/systemd/user/grimoire-sync.service`:
+
+```ini
+[Unit]
+Description=grimoire sync (download new ebook purchases)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=/home/you/go/bin/grimoire sync
+```
+
+Create `~/.config/systemd/user/grimoire-sync.timer`:
+
+```ini
+[Unit]
+Description=Weekly grimoire sync
+
+[Timer]
+OnCalendar=Sun 03:00
+Persistent=true
+
+[Install]
+WantedBy=timers.target
+```
+
+Enable it:
+
+```sh
+systemctl --user daemon-reload
+systemctl --user enable --now grimoire-sync.timer
+systemctl --user list-timers grimoire-sync.timer   # confirm it's scheduled
+```
+
+Logs land in `journalctl --user -u grimoire-sync.service`. To trigger a run on demand: `systemctl --user start grimoire-sync.service`.
+
+On a **headless server**, also run `sudo loginctl enable-linger $USER` so the timer fires when you're not logged in. On a normal desktop this is unnecessary.
+
+### macOS — `launchd` agent
+
+Create `~/Library/LaunchAgents/com.grimoire.sync.plist`:
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.grimoire.sync</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/you/go/bin/grimoire</string>
+    <string>sync</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key><integer>0</integer>
+    <key>Hour</key><integer>3</integer>
+    <key>Minute</key><integer>0</integer>
+  </dict>
+  <key>StandardOutPath</key>
+  <string>/Users/you/Library/Logs/grimoire-sync.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/you/Library/Logs/grimoire-sync.log</string>
+</dict>
+</plist>
+```
+
+Load it:
+
+```sh
+launchctl load ~/Library/LaunchAgents/com.grimoire.sync.plist
+launchctl list | grep grimoire                  # confirm it's registered
+```
+
+To trigger a run on demand: `launchctl start com.grimoire.sync`.
+
+### Windows — Task Scheduler
+
+From PowerShell, run as your user (no admin needed for a user-scoped task):
+
+```powershell
+$action  = New-ScheduledTaskAction -Execute "$env:USERPROFILE\go\bin\grimoire.exe" -Argument "sync"
+$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 3am
+Register-ScheduledTask -TaskName "grimoire-sync" -Action $action -Trigger $trigger -Description "Weekly grimoire sync"
+```
+
+To trigger a run on demand: `Start-ScheduledTask -TaskName "grimoire-sync"`.
+
+### Caveats for scheduled runs
+
+- **Don't pass `--force`** in the scheduled command — it re-downloads everything every run, hammers the platforms, and wastes bandwidth.
+- **HumbleBundle's session cookie expires every few months.** When it does, the scheduled sync fails for that platform and the others keep working. Until `grimoire doctor` is implemented, occasionally peek at the logs (or wait for the planned notification feature).
+- **Don't rely on the timer running while the laptop is suspended.** `systemd` `Persistent=true` and launchd's `StartCalendarInterval` both catch up on missed runs after wake; Windows Task Scheduler does too with the default settings. But the run still needs the machine to be awake long enough to finish.
+
 ## Commands
 
 ### `grimoire sync [platform]`
@@ -106,6 +221,34 @@ grimoire list
 grimoire list pragprog
 grimoire list --verbose          # show step-by-step progress (debug)
 ```
+
+### `grimoire status`
+
+Read-only snapshot of the current setup. Prints the resolved config and library directories, the configured formats, and per-platform book counts plus the most recent download time inferred from file mtimes. Does not touch the network — use `grimoire doctor` for a live auth check. For Humble Bundle, also reports the number of order keys and whether the session cookie is set.
+
+```sh
+grimoire status
+```
+
+### `grimoire doctor`
+
+Verifies that grimoire is healthy. Prints one line per check (`nginx -t` style) and exits with code 0 when no check fails, 1 otherwise. Designed to be chained as `grimoire doctor && grimoire sync` in scheduled runs.
+
+```sh
+grimoire doctor          # fast: HTTP-only checks (~1s)
+grimoire doctor --deep   # also runs the Pragprog and Casa do Código browser login (~10-20s)
+```
+
+| Check | Default | `--deep` |
+|---|---|---|
+| Manning | full CAS login (real auth) | same |
+| Pragprog | credentials present | full browser login |
+| Casa do Código | credentials present | full browser login |
+| Humble Bundle | pings first order key (real auth) | same |
+| Chromium in `$PATH` | always | always |
+| `credentials.toml` mode 0600 | always (skipped on Windows) | always |
+
+A `[WARN]` line (e.g., Chromium missing, file mode looser than 0600) does *not* trigger a non-zero exit — only `[FAIL]` does.
 
 ### `grimoire config set-credentials`
 
@@ -183,6 +326,13 @@ order_keys = [
 # months, so this is a rare manual step. grimoire fails with a clear 401
 # message when it expires.
 session_cookie = "eyJ1c2VyX2lkIj..."
+
+[leanpub]
+# The raw cookie header from your authenticated leanpub.com session.
+# Easiest path: DevTools → Network → /library → Copy as cURL → extract the
+# `cookie:` header value. Cookie typically lasts months; `grimoire doctor`
+# tells you when to refresh.
+cookie = "_session=abc123; csrf=xyz"
 ```
 
 ## Local library layout
@@ -218,6 +368,10 @@ The library lives at `biblioteca.casadocodigo.com.br` (separate from the Shopify
 ### Humble Bundle
 
 Uses the Humble Bundle order API (`humblebundle.com/api/v1/order/{key}`). The API requires the `_simpleauth_sess` session cookie, which you copy once from your browser into `credentials.toml` — no browser automation, since Humble's anti-bot stack makes scripted login unreliable. grimoire filters to `platform == "ebook"` items only and downloads from the signed CDN URLs in `download_struct[].url.web`. When the cookie expires, the API returns 401 and grimoire prints a clear message to refresh it.
+
+### Leanpub
+
+Plain HTTP client against `leanpub.com/library`, authenticated with cookies copied verbatim from the user's authenticated browser session (the same model as Humble Bundle). Scripted login is not viable: the Leanpub sign-in form carries a `g-recaptcha-response` field, and the Leanpub API surface is author-only — it does not expose endpoints for a reader to list or download their library. When the cookie expires the library endpoint redirects to `/sign_in` and grimoire surfaces a clear refresh message. *Note (v1):* the parser for the `/library` HTML is a placeholder pending verification against a real authenticated response — the first user to wire up a real cookie should run `grimoire sync leanpub --verbose` and share the dumped `leanpub-library.html` so the parser can be filled in.
 
 ## Sync behaviour
 

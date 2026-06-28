@@ -1,0 +1,86 @@
+# grimoire — roadmap
+
+Living roadmap for grimoire's evolution. Output of the grill-with-docs session on 2026-06-26.
+
+**Stance:** grimoire is OSS personal scratch-your-own-itch. Features are prioritised for the maintainer's own use first, not adoption metrics. Downstream workflow is *files just sit on disk* — no Calibre, no e-reader sync, no OPDS server.
+
+**Status legend:** ✅ decided · 🛠 implement next · 🔍 measure first · ⏸ deferred · ❌ rejected
+
+---
+
+## Pursue
+
+### 1. `grimoire doctor` ✅
+
+Read-only health check. Default mode runs HTTP-only checks (Manning CAS login, Humble Bundle ping on the first order key) in under a second; `--deep` also boots the Rod browser for Pragprog and Casa do Código. Environment checks: Chromium in `$PATH` (warn if missing and a browser-based platform is configured), `credentials.toml` mode 0600 (warn if looser; skipped on Windows). Output is `nginx -t`-style with `[OK]/[FAIL]/[WARN]/[SKIP]` tags; exit 0 when no `[FAIL]`, 1 otherwise. Scriptable as `grimoire doctor && grimoire sync`. *Implemented 2026-06-26.*
+
+### 2. `grimoire status` ✅
+
+Read-only inventory. Prints config/library paths, per-platform book counts, and the newest local file's mtime (approximation of "last sync"). For Humble Bundle, also shows order-key count and session-cookie presence. Complements `doctor`: doctor answers "is it healthy?", status answers "what do I have?". *Implemented 2026-06-26.*
+
+### 3. Scheduled Sync 🛠
+
+Doc-only. New section in README ("Running on a schedule") after First-time setup, before Commands. Recommends **weekly cadence** via `systemd --user` timer; copy-paste templates for macOS (`launchd`) and Windows (Task Scheduler) included for completeness. No `grimoire install-schedule` helper — package managers (brew, AUR) are the right place to automate that downstream.
+
+### 4. Notification post-Sync 🛠
+
+When Sync finishes with downloads or detected updates, POST a one-line summary to a notification channel. Default channel: **ntfy.sh** (zero setup, just pick a topic). Configurable in `config.toml` to switch to Pushover/Telegram/email if needed. Critical pair with Scheduled Sync — without it, scheduled syncs are silent and the "I forget to run it" pain resurfaces as "I forget to check what it did".
+
+### 5. Leanpub as a 5th Platform 🔍
+
+HTTP client + HTML scrape against `leanpub.com/library`. Authentication is **cookie-paste** (the Humble Bundle pattern) because the sign-in form is reCAPTCHA-protected and Leanpub's API is author-only. Credentials are a single `cookie` string copied from the user's authenticated browser session, stored in the OS keychain. No Edition tracking on v1. See CONTEXT.md `Leanpub Cookie`.
+
+**Pivot from the grilling session (2026-06-26):** the original recommendation was the Manning HTTP+HTML pattern with form login + email/password. Reconnaissance against the live site revealed Leanpub migrated to a Remix SPA whose login form carries a `g-recaptcha-response` field, ruling out scripted login. The cookie-paste pattern is the same one we adopted for Humble Bundle for the same reason.
+
+**Status (2026-06-26):** scaffolding implemented — cookie auth, expiry detection (302 to `/sign_in`), wiring into `sync`/`status`/`doctor`/`set-credentials`. The HTML parser for `/library` is a placeholder that returns a "not yet implemented" error; it will be completed after the first authenticated dump of `/library` HTML is available (run `grimoire sync leanpub --verbose` and share `${TMPDIR}/leanpub-library.html`).
+
+**Out of scope:** Leanpub Pro subscription model (different domain — would treat books as transient access, breaking the existing `Library` definition).
+
+### 6. Edition Detection (Manning-only) 🛠
+
+The conceptually-new feature. Sync gains the ability to detect when a book on disk is an older Edition than the Platform's current one and react per the configured Update Policy.
+
+- **Scope v1:** Manning only. Pragprog/Casa do Código/Humble Bundle remain "skip if file exists" (no regression).
+- **Edition signal:** Manning licenses-API `lastUpdated` timestamp per book.
+- **Storage:** Sidecar JSON in `.grimoire/{Title.ext}.json` under each Platform directory. See ADR-0002 for the trade-offs vs central index / mtime / xattr.
+- **Update Policy:** `overwrite` (default), `report-only`, `keep-both`. See CONTEXT.md `Update Policy`.
+- **CONTEXT.md terms:** `Edition`, `Update Policy`, `Sidecar`. `Sync` was refined to reflect the new semantics.
+
+---
+
+## Measure or investigate first
+
+### 7. Pragprog parallel page fetches 🔍
+
+Pragprog opens one Rod page per order sequentially in `scrapeLibrary` (`internal/platform/pragprog/pragprog.go`). For users with many Pragprog orders, this is the dominant cost of `grimoire sync pragprog`. Worth parallelising to 2–3 concurrent pages — *if* page-load wait is the bottleneck. Measure on a real library before coding: if Chromium boot dominates, parallelism wins nothing.
+
+### 8. Quieter default output 🔍
+
+Pain reported as "sync is noisy". The noise is more likely Chromium boot output (occasional `DevTools listening on …`, `[ERROR:bus.cc] Failed to connect to the bus`) than grimoire's own stdout. Investigate by capturing a Sync's full stderr; if Chromium is the source, suppress it via Rod launcher flags. If grimoire's own UI is the source, default to terser output and gate the current verbosity behind `--verbose` (already a flag on `list` and `sync`).
+
+---
+
+## Rejected (do not pursue without new signal)
+
+- **Plugin API** — overkill for personal-OSS scope. New Platforms are added directly in `internal/platform/`.
+- **Calibre integration / e-reader sync / OPDS server / metadata enrichment** — out of scope; files sit on disk, opened directly by the reader.
+- **Resume interrupted downloads via HTTP Range** — no reported pain.
+- **Search / list / grep over local library** — `find` and `ls` solve it.
+- **`grimoire install-schedule` helper (multi-OS)** — single-user setup runs once; doc is enough. Package managers are the right scope for one-step install.
+- **Edition Detection for Pragprog/CdC/HB on v1** — structure designed to extend (see ADR-0002), but no current pain. Adding when the second platform's update pattern becomes a real annoyance.
+- **DRM-heavy platforms (Kindle, Apple Books, Google Play Books)** — incompatible with grimoire's "automate the Download button you already have" stance.
+- **Internationalisation, telemetry, dashboard UI** — irrelevant for personal-OSS.
+
+---
+
+## Suggested execution order
+
+Smallest blast radius first; each item independently shippable:
+
+1. **Scheduled Sync** (item 3) — pure doc. No code. Unlocks the "I forget to run it" pain immediately.
+2. **`grimoire status`** (item 2) — read-only command, no integration risk.
+3. **`grimoire doctor`** (item 1) — read-only command; reuses existing platform clients.
+4. **Notification post-Sync** (item 4) — small additive feature; pairs naturally with scheduled sync from step 1.
+5. **Leanpub** (item 5) — new platform under the existing model; no conceptual change.
+6. **Edition Detection** (item 6) — the only conceptually-novel feature. Ship behind a flag (e.g., `edition_detection = false` default in `config.toml`) for a release or two, validate the sidecar model, then flip the default. ADR-0002 already records the design.
+7. **Measure items 7 & 8** — only after the above are real.

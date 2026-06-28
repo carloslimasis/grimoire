@@ -8,20 +8,22 @@ Grimoire must discover and download ebooks from four platforms. Each platform di
 
 ## Decision
 
-Use a different scraping strategy per platform:
+Use a different Scraping Strategy per Platform, picking whichever is the cheapest reliable option for that Platform:
 
-- **Manning** — internal JSON API (reverse-engineered from browser network traffic)
-- **Pragprog** — internal JSON API (same approach)
-- **Casa do Código** — Rod headless browser automation (site is JS-rendered with no clean API)
-- **Humble Bundle** — plain HTTP client against static order pages (pages are server-rendered, no login required with an Order Key)
+- **Manning** — HTTP client + HTML fragment parsing. CAS form login at `login.manning.com/cas/login`; the dashboard exposes purchased books via `getLicensesAjax`, which returns bare `<tr>` rows that we wrap in a `<table>` and parse with `golang.org/x/net/html`.
+- **Pragprog** — Rod headless browser. After Pragprog's 2020 migration to SendOwl, the customer portal is JS-rendered and there is no public JSON API; the order list is embedded in `#ordersjson[data-orders]` and each order's download links live on a separate per-order page.
+- **Casa do Código** — Rod headless browser. Site is JS-rendered with no public API; login uses email + order number, and the library page is reached only after the Java EE server rewrites URLs with a `;jsessionid=` path parameter.
+- **Humble Bundle** — HTTP client against the JSON API at `humblebundle.com/api/v1/order/{key}`. Requires a Session Cookie (`_simpleauth_sess`) supplied by the user via `credentials.toml`; scripted login is unreliable because of Humble's anti-bot stack.
 
 ## Alternatives considered
 
-- **Browser automation for all platforms** — Rod everywhere would be uniform but slow, requires Chromium as a runtime dependency for platforms that don't need it, and is harder to debug than a plain HTTP call.
-- **HTTP + HTML parser for all platforms** — Breaks on JS-rendered sites (Casa do Código). Manning and Pragprog's APIs are more stable than their HTML markup.
+- **Browser automation for all platforms** — uniform but slow, makes Chromium a runtime dependency even for Platforms that don't need it, and harder to debug than a plain HTTP call.
+- **HTTP + HTML parser for all platforms** — breaks on JS-rendered sites (Casa do Código and post-2020 Pragprog). Even on Manning, the markup is more volatile than the licenses endpoint's shape.
+- **Scripted login for Humble Bundle** — pursued briefly, abandoned. Humble's Cloudflare-fronted login flow detects automation reliably; manual cookie copy via DevTools is the practical compromise (see CONTEXT.md `Session Cookie`).
 
 ## Consequences
 
-- Three distinct integration patterns to maintain. Platform-specific breakage is isolated — a Manning API change doesn't affect Pragprog.
-- Rod (and therefore Chromium) is a required dependency, even though only one platform uses it.
-- New platforms must be evaluated individually to pick the right strategy.
+- Three distinct integration patterns to maintain (HTTP+HTML, Rod, HTTP+JSON). Platform-specific breakage is isolated — a Manning markup change does not affect Pragprog.
+- Rod (and therefore Chromium) is a required runtime dependency, used by two of four current Platforms.
+- Two Rod-based Platforms must follow the launch-work-close pattern in `New()` so we never hold two browsers concurrently — having both alive at once causes the upstream sessions to invalidate each other. The constraint is enforced in code, not in this ADR; see `internal/platform/pragprog/pragprog.go` and `internal/platform/casadocodigo/casadocodigo.go`.
+- New Platforms (e.g., the planned Leanpub addition) must be evaluated individually to pick the right strategy.
