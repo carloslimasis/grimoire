@@ -13,6 +13,7 @@ import (
 	"github.com/carloslimasis/grimoire/internal/platform"
 	"github.com/carloslimasis/grimoire/internal/platform/casadocodigo"
 	"github.com/carloslimasis/grimoire/internal/platform/humblebundle"
+	"github.com/carloslimasis/grimoire/internal/platform/leanpub"
 	"github.com/carloslimasis/grimoire/internal/platform/manning"
 	"github.com/carloslimasis/grimoire/internal/platform/pragprog"
 	"github.com/carloslimasis/grimoire/internal/ui"
@@ -155,6 +156,14 @@ func buildPlatforms(ctx context.Context, creds *config.Credentials, filter []str
 		p, err := humblebundle.New(creds.HumbleBundle.OrderKeys, creds.HumbleBundle.SessionCookie)
 		if err != nil {
 			return nil, fmt.Errorf("initializing Humble Bundle: %w", err)
+		}
+		platforms = append(platforms, p)
+	}
+
+	if want("leanpub") && creds.Leanpub.Cookie != "" {
+		p, err := leanpub.New(creds.Leanpub.Cookie)
+		if err != nil {
+			return nil, fmt.Errorf("initializing Leanpub: %w", err)
 		}
 		platforms = append(platforms, p)
 	}

@@ -21,6 +21,7 @@ type Credentials struct {
 	Pragprog     PlatformCredentials     `toml:"pragprog"`
 	CasaDoCodigo CasaDoCodigoCredentials `toml:"casa_do_codigo"`
 	HumbleBundle HumbleCredentials       `toml:"humble_bundle"`
+	Leanpub      LeanpubCredentials      `toml:"leanpub"`
 }
 
 type PlatformCredentials struct {
@@ -42,6 +43,14 @@ type CasaDoCodigoCredentials struct {
 type HumbleCredentials struct {
 	OrderKeys     []string `toml:"order_keys"`
 	SessionCookie string   `toml:"session_cookie"`
+}
+
+// LeanpubCredentials holds a raw cookie header string copied from the user's
+// authenticated browser session at leanpub.com — of the form
+// "name1=value1; name2=value2; ...". The cookie-paste model is used because
+// Leanpub's sign-in form is reCAPTCHA-protected and its API is author-only.
+type LeanpubCredentials struct {
+	Cookie string `toml:"cookie"`
 }
 
 // secretField describes one sensitive credential field: where to read/write it
@@ -79,6 +88,11 @@ var secretFields = []secretField{
 		account: "humble_bundle.session_cookie",
 		get:     func(c *Credentials) string { return c.HumbleBundle.SessionCookie },
 		set:     func(c *Credentials, v string) { c.HumbleBundle.SessionCookie = v },
+	},
+	{
+		account: "leanpub.cookie",
+		get:     func(c *Credentials) string { return c.Leanpub.Cookie },
+		set:     func(c *Credentials, v string) { c.Leanpub.Cookie = v },
 	},
 }
 

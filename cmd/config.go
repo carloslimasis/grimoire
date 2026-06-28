@@ -130,6 +130,14 @@ func runSetCredentials(_ *cobra.Command, _ []string) error {
 		creds.HumbleBundle.SessionCookie = cookie
 	}
 
+	fmt.Println(ui.Platform("Leanpub"))
+	fmt.Println("  Cookie: log into leanpub.com, open DevTools → Application → Cookies →")
+	fmt.Println("  leanpub.com, and paste the cookies as `name1=value1; name2=value2`.")
+	leanpubCookie := prompt(scanner, "  Cookie (blank to keep current): ")
+	if leanpubCookie != "" {
+		creds.Leanpub.Cookie = leanpubCookie
+	}
+
 	fallbacks, err := config.SaveCredentials(creds)
 	if err != nil {
 		return fmt.Errorf("saving credentials: %w", err)
@@ -212,6 +220,11 @@ func runShowConfig(_ *cobra.Command, _ []string) error {
 		fmt.Printf("  Humble Bundle:  %d order key(s), %s\n", len(creds.HumbleBundle.OrderKeys), cookieStatus)
 	} else {
 		fmt.Printf("  Humble Bundle:  %s\n", ui.Dim("not configured"))
+	}
+	if creds.Leanpub.Cookie != "" {
+		fmt.Printf("  %-16s cookie set\n", "Leanpub:")
+	} else {
+		fmt.Printf("  %-16s %s\n", "Leanpub:", ui.Dim("not configured"))
 	}
 	return nil
 }
