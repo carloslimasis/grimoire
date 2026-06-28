@@ -26,13 +26,13 @@ Doc-only. New section in README ("Running on a schedule") after First-time setup
 
 When Sync finishes with downloads or detected updates, POST a one-line summary to a notification channel. Default channel: **ntfy.sh** (zero setup, just pick a topic). Configurable in `config.toml` to switch to Pushover/Telegram/email if needed. Critical pair with Scheduled Sync — without it, scheduled syncs are silent and the "I forget to run it" pain resurfaces as "I forget to check what it did".
 
-### 5. Leanpub as a 5th Platform 🔍
+### 5. Leanpub as a 5th Platform ✅
 
 HTTP client + HTML scrape against `leanpub.com/library`. Authentication is **cookie-paste** (the Humble Bundle pattern) because the sign-in form is reCAPTCHA-protected and Leanpub's API is author-only. Credentials are a single `cookie` string copied from the user's authenticated browser session, stored in the OS keychain. No Edition tracking on v1. See CONTEXT.md `Leanpub Cookie`.
 
 **Pivot from the grilling session (2026-06-26):** the original recommendation was the Manning HTTP+HTML pattern with form login + email/password. Reconnaissance against the live site revealed Leanpub migrated to a Remix SPA whose login form carries a `g-recaptcha-response` field, ruling out scripted login. The cookie-paste pattern is the same one we adopted for Humble Bundle for the same reason.
 
-**Status (2026-06-26):** scaffolding implemented — cookie auth, expiry detection (302 to `/sign_in`), wiring into `sync`/`status`/`doctor`/`set-credentials`. The HTML parser for `/library` is a placeholder that returns a "not yet implemented" error; it will be completed after the first authenticated dump of `/library` HTML is available (run `grimoire sync leanpub --verbose` and share `${TMPDIR}/leanpub-library.html`).
+**Status (2026-06-27):** complete. Discovery walks the React Router SSR stream embedded in `/library` (`window.__reactRouterContext.streamController.enqueue("…")` — a deduplicated turbo-stream-ish payload, decoder in `internal/platform/leanpub/leanpub.go`). Download is a two-step flow because the `/library` loader data does not carry signed URLs: per-book `/library/books/<gid>` is fetched lazily, and the `/s/<TOKEN>.<format>` link is regex-extracted (regex accepts both the legacy 32-char uppercase-hex token and the newer base64url-style token). Verified end-to-end against a 14-book real library. `--verbose` dumps `/library` and per-book detail pages under `os.TempDir()` for forensics when Leanpub changes shape again.
 
 **Out of scope:** Leanpub Pro subscription model (different domain — would treat books as transient access, breaking the existing `Library` definition).
 
@@ -81,6 +81,6 @@ Smallest blast radius first; each item independently shippable:
 2. **`grimoire status`** (item 2) — read-only command, no integration risk.
 3. **`grimoire doctor`** (item 1) — read-only command; reuses existing platform clients.
 4. **Notification post-Sync** (item 4) — small additive feature; pairs naturally with scheduled sync from step 1.
-5. **Leanpub** (item 5) — new platform under the existing model; no conceptual change.
+5. **Leanpub** (item 5) — *done 2026-06-27.* New platform under the existing model; no conceptual change.
 6. **Edition Detection** (item 6) — the only conceptually-novel feature. Ship behind a flag (e.g., `edition_detection = false` default in `config.toml`) for a release or two, validate the sidecar model, then flip the default. ADR-0002 already records the design.
 7. **Measure items 7 & 8** — only after the above are real.
