@@ -22,11 +22,11 @@ Conventions, layout, and useful commands for contributors (human and AI).
 |---|---|
 | Build | `make build` |
 | Tests | `make test` (fast) or `make cover` (with coverage) |
-| Lint | `make lint` (golangci-lint v2, configured in `.golangci.yml`) |
+| Lint | `make lint` (golangci-lint v2 via Docker, configured in `.golangci.yml`; requires Docker) |
 | Vulnerability scan | `make vuln` (govulncheck) |
 | Dead code | `make deadcode` |
 | All-in-one | `make audit` (test + lint + vuln + deadcode) |
-| Install dev tools | `make tools` (golangci-lint, govulncheck, deadcode) |
+| Install dev tools | `make tools` (govulncheck, deadcode, goreleaser; golangci-lint runs via Docker) |
 | Format | `make fmt` |
 
 CI runs `make audit` on every PR — don't merge red.
