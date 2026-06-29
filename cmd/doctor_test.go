@@ -212,6 +212,26 @@ func TestCheckLeanpub_redirectToSignInSurfacesActionable(t *testing.T) {
 	}
 }
 
+// A valid cookie: Leanpub serves /library via a 302 to an authenticated
+// location that is not /sign_in. The check must follow it to the 200, the same
+// way the real sync does, rather than failing on the intermediate redirect.
+func TestCheckLeanpub_followsAuthenticatedRedirect(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/library" {
+			http.Redirect(w, r, "/library/dashboard", http.StatusFound)
+			return
+		}
+		_, _ = w.Write([]byte("library"))
+	}))
+	t.Cleanup(srv.Close)
+	repointLeanpub(t, srv.URL+"/library")
+
+	got := checkLeanpub(context.Background(), config.LeanpubCredentials{Cookie: "_session=valid"})
+	if got.Status != statusOK {
+		t.Errorf("status = %v (msg %q), want OK", got.Status, got.Message)
+	}
+}
+
 func TestCheckLeanpub_500(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "boom", http.StatusInternalServerError)

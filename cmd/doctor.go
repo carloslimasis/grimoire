@@ -223,9 +223,17 @@ func checkHumbleBundle(ctx context.Context, c config.HumbleCredentials) check {
 // leanpubLibraryURL is a var so doctor tests can repoint it at httptest.
 var leanpubLibraryURL = "https://leanpub.com/library"
 
-// checkLeanpub pings /library with the supplied cookie. A 200 confirms the
-// cookie still authenticates; a 302 to /sign_in (or any other status) means
-// the cookie has expired or is malformed.
+// errLeanpubSignIn mirrors the leanpub platform: a request bounced to /sign_in
+// means the cookie is expired. We surface it through the redirect path so a
+// valid cookie's intermediate redirects (Leanpub serves /library via a 302 to
+// an authenticated location) are followed transparently, exactly as the real
+// sync does.
+var errLeanpubSignIn = errors.New("sign_in")
+
+// checkLeanpub pings /library with the supplied cookie, following redirects the
+// same way the platform does. A final 200 confirms the cookie still
+// authenticates; a redirect to /sign_in means it has expired. Any other status
+// is reported verbatim.
 func checkLeanpub(ctx context.Context, c config.LeanpubCredentials) check {
 	if c.Cookie == "" {
 		return check{Category: "leanpub", Status: statusSkip, Message: "not configured"}
@@ -248,9 +256,13 @@ func checkLeanpub(ctx context.Context, c config.LeanpubCredentials) check {
 	client := &http.Client{
 		Jar:     jar,
 		Timeout: 10 * time.Second,
-		// We want to observe redirects, not follow them.
-		CheckRedirect: func(*http.Request, []*http.Request) error {
-			return http.ErrUseLastResponse
+		// Follow redirects (a valid cookie lands /library on an authenticated
+		// 200 via one), but treat a /sign_in bounce as an expired cookie.
+		CheckRedirect: func(req *http.Request, _ []*http.Request) error {
+			if strings.Contains(req.URL.Path, "/sign_in") {
+				return errLeanpubSignIn
+			}
+			return nil
 		},
 	}
 
@@ -262,18 +274,17 @@ func checkLeanpub(ctx context.Context, c config.LeanpubCredentials) check {
 
 	resp, err := client.Do(req)
 	if err != nil {
+		if errors.Is(err, errLeanpubSignIn) {
+			return check{Category: "leanpub", Status: statusFail, Message: "cookie expired (refresh: see README → Leanpub)"}
+		}
 		return check{Category: "leanpub", Status: statusFail, Message: "network error: " + err.Error()}
 	}
 	defer resp.Body.Close()
 
-	switch {
-	case resp.StatusCode == http.StatusOK:
+	if resp.StatusCode == http.StatusOK {
 		return check{Category: "leanpub", Status: statusOK, Message: "cookie ok (200)"}
-	case resp.StatusCode >= 300 && resp.StatusCode < 400 && strings.Contains(resp.Header.Get("Location"), "/sign_in"):
-		return check{Category: "leanpub", Status: statusFail, Message: "cookie expired (refresh: see README → Leanpub)"}
-	default:
-		return check{Category: "leanpub", Status: statusFail, Message: fmt.Sprintf("unexpected status %d", resp.StatusCode)}
 	}
+	return check{Category: "leanpub", Status: statusFail, Message: fmt.Sprintf("unexpected status %d", resp.StatusCode)}
 }
 
 // checkChromium reports whether Pragprog/CdC will have a browser to launch.
