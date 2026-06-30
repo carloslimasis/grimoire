@@ -294,6 +294,17 @@ library_dir = "/home/you/Books/grimoire"
 # Seconds to wait between requests to each platform.
 delay_between_requests_seconds = 2
 
+# Re-download a book when the platform has a newer Edition than the copy on
+# disk (Manning only for now; other platforms keep "skip if the file exists").
+# Off by default. See "Edition detection" below.
+edition_detection = false
+
+# What to do when a newer Edition is found and edition_detection is on:
+#   "overwrite"   (default) replace the local file
+#   "report-only" leave the file, just report it in the summary
+#   "keep-both"   archive the old file as Title.YYYY-MM-DD.ext, fetch the new one
+update_policy = "overwrite"
+
 # Optional. POST a one-line summary to a channel when sync finishes.
 # Empty (the default) disables notifications. v1 only knows ntfy.sh —
 # create a topic at https://ntfy.sh and paste its URL below.
@@ -303,7 +314,24 @@ channel = "https://ntfy.sh/your-private-topic"
 
 All fields are optional — the values above are the defaults.
 
-When `notifications.channel` is set, every `grimoire sync` POSTs a one-line summary to that URL. Runs with downloads or failures send at the channel's default priority; quiet runs (nothing downloaded, nothing failed) send at **low** priority so you can mute the boring weekly ticks without losing the loud ones. The message format is one `<platform> +<count>` segment per platform that had activity, e.g. `leanpub +11 (1 fail), manning +2`. A platform whose library fetch itself fails appears as `<platform> !fetch`. If posting to the channel errors out, the sync still completes — a local warning prints, and the failure does not propagate.
+When `notifications.channel` is set, every `grimoire sync` POSTs a one-line summary to that URL. Runs with downloads or failures send at the channel's default priority; quiet runs (nothing downloaded, nothing failed) send at **low** priority so you can mute the boring weekly ticks without losing the loud ones. The message format is one `<platform> +<count>` segment per platform that had activity, e.g. `leanpub +11 (1 fail), manning +2`. Edition updates add `~<count>` (replaced) and `?<count>` (update available) segments — e.g. `manning +2 ~1 ?3`. A platform whose library fetch itself fails appears as `<platform> !fetch`. If posting to the channel errors out, the sync still completes — a local warning prints, and the failure does not propagate.
+
+### Edition detection
+
+By default `grimoire sync` skips any book whose file already exists. With `edition_detection = true`, it can also notice when a book on disk is an older **Edition** than the one the platform now offers and react per `update_policy`.
+
+This is **Manning-only** today: Manning exposes a "last update" date for MEAP books, which grimoire records. Other platforms (and Manning's finished books) have no such signal, so they keep the plain "skip if the file exists" behaviour with no change.
+
+The recorded Edition lives in a small JSON **sidecar** next to each book, in a hidden `.grimoire/` subdirectory:
+
+```
+{library_dir}/manning/
+  .grimoire/
+    Designing_Data-Intensive_Applications.epub.json   # records the Edition
+  Designing_Data-Intensive_Applications.epub
+```
+
+Sidecars are safe to delete — a missing one just means "Edition unknown", so the next sync re-downloads the book and rewrites it. `--force` still re-downloads everything regardless of Edition.
 
 ### `credentials.toml` (mode 0600)
 
