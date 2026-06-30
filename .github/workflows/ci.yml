@@ -30,6 +30,11 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-go-
 
+      # `make tools` installs govulncheck/deadcode into $(go env GOPATH)/bin.
+      # mise's Go does not put that dir on PATH, so expose it for later steps.
+      - name: Put Go bin on PATH
+        run: echo "$(go env GOPATH)/bin" >> "$GITHUB_PATH"
+
       - name: Install dev tools
         run: make tools
 
