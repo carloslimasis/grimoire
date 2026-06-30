@@ -14,8 +14,18 @@ type Config struct {
 	Formats              []string           `toml:"formats"`
 	LibraryDir           string             `toml:"library_dir"`
 	DelayBetweenRequests int                `toml:"delay_between_requests_seconds"`
+	EditionDetection     bool               `toml:"edition_detection"`
+	UpdatePolicy         string             `toml:"update_policy"`
 	Notifications        NotificationConfig `toml:"notifications"`
 }
+
+// Update Policy values decide what Sync does when it finds a newer Edition of a
+// book already present in the Local Library. See CONTEXT.md "Update Policy".
+const (
+	PolicyOverwrite  = "overwrite"   // replace the local file atomically (default)
+	PolicyReportOnly = "report-only" // leave the file; just report it
+	PolicyKeepBoth   = "keep-both"   // archive the old file with a date suffix
+)
 
 // NotificationConfig holds the (optional) target a sync run sends its
 // one-line summary to. Empty Channel disables notifications entirely —
@@ -142,6 +152,7 @@ func Load() (*Config, error) {
 		Formats:              []string{"epub", "pdf"},
 		LibraryDir:           defaultLibraryDir(),
 		DelayBetweenRequests: 2,
+		UpdatePolicy:         PolicyOverwrite,
 	}
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		return cfg, nil

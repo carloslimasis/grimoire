@@ -54,13 +54,19 @@ func Dim(msg string) string {
 	return styleDim.Render(msg)
 }
 
-func SyncSummary(platform string, downloaded, skipped, failed int) {
+func SyncSummary(platform string, downloaded, updated, skipped, updateAvailable, failed int) {
 	fmt.Println()
-	fmt.Printf("%s  downloaded %s  skipped %s  failed\n",
+	fmt.Printf("%s  downloaded %s  skipped %s\n",
 		Platform(platform),
 		styleSuccess.Render(fmt.Sprintf("%d", downloaded)),
 		styleSkip.Render(fmt.Sprintf("%d", skipped)),
 	)
+	if updated > 0 {
+		fmt.Println(styleSuccess.Render(fmt.Sprintf("  %d updated", updated)))
+	}
+	if updateAvailable > 0 {
+		fmt.Println(styleWarning.Render(fmt.Sprintf("  %d update available", updateAvailable)))
+	}
 	if failed > 0 {
 		fmt.Println(styleError.Render(fmt.Sprintf("  %d failed", failed)))
 	}
