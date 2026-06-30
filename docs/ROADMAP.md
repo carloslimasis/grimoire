@@ -36,7 +36,7 @@ HTTP client + HTML scrape against `leanpub.com/library`. Authentication is **coo
 
 **Out of scope:** Leanpub Pro subscription model (different domain — would treat books as transient access, breaking the existing `Library` definition).
 
-### 6. Edition Detection (Manning-only) 🛠
+### 6. Edition Detection (Manning-only) ✅
 
 The conceptually-new feature. Sync gains the ability to detect when a book on disk is an older Edition than the Platform's current one and react per the configured Update Policy.
 
@@ -45,6 +45,8 @@ The conceptually-new feature. Sync gains the ability to detect when a book on di
 - **Storage:** Sidecar JSON in `.grimoire/{Title.ext}.json` under each Platform directory. See ADR-0002 for the trade-offs vs central index / mtime / xattr.
 - **Update Policy:** `overwrite` (default), `report-only`, `keep-both`. See CONTEXT.md `Update Policy`.
 - **CONTEXT.md terms:** `Edition`, `Update Policy`, `Sidecar`. `Sync` was refined to reflect the new semantics.
+
+**Status (2026-06-30):** complete (#4). Gated behind `edition_detection` (default off). The Edition signal turned out to be the `<div class="meap-last-updated">` line in the dashboard rows (only present on MEAP books), not the licenses-API field originally assumed — finished/non-MEAP books have no signal and keep "skip if file exists". Shipped alongside a related change: `formats` now downloads **every** listed format a book offers (was first-available-wins), each with its own Sidecar. See CONTEXT.md `Format Preference`.
 
 ---
 
@@ -82,5 +84,5 @@ Smallest blast radius first; each item independently shippable:
 3. **`grimoire doctor`** (item 1) — read-only command; reuses existing platform clients.
 4. **Notification post-Sync** (item 4) — *done 2026-06-27.* Small additive feature; pairs naturally with scheduled sync from step 1.
 5. **Leanpub** (item 5) — *done 2026-06-27.* New platform under the existing model; no conceptual change.
-6. **Edition Detection** (item 6) — the only conceptually-novel feature. Ship behind a flag (e.g., `edition_detection = false` default in `config.toml`) for a release or two, validate the sidecar model, then flip the default. ADR-0002 already records the design.
+6. **Edition Detection** (item 6) — *done 2026-06-30.* Shipped behind `edition_detection = false`; validate the sidecar model over a release or two before flipping the default. ADR-0002 records the design.
 7. **Measure items 7 & 8** — only after the above are real.
