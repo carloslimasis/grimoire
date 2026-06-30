@@ -18,15 +18,15 @@ jobs:
     env:
       GOBIN: ${{ github.workspace }}/.gobin
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # mise-action reads mise.toml so the Go version stays in sync with what
       # contributors use locally (no second source of truth).
       - name: Install Go (via mise)
-        uses: jdx/mise-action@v2
+        uses: jdx/mise-action@v4
 
       - name: Cache Go modules
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: |
             ~/.cache/go-build
