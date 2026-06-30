@@ -244,6 +244,17 @@ func extractBook(row *html.Node) (platform.Book, bool) {
 		return platform.Book{}, false
 	}
 
+	// MEAP books carry a "last update: YYYY-MM-DD" line that changes with each
+	// Edition; finished books have no such div, leaving the signal empty so
+	// Sync keeps its "skip if file exists" behaviour for them. The dashboard
+	// layout grimoire scrapes (productId/downloadFormat links) and this
+	// meap-last-updated div coexist in the same row. See ADR-0002.
+	editionSignal := strings.TrimSpace(strings.TrimPrefix(
+		strings.TrimSpace(innerText(findFirst(row, func(n *html.Node) bool {
+			return n.Type == html.ElementNode && n.Data == "div" && hasClass(n, "meap-last-updated")
+		}))),
+		"last update:"))
+
 	// Detect available formats from download links in the row.
 	var formats []string
 	seen := map[string]bool{}
@@ -271,10 +282,11 @@ func extractBook(row *html.Node) (platform.Book, bool) {
 	walkFormats(row)
 
 	return platform.Book{
-		Title:    strings.TrimSpace(title),
-		Formats:  formats,
-		Platform: "manning",
-		ID:       productID,
+		Title:         strings.TrimSpace(title),
+		Formats:       formats,
+		Platform:      "manning",
+		ID:            productID,
+		EditionSignal: editionSignal,
 	}, true
 }
 

@@ -2,7 +2,9 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -17,6 +19,7 @@ import (
 	"github.com/carloslimasis/grimoire/internal/platform/leanpub"
 	"github.com/carloslimasis/grimoire/internal/platform/manning"
 	"github.com/carloslimasis/grimoire/internal/platform/pragprog"
+	"github.com/carloslimasis/grimoire/internal/sidecar"
 	"github.com/carloslimasis/grimoire/internal/ui"
 	"github.com/spf13/cobra"
 )
@@ -80,16 +83,19 @@ func runSync(cmd *cobra.Command, args []string) error {
 // platformStats aggregates one platform's outcome so the post-sync
 // notification can describe the whole run on one line.
 type platformStats struct {
-	Name       string
-	Downloaded int
-	Skipped    int
-	Failed     int
-	FetchError bool // true when the platform's library fetch itself failed
+	Name            string
+	Downloaded      int
+	Updated         int // a newer Edition replaced an existing file (overwrite/keep-both)
+	UpdateAvailable int // a newer Edition exists but was left in place (report-only)
+	Skipped         int
+	Failed          int
+	FetchError      bool // true when the platform's library fetch itself failed
 }
 
 func syncPlatform(ctx context.Context, p platform.Platform, cfg *config.Config, delay time.Duration) (platformStats, error) {
 	ui.Header(fmt.Sprintf("Syncing %s...", ui.Platform(p.Name())))
 	stats := platformStats{Name: p.Name()}
+	policy := resolvePolicy(cfg)
 
 	ui.Step("fetching library...")
 	books, err := p.Books(ctx)
@@ -101,42 +107,168 @@ func syncPlatform(ctx context.Context, p platform.Platform, cfg *config.Config, 
 	var failures []string
 
 	for _, book := range books {
-		format := pickFormat(book.Formats, cfg.Formats)
-		if format == "" {
+		formats := pickFormats(book.Formats, cfg.Formats)
+		if len(formats) == 0 {
 			ui.Skip(fmt.Sprintf("%s %s", book.Title, ui.Dim("(no preferred format)")))
 			stats.Skipped++
 			continue
 		}
 
-		destPath := filepath.Join(cfg.LibraryDir, p.Name(), sanitize(book.Title)+"."+format)
+		// Download every preferred format the book offers, not just the first,
+		// so formats=["epub","pdf"] fetches both files when both are available.
+		for _, format := range formats {
+			label := book.Title + " " + ui.Dim("("+format+")")
+			destPath := filepath.Join(cfg.LibraryDir, p.Name(), sanitize(book.Title)+"."+format)
 
-		if !forceDownload {
-			if _, err := os.Stat(destPath); err == nil {
-				ui.Skip(book.Title)
-				stats.Skipped++
-				continue
+			// Decide whether an existing file should be left alone, and if not,
+			// how to make room for a newer Edition. isUpdate distinguishes
+			// "replaced a stale Edition" from a first-time download.
+			isUpdate := false
+			if _, statErr := os.Stat(destPath); statErr == nil && !forceDownload {
+				switch editionAction(cfg, policy, book, destPath) {
+				case actionSkip:
+					ui.Skip(label)
+					stats.Skipped++
+					continue
+				case actionReport:
+					ui.Warning(fmt.Sprintf("update available: %s", label))
+					stats.UpdateAvailable++
+					continue
+				case actionArchive:
+					if err := archiveExisting(destPath); err != nil {
+						ui.Failure(fmt.Sprintf("%s (archiving previous edition: %v)", label, err))
+						failures = append(failures, fmt.Sprintf("%s (%s)", book.Title, format))
+						stats.Failed++
+						continue
+					}
+					isUpdate = true
+				case actionOverwrite:
+					isUpdate = true
+				}
 			}
+
+			attempts, err := download.WithRetry(ctx, func() error {
+				return p.Download(ctx, book, format, destPath)
+			})
+
+			if err != nil {
+				ui.Failure(fmt.Sprintf("%s (after %d attempts: %v)", label, attempts, err))
+				failures = append(failures, fmt.Sprintf("%s (%s)", book.Title, format))
+				stats.Failed++
+			} else {
+				writeSidecar(cfg, p.Name(), book, format, destPath)
+				if isUpdate {
+					ui.Success(label + " " + ui.Dim("(updated)"))
+					stats.Updated++
+				} else {
+					ui.Success(label)
+					stats.Downloaded++
+				}
+			}
+
+			time.Sleep(delay)
 		}
-
-		attempts, err := download.WithRetry(ctx, func() error {
-			return p.Download(ctx, book, format, destPath)
-		})
-
-		if err != nil {
-			ui.Failure(fmt.Sprintf("%s (after %d attempts: %v)", book.Title, attempts, err))
-			failures = append(failures, book.Title)
-			stats.Failed++
-		} else {
-			ui.Success(book.Title)
-			stats.Downloaded++
-		}
-
-		time.Sleep(delay)
 	}
 
-	ui.SyncSummary(p.Name(), stats.Downloaded, stats.Skipped, stats.Failed)
+	ui.SyncSummary(p.Name(), stats.Downloaded, stats.Updated, stats.Skipped, stats.UpdateAvailable, stats.Failed)
 	ui.FailureSummary(failures)
 	return stats, nil
+}
+
+// editionResult is what Sync should do with a book whose file already exists.
+type editionResult int
+
+const (
+	actionSkip      editionResult = iota // on disk and current — leave it
+	actionOverwrite                      // newer Edition: replace the file in place
+	actionArchive                        // newer Edition: keep-both, archive then replace
+	actionReport                         // newer Edition: report-only, just note it
+)
+
+// editionAction decides what to do with a book already present on disk, given
+// the Edition signal and configured Update Policy. It only runs when the file
+// exists and --force is off. Without Edition detection (or a Platform that
+// exposes no signal) it preserves the historical "skip if file exists" rule.
+func editionAction(cfg *config.Config, policy string, book platform.Book, destPath string) editionResult {
+	if !cfg.EditionDetection || book.EditionSignal == "" {
+		return actionSkip
+	}
+
+	side, err := sidecar.Load(destPath)
+	switch {
+	case err != nil:
+		// Corrupt/unreadable sidecar → Edition unknown; re-fetch to self-heal.
+		ui.Warning(fmt.Sprintf("%s: unreadable edition metadata (%v); re-downloading", book.Title, err))
+	case side != nil && side.EditionSignal == book.EditionSignal:
+		return actionSkip // on disk and current
+	}
+
+	// A newer Edition exists (or the sidecar is missing/unknown).
+	switch policy {
+	case config.PolicyReportOnly:
+		return actionReport
+	case config.PolicyKeepBoth:
+		return actionArchive
+	default:
+		return actionOverwrite
+	}
+}
+
+// resolvePolicy returns a valid Update Policy, warning once and falling back to
+// overwrite if config holds an unrecognised value.
+func resolvePolicy(cfg *config.Config) string {
+	switch cfg.UpdatePolicy {
+	case config.PolicyOverwrite, config.PolicyReportOnly, config.PolicyKeepBoth:
+		return cfg.UpdatePolicy
+	case "":
+		return config.PolicyOverwrite
+	default:
+		ui.Warning(fmt.Sprintf("unknown update_policy %q; using %q", cfg.UpdatePolicy, config.PolicyOverwrite))
+		return config.PolicyOverwrite
+	}
+}
+
+// archiveExisting implements the keep-both policy: it renames the current file
+// to "<name>.<YYYY-MM-DD><ext>" (date taken from the file's mtime, i.e. when the
+// old Edition was downloaded) so the fresh Edition can take the canonical name.
+// A same-day collision gets a numeric suffix.
+func archiveExisting(path string) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	date := info.ModTime().UTC().Format("2006-01-02")
+	ext := filepath.Ext(path)
+	base := strings.TrimSuffix(path, ext)
+
+	archived := fmt.Sprintf("%s.%s%s", base, date, ext)
+	for i := 1; ; i++ {
+		if _, err := os.Stat(archived); errors.Is(err, fs.ErrNotExist) {
+			break
+		}
+		archived = fmt.Sprintf("%s.%s-%d%s", base, date, i, ext)
+	}
+	return os.Rename(path, archived)
+}
+
+// writeSidecar records the downloaded Edition next to the file, but only when
+// Edition detection is on and the Platform supplied a signal. A write failure
+// is a local warning, never a sync failure: a missing sidecar self-heals on the
+// next run (treated as "Edition unknown" → re-download).
+func writeSidecar(cfg *config.Config, platformName string, book platform.Book, format, destPath string) {
+	if !cfg.EditionDetection || book.EditionSignal == "" {
+		return
+	}
+	err := sidecar.Save(destPath, sidecar.Meta{
+		Platform:      platformName,
+		BookID:        book.ID,
+		Format:        format,
+		EditionSignal: book.EditionSignal,
+		DownloadedAt:  time.Now().UTC().Format(time.RFC3339),
+	})
+	if err != nil {
+		ui.Warning(fmt.Sprintf("%s: could not write edition metadata: %v", book.Title, err))
+	}
 }
 
 // sendNotification posts a one-line summary to the configured channel. An
@@ -159,29 +291,38 @@ func sendNotification(ctx context.Context, channel string, stats []platformStats
 // at Low priority so the user can silence weekly ticks without losing
 // the loud ones that actually report new books or failures.
 func summariseRun(stats []platformStats) (string, notify.Priority) {
-	var totalDl, totalFail int
+	var totalDl, totalUp, totalAvail, totalFail int
 	parts := make([]string, 0, len(stats))
 	for _, s := range stats {
 		switch {
 		case s.FetchError:
 			parts = append(parts, fmt.Sprintf("%s !fetch", s.Name))
 			totalFail++
-		case s.Downloaded == 0 && s.Failed == 0:
+		case s.Downloaded == 0 && s.Updated == 0 && s.UpdateAvailable == 0 && s.Failed == 0:
 			// Omit silent platforms from the per-platform breakdown to keep
 			// the line short; the "no changes" branch below handles the
 			// all-quiet case.
 		default:
+			// e.g. "manning +2 ~1 ?3 (1 fail)": new, updated, update-available, failed.
 			seg := fmt.Sprintf("%s +%d", s.Name, s.Downloaded)
+			if s.Updated > 0 {
+				seg += fmt.Sprintf(" ~%d", s.Updated)
+			}
+			if s.UpdateAvailable > 0 {
+				seg += fmt.Sprintf(" ?%d", s.UpdateAvailable)
+			}
 			if s.Failed > 0 {
 				seg += fmt.Sprintf(" (%d fail)", s.Failed)
 			}
 			parts = append(parts, seg)
 		}
 		totalDl += s.Downloaded
+		totalUp += s.Updated
+		totalAvail += s.UpdateAvailable
 		totalFail += s.Failed
 	}
 
-	if totalDl == 0 && totalFail == 0 {
+	if totalDl == 0 && totalUp == 0 && totalAvail == 0 && totalFail == 0 {
 		return fmt.Sprintf("no changes (%s)", joinPlatformNames(stats)), notify.PriorityLow
 	}
 	return strings.Join(parts, ", "), notify.PriorityDefault
@@ -251,15 +392,19 @@ func buildPlatforms(ctx context.Context, creds *config.Credentials, filter []str
 	return platforms, nil
 }
 
-func pickFormat(available, preferred []string) string {
+// pickFormats returns every preferred format the book offers, in preference
+// order. Empty when none of the preferred formats are available.
+func pickFormats(available, preferred []string) []string {
+	var out []string
 	for _, pref := range preferred {
 		for _, avail := range available {
 			if strings.EqualFold(pref, avail) {
-				return strings.ToLower(pref)
+				out = append(out, strings.ToLower(pref))
+				break
 			}
 		}
 	}
-	return ""
+	return out
 }
 
 func sanitize(s string) string {

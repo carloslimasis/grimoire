@@ -13,15 +13,16 @@ import (
 )
 
 const dashboardFixture = `
-<tr class="license-row">
+<tr class="license-row" is-meap="true">
 	<td>
 		<div class="product-title">100 Go Mistakes and How to Avoid Them</div>
+		<div class="meap-last-updated">last update: 2025-04-12</div>
 		<a href="/dashboard/download?productId=999&downloadFormat=PDF">PDF</a>
 		<a href="/dashboard/download?productId=999&downloadFormat=EPUB">EPUB</a>
 		<a href="/dashboard/download?productId=999&downloadFormat=KINDLE">Kindle</a>
 	</td>
 </tr>
-<tr class="license-row">
+<tr class="license-row" is-meap="false">
 	<td>
 		<div class="product-title">The Tao of Microservices</div>
 		<a href="/dashboard/download?productId=42&downloadFormat=EPUB">EPUB</a>
@@ -67,6 +68,10 @@ func TestParseBooks(t *testing.T) {
 	if got.ID != "999" {
 		t.Errorf("ID = %q, want 999", got.ID)
 	}
+	// MEAP rows carry the "last update:" line as the Edition signal.
+	if got.EditionSignal != "2025-04-12" {
+		t.Errorf("EditionSignal = %q, want %q", got.EditionSignal, "2025-04-12")
+	}
 	sort.Strings(got.Formats)
 	want := []string{"epub", "mobi", "pdf"} // KINDLE is normalised to mobi
 	if !equalStringSlices(got.Formats, want) {
@@ -79,6 +84,11 @@ func TestParseBooks(t *testing.T) {
 	}
 	if got := books[second].Formats; len(got) != 1 || got[0] != "epub" {
 		t.Errorf("Tao formats = %v, want [epub]", got)
+	}
+	// Non-MEAP rows have no last-update line, so the signal is empty and Sync
+	// falls back to "skip if file exists" for them.
+	if sig := books[second].EditionSignal; sig != "" {
+		t.Errorf("non-MEAP EditionSignal = %q, want empty", sig)
 	}
 }
 

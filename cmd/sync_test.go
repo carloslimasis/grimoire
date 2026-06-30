@@ -154,6 +154,43 @@ func TestSyncPlatform_downloadsAndSkipsExisting(t *testing.T) {
 	}
 }
 
+func TestSyncPlatform_downloadsAllPreferredFormats(t *testing.T) {
+	silenceStdout(t)
+	defer setRetryDelay(0)()
+	forceDownload = false
+	t.Cleanup(func() { forceDownload = false })
+
+	cfg := newCfg(t) // Formats: ["epub", "pdf"]
+	fp := &fakePlatform{
+		name: "fake",
+		books: []platform.Book{
+			{Title: "Both Formats", Formats: []string{"epub", "pdf"}},
+			{Title: "Epub Only", Formats: []string{"epub"}},
+		},
+		downloadFn: func(_ platform.Book, _, destPath string) error {
+			if err := os.MkdirAll(filepath.Dir(destPath), 0o755); err != nil {
+				return err
+			}
+			return os.WriteFile(destPath, []byte("x"), 0o600)
+		},
+	}
+	stats, err := syncPlatform(context.Background(), fp, cfg, 0)
+	if err != nil {
+		t.Fatalf("syncPlatform: %v", err)
+	}
+
+	// Three files: epub+pdf for the first book, epub for the second.
+	if stats.Downloaded != 3 {
+		t.Errorf("Downloaded = %d, want 3 (both formats of book 1 + epub of book 2)", stats.Downloaded)
+	}
+	platDir := filepath.Join(cfg.LibraryDir, "fake")
+	for _, name := range []string{"Both_Formats.epub", "Both_Formats.pdf", "Epub_Only.epub"} {
+		if _, err := os.Stat(filepath.Join(platDir, name)); err != nil {
+			t.Errorf("expected %s to exist: %v", name, err)
+		}
+	}
+}
+
 func TestSyncPlatform_skipsBooksWithNoPreferredFormat(t *testing.T) {
 	silenceStdout(t)
 	defer setRetryDelay(0)()
@@ -414,26 +451,39 @@ func TestSendNotification_channelFailureWarnsButDoesNotPanic(t *testing.T) {
 	})
 }
 
-func TestPickFormat(t *testing.T) {
+func TestPickFormats(t *testing.T) {
 	tests := []struct {
 		name      string
 		available []string
 		preferred []string
-		want      string
+		want      []string
 	}{
-		{"first preference wins", []string{"epub", "pdf"}, []string{"epub", "pdf"}, "epub"},
-		{"fallback to second preference", []string{"pdf", "mobi"}, []string{"epub", "pdf"}, "pdf"},
-		{"case-insensitive match", []string{"EPUB"}, []string{"epub"}, "epub"},
-		{"no match returns empty", []string{"djvu"}, []string{"epub", "pdf"}, ""},
-		{"empty preferred returns empty", []string{"epub"}, nil, ""},
-		{"empty available returns empty", nil, []string{"epub"}, ""},
-		{"preference order is honoured", []string{"pdf", "epub"}, []string{"epub", "pdf"}, "epub"},
+		{"all preferred that are available", []string{"epub", "pdf"}, []string{"epub", "pdf"}, []string{"epub", "pdf"}},
+		{"only the available subset", []string{"pdf", "mobi"}, []string{"epub", "pdf"}, []string{"pdf"}},
+		{"case-insensitive match, normalised", []string{"EPUB"}, []string{"epub"}, []string{"epub"}},
+		{"no match returns empty", []string{"djvu"}, []string{"epub", "pdf"}, nil},
+		{"empty preferred returns empty", []string{"epub"}, nil, nil},
+		{"empty available returns empty", nil, []string{"epub"}, nil},
+		{"preference order is honoured", []string{"pdf", "epub"}, []string{"epub", "pdf"}, []string{"epub", "pdf"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := pickFormat(tt.available, tt.preferred); got != tt.want {
-				t.Errorf("pickFormat(%v, %v) = %q, want %q", tt.available, tt.preferred, got, tt.want)
+			got := pickFormats(tt.available, tt.preferred)
+			if !equalStrings(got, tt.want) {
+				t.Errorf("pickFormats(%v, %v) = %v, want %v", tt.available, tt.preferred, got, tt.want)
 			}
 		})
 	}
+}
+
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
