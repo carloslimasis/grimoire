@@ -12,6 +12,11 @@ jobs:
   audit:
     name: test + lint + vuln + deadcode
     runs-on: ubuntu-latest
+    # Pin where `go install` drops the dev tools so we can put exactly that
+    # directory on PATH below. mise's Go does not add its GOPATH/bin to PATH,
+    # which otherwise hides govulncheck/deadcode from `make audit`.
+    env:
+      GOBIN: ${{ github.workspace }}/.gobin
     steps:
       - uses: actions/checkout@v4
 
@@ -29,6 +34,11 @@ jobs:
           key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
           restore-keys: |
             ${{ runner.os }}-go-
+
+      # `make tools` runs `go install`, which honours $GOBIN (set at job level).
+      # Put that exact dir on PATH so the audit step finds govulncheck/deadcode.
+      - name: Put Go bin on PATH
+        run: echo "$GOBIN" >> "$GITHUB_PATH"
 
       - name: Install dev tools
         run: make tools
