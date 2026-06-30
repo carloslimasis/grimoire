@@ -285,7 +285,9 @@ Inside that directory:
 ### `config.toml`
 
 ```toml
-# Preferred formats, tried in order. First available wins.
+# Formats to download for each book. grimoire fetches every listed format the
+# book offers, so this grabs both EPUB and PDF when available. List a single
+# format (e.g. ["epub"]) to keep one file per book.
 formats = ["epub", "pdf"]
 
 # Where books are saved: {library_dir}/{platform}/{title}.{ext}

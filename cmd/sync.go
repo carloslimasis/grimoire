@@ -107,62 +107,67 @@ func syncPlatform(ctx context.Context, p platform.Platform, cfg *config.Config, 
 	var failures []string
 
 	for _, book := range books {
-		format := pickFormat(book.Formats, cfg.Formats)
-		if format == "" {
+		formats := pickFormats(book.Formats, cfg.Formats)
+		if len(formats) == 0 {
 			ui.Skip(fmt.Sprintf("%s %s", book.Title, ui.Dim("(no preferred format)")))
 			stats.Skipped++
 			continue
 		}
 
-		destPath := filepath.Join(cfg.LibraryDir, p.Name(), sanitize(book.Title)+"."+format)
+		// Download every preferred format the book offers, not just the first,
+		// so formats=["epub","pdf"] fetches both files when both are available.
+		for _, format := range formats {
+			label := book.Title + " " + ui.Dim("("+format+")")
+			destPath := filepath.Join(cfg.LibraryDir, p.Name(), sanitize(book.Title)+"."+format)
 
-		// Decide whether an existing file should be left alone, and if not, how
-		// to make room for a newer Edition. isUpdate distinguishes "replaced a
-		// stale Edition" from a first-time download in the summary.
-		isUpdate := false
-		if _, statErr := os.Stat(destPath); statErr == nil && !forceDownload {
-			switch editionAction(cfg, policy, book, destPath) {
-			case actionSkip:
-				ui.Skip(book.Title)
-				stats.Skipped++
-				continue
-			case actionReport:
-				ui.Warning(fmt.Sprintf("update available: %s", book.Title))
-				stats.UpdateAvailable++
-				continue
-			case actionArchive:
-				if err := archiveExisting(destPath); err != nil {
-					ui.Failure(fmt.Sprintf("%s (archiving previous edition: %v)", book.Title, err))
-					failures = append(failures, book.Title)
-					stats.Failed++
+			// Decide whether an existing file should be left alone, and if not,
+			// how to make room for a newer Edition. isUpdate distinguishes
+			// "replaced a stale Edition" from a first-time download.
+			isUpdate := false
+			if _, statErr := os.Stat(destPath); statErr == nil && !forceDownload {
+				switch editionAction(cfg, policy, book, destPath) {
+				case actionSkip:
+					ui.Skip(label)
+					stats.Skipped++
 					continue
+				case actionReport:
+					ui.Warning(fmt.Sprintf("update available: %s", label))
+					stats.UpdateAvailable++
+					continue
+				case actionArchive:
+					if err := archiveExisting(destPath); err != nil {
+						ui.Failure(fmt.Sprintf("%s (archiving previous edition: %v)", label, err))
+						failures = append(failures, fmt.Sprintf("%s (%s)", book.Title, format))
+						stats.Failed++
+						continue
+					}
+					isUpdate = true
+				case actionOverwrite:
+					isUpdate = true
 				}
-				isUpdate = true
-			case actionOverwrite:
-				isUpdate = true
 			}
-		}
 
-		attempts, err := download.WithRetry(ctx, func() error {
-			return p.Download(ctx, book, format, destPath)
-		})
+			attempts, err := download.WithRetry(ctx, func() error {
+				return p.Download(ctx, book, format, destPath)
+			})
 
-		if err != nil {
-			ui.Failure(fmt.Sprintf("%s (after %d attempts: %v)", book.Title, attempts, err))
-			failures = append(failures, book.Title)
-			stats.Failed++
-		} else {
-			writeSidecar(cfg, p.Name(), book, format, destPath)
-			if isUpdate {
-				ui.Success(book.Title + " " + ui.Dim("(updated)"))
-				stats.Updated++
+			if err != nil {
+				ui.Failure(fmt.Sprintf("%s (after %d attempts: %v)", label, attempts, err))
+				failures = append(failures, fmt.Sprintf("%s (%s)", book.Title, format))
+				stats.Failed++
 			} else {
-				ui.Success(book.Title)
-				stats.Downloaded++
+				writeSidecar(cfg, p.Name(), book, format, destPath)
+				if isUpdate {
+					ui.Success(label + " " + ui.Dim("(updated)"))
+					stats.Updated++
+				} else {
+					ui.Success(label)
+					stats.Downloaded++
+				}
 			}
-		}
 
-		time.Sleep(delay)
+			time.Sleep(delay)
+		}
 	}
 
 	ui.SyncSummary(p.Name(), stats.Downloaded, stats.Updated, stats.Skipped, stats.UpdateAvailable, stats.Failed)
@@ -387,15 +392,19 @@ func buildPlatforms(ctx context.Context, creds *config.Credentials, filter []str
 	return platforms, nil
 }
 
-func pickFormat(available, preferred []string) string {
+// pickFormats returns every preferred format the book offers, in preference
+// order. Empty when none of the preferred formats are available.
+func pickFormats(available, preferred []string) []string {
+	var out []string
 	for _, pref := range preferred {
 		for _, avail := range available {
 			if strings.EqualFold(pref, avail) {
-				return strings.ToLower(pref)
+				out = append(out, strings.ToLower(pref))
+				break
 			}
 		}
 	}
-	return ""
+	return out
 }
 
 func sanitize(s string) string {
