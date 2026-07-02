@@ -110,7 +110,8 @@ func scrapeLibrary(browser *rod.Browser, sessionURL string) ([]platform.Book, er
 	if ui.Verbose {
 		if html, err := page.HTML(); err == nil {
 			dumpFile := filepath.Join(os.TempDir(), "casadocodigo-library.html")
-			if writeErr := os.WriteFile(dumpFile, []byte(html), 0o644); writeErr == nil {
+			// 0600: authenticated library content in a shared temp dir.
+			if writeErr := os.WriteFile(dumpFile, []byte(html), 0o600); writeErr == nil {
 				ui.Step(fmt.Sprintf("page HTML dumped to %s", dumpFile))
 			}
 		}
