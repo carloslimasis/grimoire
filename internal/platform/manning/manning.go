@@ -85,7 +85,9 @@ func (m *Manning) Books(ctx context.Context) ([]platform.Book, error) {
 
 	if ui.Verbose {
 		dumpFile := filepath.Join(os.TempDir(), "manning-licenses.html")
-		if err := os.WriteFile(dumpFile, body, 0o644); err == nil {
+		// 0600: the dump holds authenticated library content and lands in a
+		// shared temp dir, so keep it readable only by the current user.
+		if err := os.WriteFile(dumpFile, body, 0o600); err == nil {
 			ui.Step(fmt.Sprintf("response dumped to %s", dumpFile))
 		}
 	}

@@ -114,7 +114,9 @@ func (l *Leanpub) Books(ctx context.Context) ([]platform.Book, error) {
 
 	if ui.Verbose {
 		dumpFile := filepath.Join(os.TempDir(), "leanpub-library.html")
-		if writeErr := os.WriteFile(dumpFile, body, 0o644); writeErr == nil {
+		// 0600: authenticated library content in a shared temp dir (matches the
+		// per-book detail dump below, which already used 0600).
+		if writeErr := os.WriteFile(dumpFile, body, 0o600); writeErr == nil {
 			ui.Step(fmt.Sprintf("library HTML dumped to %s", dumpFile))
 		}
 	}
