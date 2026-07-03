@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/carloslimasis/grimoire/internal/download"
 	"github.com/carloslimasis/grimoire/internal/platform"
+	"github.com/carloslimasis/grimoire/internal/ui"
 	"github.com/go-rod/rod"
 	"github.com/go-rod/rod/lib/launcher"
 	"github.com/go-rod/rod/lib/proto"
@@ -16,6 +19,13 @@ import (
 const (
 	loginURL   = "https://transactions.sendowl.com/customer_accounts/164668/login"
 	libraryURL = "https://transactions.sendowl.com/customer_accounts/164668"
+
+	// maxConcurrentDownloadPages bounds how many SendOwl download pages are
+	// fetched in parallel while scraping the library. Page-load wait (not
+	// Chromium boot) dominates this loop for libraries with more than a
+	// handful of orders — measured 2026-07-02: ~1.7s/page sequential vs a
+	// fixed ~2.3s browser launch, so throughput scales with order count.
+	maxConcurrentDownloadPages = 3
 )
 
 // Pragprog stores the fully-resolved library snapshot. All scraping happens
@@ -28,6 +38,7 @@ type Pragprog struct {
 }
 
 func New(ctx context.Context, email, password string) (*Pragprog, error) {
+	launchStart := time.Now()
 	l := launcher.New().Headless(true).NoSandbox(true)
 	u, err := l.Launch()
 	if err != nil {
@@ -40,15 +51,20 @@ func New(ctx context.Context, email, password string) (*Pragprog, error) {
 		return nil, fmt.Errorf("connecting to browser: %w", err)
 	}
 	defer browser.MustClose()
+	ui.Step(fmt.Sprintf("pragprog: browser launched in %s", time.Since(launchStart)))
 
+	loginStart := time.Now()
 	if err := loginOn(ctx, browser, email, password); err != nil {
 		return nil, fmt.Errorf("pragprog login: %w", err)
 	}
+	ui.Step(fmt.Sprintf("pragprog: login completed in %s", time.Since(loginStart)))
 
+	scrapeStart := time.Now()
 	books, err := scrapeLibrary(ctx, browser)
 	if err != nil {
 		return nil, fmt.Errorf("pragprog library: %w", err)
 	}
+	ui.Step(fmt.Sprintf("pragprog: scraped %d books in %s", len(books), time.Since(scrapeStart)))
 	return &Pragprog{books: books}, nil
 }
 
@@ -98,19 +114,41 @@ func scrapeLibrary(ctx context.Context, browser *rod.Browser) ([]platform.Book, 
 		return nil, fmt.Errorf("parsing orders JSON: %w", err)
 	}
 
+	found := make([]*platform.Book, len(orders))
+	sem := make(chan struct{}, maxConcurrentDownloadPages)
+	var wg sync.WaitGroup
+	fetchStart := time.Now()
+	for i, o := range orders {
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			formats, urls, err := formatsFromDownloadPage(ctx, browser, o.DownloadURL)
+			if err != nil || len(formats) == 0 {
+				return
+			}
+			found[i] = &platform.Book{
+				Title:    o.Items,
+				Platform: "pragprog",
+				ID:       o.ID,
+				Formats:  formats,
+				URLs:     urls,
+			}
+		}()
+	}
+	wg.Wait()
+	if len(orders) > 0 {
+		elapsed := time.Since(fetchStart)
+		ui.Step(fmt.Sprintf("pragprog: fetched %d download pages in %s (avg %s/page, %d concurrent)",
+			len(orders), elapsed, elapsed/time.Duration(len(orders)), maxConcurrentDownloadPages))
+	}
+
 	books := make([]platform.Book, 0, len(orders))
-	for _, o := range orders {
-		formats, urls, err := formatsFromDownloadPage(ctx, browser, o.DownloadURL)
-		if err != nil || len(formats) == 0 {
-			continue
+	for _, b := range found {
+		if b != nil {
+			books = append(books, *b)
 		}
-		books = append(books, platform.Book{
-			Title:    o.Items,
-			Platform: "pragprog",
-			ID:       o.ID,
-			Formats:  formats,
-			URLs:     urls,
-		})
 	}
 	return books, nil
 }
