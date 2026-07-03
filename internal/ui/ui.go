@@ -27,7 +27,14 @@ func Success(msg string) {
 	fmt.Println(styleSuccess.Render("✓ " + msg))
 }
 
+// Skip reports a book left untouched (already on disk, no preferred format,
+// etc). It is gated behind --verbose: SyncSummary already rolls the count
+// into one line, so an unattended weekly sync of a mature library doesn't
+// print one line per already-downloaded book on every run.
 func Skip(msg string) {
+	if !Verbose {
+		return
+	}
 	fmt.Println(styleSkip.Render("– " + msg))
 }
 
