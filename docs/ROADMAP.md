@@ -48,13 +48,13 @@ The conceptually-new feature. Sync gains the ability to detect when a book on di
 
 **Status (2026-06-30):** complete (#4). Gated behind `edition_detection` (default off). The Edition signal turned out to be the `<div class="meap-last-updated">` line in the dashboard rows (only present on MEAP books), not the licenses-API field originally assumed — finished/non-MEAP books have no signal and keep "skip if file exists". Shipped alongside a related change: `formats` now downloads **every** listed format a book offers (was first-available-wins), each with its own Sidecar. See CONTEXT.md `Format Preference`.
 
----
+### 7. Pragprog parallel page fetches ✅
 
-## Measure or investigate first
+Pragprog opened one Rod page per order sequentially in `scrapeLibrary` (`internal/platform/pragprog/pragprog.go`). For users with many Pragprog orders, this was the dominant cost of `grimoire sync pragprog`.
 
-### 7. Pragprog parallel page fetches 🔍
+**Measurement (2026-07-02, real 3-book library, `--verbose`):** browser launch 2.3s (fixed, one-time) · login 5.5s (fixed, one-time) · download-page fetch loop 5.1s for 3 orders (~1.7s/page). Page-load wait, not Chromium boot, is the per-order cost, and it scales linearly with order count — for a library with dozens of orders the sequential loop would dwarf the fixed launch+login cost.
 
-Pragprog opens one Rod page per order sequentially in `scrapeLibrary` (`internal/platform/pragprog/pragprog.go`). For users with many Pragprog orders, this is the dominant cost of `grimoire sync pragprog`. Worth parallelising to 2–3 concurrent pages — *if* page-load wait is the bottleneck. Measure on a real library before coding: if Chromium boot dominates, parallelism wins nothing.
+**Status:** complete. `scrapeLibrary` now fetches up to `maxConcurrentDownloadPages = 3` SendOwl download pages concurrently via a bounded worker pool, preserving the original order for the resulting book list. `--verbose` reports the loop's wall time, per-page average, and concurrency level so future regressions are measurable the same way.
 
 ### 8. Quieter default output ✅
 
@@ -91,5 +91,7 @@ Smallest blast radius first; each item independently shippable:
 4. **Notification post-Sync** (item 4) — *done 2026-06-27.* Small additive feature; pairs naturally with scheduled sync from step 1.
 5. **Leanpub** (item 5) — *done 2026-06-27.* New platform under the existing model; no conceptual change.
 6. **Edition Detection** (item 6) — *done 2026-06-30.* Shipped behind `edition_detection = false`; validate the sidecar model over a release or two before flipping the default. ADR-0002 records the design.
-7. **Quieter default output** (item 8) — *done 2026-07-02.* Measured first per this doc's own guidance; the Chromium-noise hypothesis was disproven (Rod already discards it), the real source was an ungated per-book skip line.
-8. **Measure item 7** — Pragprog parallel page fetches, pending.
+7. **Pragprog parallel page fetches** (item 7) — *done 2026-07-02.* Measured first per this doc's own guidance; page-load wait dominated, so parallelism was worth coding.
+8. **Quieter default output** (item 8) — *done 2026-07-02.* Measured first per this doc's own guidance; the Chromium-noise hypothesis was disproven (Rod already discards it), the real source was an ungated per-book skip line.
+
+All roadmap items are now decided or shipped; nothing left in "measure or investigate first".
