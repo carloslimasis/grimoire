@@ -56,13 +56,15 @@ Pragprog opened one Rod page per order sequentially in `scrapeLibrary` (`interna
 
 **Status:** complete. `scrapeLibrary` now fetches up to `maxConcurrentDownloadPages = 3` SendOwl download pages concurrently via a bounded worker pool, preserving the original order for the resulting book list. `--verbose` reports the loop's wall time, per-page average, and concurrency level so future regressions are measurable the same way.
 
----
+### 8. Quieter default output ✅
 
-## Measure or investigate first
+Pain reported as "sync is noisy". The original hypothesis was Chromium boot output (occasional `DevTools listening on …`, `[ERROR:bus.cc] Failed to connect to the bus`) leaking onto stdout/stderr.
 
-### 8. Quieter default output 🔍
+**Investigation (2026-07-02):** disproven. `go-rod`'s `launcher.New()` sets its process logger to `io.Discard` by default (`lib/launcher/launcher.go`), and `setupCmd` wires the Chromium subprocess's stdout/stderr through that logger — pragprog and casadocodigo never call `.Logger(...)` to override it, so Chromium's console noise is already discarded before it can reach the terminal. Verified empirically: a real `grimoire sync pragprog` run captured with stdout/stderr redirected to separate files produced 0 bytes on stderr.
 
-Pain reported as "sync is noisy". The noise is more likely Chromium boot output (occasional `DevTools listening on …`, `[ERROR:bus.cc] Failed to connect to the bus`) than grimoire's own stdout. Investigate by capturing a Sync's full stderr; if Chromium is the source, suppress it via Rod launcher flags. If grimoire's own UI is the source, default to terser output and gate the current verbosity behind `--verbose` (already a flag on `list` and `sync`).
+**Actual source:** grimoire's own UI. `ui.Skip` printed one `– Title` line per already-downloaded book unconditionally (not gated behind `--verbose`, unlike `ui.Step`). On an unattended weekly sync (item 3) of a mature library, that's one line per book, every run, forever — the real "noise". `ui.SyncSummary` already rolls the count into a single `downloaded N skipped M` line, making the itemized listing redundant outside of active debugging.
+
+**Status:** complete. `ui.Skip` (`internal/ui/ui.go`) now checks `Verbose` the same way `ui.Step` does. Default `sync` output for a no-op run is now just the header and the summary line; `--verbose` still prints the per-book detail. Verified end-to-end against the real Pragprog library (all 6 files already on disk): default output dropped from 5 `–` lines to 0, `--verbose` output unchanged.
 
 ---
 
@@ -90,4 +92,6 @@ Smallest blast radius first; each item independently shippable:
 5. **Leanpub** (item 5) — *done 2026-06-27.* New platform under the existing model; no conceptual change.
 6. **Edition Detection** (item 6) — *done 2026-06-30.* Shipped behind `edition_detection = false`; validate the sidecar model over a release or two before flipping the default. ADR-0002 records the design.
 7. **Pragprog parallel page fetches** (item 7) — *done 2026-07-02.* Measured first per this doc's own guidance; page-load wait dominated, so parallelism was worth coding.
-8. **Measure item 8** — only after the above are real.
+8. **Quieter default output** (item 8) — *done 2026-07-02.* Measured first per this doc's own guidance; the Chromium-noise hypothesis was disproven (Rod already discards it), the real source was an ungated per-book skip line.
+
+All roadmap items are now decided or shipped; nothing left in "measure or investigate first".
