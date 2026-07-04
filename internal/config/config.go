@@ -17,6 +17,20 @@ type Config struct {
 	EditionDetection     bool               `toml:"edition_detection"`
 	UpdatePolicy         string             `toml:"update_policy"`
 	Notifications        NotificationConfig `toml:"notifications"`
+	RAG                  RAGConfig          `toml:"rag"`
+}
+
+// RAGConfig holds settings for the local semantic-search / question-answering
+// feature (`grimoire index` / `search` / `ask`). Everything runs against a
+// local Ollama server, so there are no secrets here — the whole block lives in
+// config.toml, not the keychain. Empty fields fall back to the defaults filled
+// in by Load.
+type RAGConfig struct {
+	OllamaURL  string `toml:"ollama_url"`  // local Ollama endpoint (default http://localhost:11434)
+	EmbedModel string `toml:"embed_model"` // embedding model (default nomic-embed-text)
+	GenModel   string `toml:"gen_model"`   // generation model for `ask` (default llama3.2)
+	IndexDir   string `toml:"index_dir"`   // where the vector index lives (default {config dir}/index)
+	TopK       int    `toml:"top_k"`       // number of chunks retrieved per query (default 6)
 }
 
 // Update Policy values decide what Sync does when it finds a newer Edition of a
@@ -153,6 +167,13 @@ func Load() (*Config, error) {
 		LibraryDir:           defaultLibraryDir(),
 		DelayBetweenRequests: 2,
 		UpdatePolicy:         PolicyOverwrite,
+		RAG: RAGConfig{
+			OllamaURL:  "http://localhost:11434",
+			EmbedModel: "nomic-embed-text",
+			GenModel:   "llama3.2",
+			IndexDir:   filepath.Join(Dir(), "index"),
+			TopK:       6,
+		},
 	}
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		return cfg, nil
@@ -160,7 +181,28 @@ func Load() (*Config, error) {
 	if _, err := toml.DecodeFile(path, cfg); err != nil {
 		return nil, fmt.Errorf("reading config: %w", err)
 	}
+	cfg.backfillRAGDefaults()
 	return cfg, nil
+}
+
+// backfillRAGDefaults fills any [rag] field the user's config.toml left blank,
+// so a partial block (e.g. only gen_model set) still yields a working setup.
+func (c *Config) backfillRAGDefaults() {
+	if c.RAG.OllamaURL == "" {
+		c.RAG.OllamaURL = "http://localhost:11434"
+	}
+	if c.RAG.EmbedModel == "" {
+		c.RAG.EmbedModel = "nomic-embed-text"
+	}
+	if c.RAG.GenModel == "" {
+		c.RAG.GenModel = "llama3.2"
+	}
+	if c.RAG.IndexDir == "" {
+		c.RAG.IndexDir = filepath.Join(Dir(), "index")
+	}
+	if c.RAG.TopK <= 0 {
+		c.RAG.TopK = 6
+	}
 }
 
 // LoadCredentials reads non-sensitive fields from credentials.toml and

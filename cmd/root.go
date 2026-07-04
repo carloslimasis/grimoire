@@ -26,4 +26,7 @@ func init() {
 	rootCmd.AddCommand(syncCmd)
 	rootCmd.AddCommand(listCmd)
 	rootCmd.AddCommand(configCmd)
+	rootCmd.AddCommand(indexCmd)
+	rootCmd.AddCommand(searchCmd)
+	rootCmd.AddCommand(askCmd)
 }

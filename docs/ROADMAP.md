@@ -66,6 +66,30 @@ Pain reported as "sync is noisy". The original hypothesis was Chromium boot outp
 
 **Status:** complete. `ui.Skip` (`internal/ui/ui.go`) now checks `Verbose` the same way `ui.Step` does. Default `sync` output for a no-op run is now just the header and the summary line; `--verbose` still prints the per-book detail. Verified end-to-end against the real Pragprog library (all 6 files already on disk): default output dropped from 5 `–` lines to 0, `--verbose` output unchanged.
 
+### 9. Local RAG search over the library ✅
+
+Semantic search and question-answering over the *contents* of the downloaded
+books — distinct from the file-name search rejected below. `grimoire index`
+extracts text (EPUB first), chunks it, and embeds it into a local vector index;
+`grimoire search` returns the most relevant passages (retrieval only), and
+`grimoire ask` has a local LLM answer from them with citations.
+
+- **Fully local/offline:** all inference runs against a local **Ollama** server
+  (embeddings + generation) — no API keys, nothing leaves the machine. Ollama is
+  an optional dependency; the rest of grimoire works without it.
+- **Storage:** pure-Go embedded vector store ([chromem-go](https://github.com/philippgille/chromem-go)),
+  no CGo or external service. Index lives in `{config dir}/index`, separate from
+  the books, with a `manifest.json` for incremental re-indexing (size+mtime
+  signature per book, prunes deleted books) — the Sidecar idea applied to the
+  index.
+- **Config:** new `[rag]` block (`ollama_url`, `embed_model`, `gen_model`,
+  `index_dir`, `top_k`).
+- **CONTEXT.md terms:** `Index`, `Chunk`, `Embedding`, `Retrieval`. Design in
+  ADR-0003.
+- **Deferred:** PDF extraction (EPUB only for now — PDFs are skipped); an
+  optional higher-quality cloud generation backend (the generation step is kept
+  behind a seam); optional BM25/hybrid keyword search.
+
 ---
 
 ## Rejected (do not pursue without new signal)
@@ -73,7 +97,7 @@ Pain reported as "sync is noisy". The original hypothesis was Chromium boot outp
 - **Plugin API** — overkill for personal-OSS scope. New Platforms are added directly in `internal/platform/`.
 - **Calibre integration / e-reader sync / OPDS server / metadata enrichment** — out of scope; files sit on disk, opened directly by the reader.
 - **Resume interrupted downloads via HTTP Range** — no reported pain.
-- **Search / list / grep over local library** — `find` and `ls` solve it.
+- **Search / grep over local library *by file name*** — `find` and `ls` solve it. (Note: *content* search is a different capability — now pursued as item 9 below.)
 - **`grimoire install-schedule` helper (multi-OS)** — single-user setup runs once; doc is enough. Package managers are the right scope for one-step install.
 - **Edition Detection for Pragprog/CdC/HB on v1** — structure designed to extend (see ADR-0002), but no current pain. Adding when the second platform's update pattern becomes a real annoyance.
 - **DRM-heavy platforms (Kindle, Apple Books, Google Play Books)** — incompatible with grimoire's "automate the Download button you already have" stance.

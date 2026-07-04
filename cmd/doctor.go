@@ -18,6 +18,7 @@ import (
 	"github.com/carloslimasis/grimoire/internal/platform/casadocodigo"
 	"github.com/carloslimasis/grimoire/internal/platform/manning"
 	"github.com/carloslimasis/grimoire/internal/platform/pragprog"
+	"github.com/carloslimasis/grimoire/internal/rag"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/spf13/cobra"
 )
@@ -110,7 +111,45 @@ func runDoctor(_ *cobra.Command, _ []string) error {
 		checkCredentialsFileMode(),
 	)
 
+	// The RAG check is only relevant once the user has built a local index;
+	// otherwise it is skipped so non-RAG users see no noise. A config load
+	// failure shouldn't abort the other checks.
+	if cfg, cfgErr := config.Load(); cfgErr == nil {
+		results = append(results, checkOllama(ctx, cfg))
+	}
+
 	return renderDoctor(results)
+}
+
+// ollamaPingTimeout bounds the RAG health check so doctor stays fast even when
+// the Ollama server is down and the connection has to time out.
+const ollamaPingTimeout = 3 * time.Second
+
+// checkOllama verifies the local Ollama server used by `grimoire search` /
+// `ask` is reachable. It only runs once an index exists, and never returns
+// FAIL — RAG is an optional add-on, so an unreachable server must not break a
+// `grimoire doctor && grimoire sync` chain.
+func checkOllama(ctx context.Context, cfg *config.Config) check {
+	if !rag.HasIndex(cfg.RAG.IndexDir) {
+		return check{Category: "rag", Status: statusSkip, Message: "no local index (run `grimoire index` to enable search/ask)"}
+	}
+
+	reqCtx, cancel := context.WithTimeout(ctx, ollamaPingTimeout)
+	defer cancel()
+	req, err := http.NewRequestWithContext(reqCtx, http.MethodGet, cfg.RAG.OllamaURL, http.NoBody)
+	if err != nil {
+		return check{Category: "rag", Status: statusWarn, Message: "invalid ollama_url: " + err.Error()}
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return check{
+			Category: "rag",
+			Status:   statusWarn,
+			Message:  fmt.Sprintf("Ollama not reachable at %s — `search`/`ask` need `ollama serve` (model: %s)", cfg.RAG.OllamaURL, cfg.RAG.EmbedModel),
+		}
+	}
+	defer resp.Body.Close()
+	return check{Category: "rag", Status: statusOK, Message: "Ollama reachable at " + cfg.RAG.OllamaURL}
 }
 
 // checkManning calls manning.New, which already performs the CAS login round

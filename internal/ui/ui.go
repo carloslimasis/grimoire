@@ -61,6 +61,12 @@ func Dim(msg string) string {
 	return styleDim.Render(msg)
 }
 
+// Accent renders text in the success colour without the leading glyph, for
+// inline highlights like a search-result score.
+func Accent(msg string) string {
+	return styleSuccess.Render(msg)
+}
+
 func SyncSummary(platform string, downloaded, updated, skipped, updateAvailable, failed int) {
 	fmt.Println()
 	fmt.Printf("%s  downloaded %s  skipped %s\n",

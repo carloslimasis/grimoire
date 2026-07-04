@@ -8,6 +8,7 @@ Built with Go and [Charmbracelet](https://github.com/charmbracelet) tools.
 
 - Go 1.25+
 - Chromium or Google Chrome (used by the Pragprog and Casa do Código scrapers via [Rod](https://github.com/go-rod/rod))
+- **Optional:** [Ollama](https://ollama.com) — only needed for the local search / Q&A commands (`index`, `search`, `ask`). Everything else works without it.
 
 ## Installation
 
@@ -247,8 +248,54 @@ grimoire doctor --deep   # also runs the Pragprog and Casa do Código browser lo
 | Humble Bundle | pings first order key (real auth) | same |
 | Chromium in `$PATH` | always | always |
 | `credentials.toml` mode 0600 | always (skipped on Windows) | always |
+| Ollama reachable (RAG) | only if a local index exists; `[WARN]` if down, never `[FAIL]` | same |
 
 A `[WARN]` line (e.g., Chromium missing, file mode looser than 0600) does *not* trigger a non-zero exit — only `[FAIL]` does.
+
+### Local search & question-answering (`index`, `search`, `ask`)
+
+Search your downloaded books by meaning — and ask questions answered from their
+contents — entirely offline. grimoire extracts the text of each book, splits it
+into chunks, and embeds them into a local vector index; queries are answered by
+a local [Ollama](https://ollama.com) server, so nothing leaves your machine and
+no API keys are involved.
+
+**One-time setup:** install Ollama, then pull the two models grimoire uses by
+default (override them under `[rag]` in `config.toml`):
+
+```sh
+ollama pull nomic-embed-text   # embeddings (used by index + search + ask)
+ollama pull llama3.2           # answer generation (used by ask only)
+```
+
+**Build the index** from the books already in your library. Re-running only
+re-indexes books that are new or changed since last time:
+
+```sh
+grimoire index                 # index every platform's books
+grimoire index manning         # just one platform
+grimoire index --verbose       # show each book as it is indexed/skipped
+```
+
+Only EPUB is indexed today; PDF support is planned (see `docs/ROADMAP.md`).
+
+**Search** returns the most relevant passages, ranked by similarity — pure
+retrieval, no LLM, so it only needs the embedding model:
+
+```sh
+grimoire search "retry with exponential backoff"
+grimoire search "goroutine leaks" --verbose   # also print the matched passage
+```
+
+**Ask** retrieves the most relevant passages and has the local LLM answer from
+them, citing the books it drew on:
+
+```sh
+grimoire ask "how do I gracefully shut down an HTTP server in Go?"
+```
+
+Answers are grounded strictly in your library — if the retrieved passages don't
+cover the question, the model is instructed to say so rather than guess.
 
 ### `grimoire config set-credentials`
 
@@ -312,6 +359,15 @@ update_policy = "overwrite"
 # create a topic at https://ntfy.sh and paste its URL below.
 [notifications]
 channel = "https://ntfy.sh/your-private-topic"
+
+# Local semantic search / question-answering (`grimoire index/search/ask`).
+# Everything runs against a local Ollama server — no keys, fully offline.
+[rag]
+ollama_url  = "http://localhost:11434"        # local Ollama endpoint
+embed_model = "nomic-embed-text"              # embedding model (index/search/ask)
+gen_model   = "llama3.2"                       # answer model (ask only)
+index_dir   = "/home/you/.config/grimoire/index"  # where the vector index lives
+top_k       = 6                                # passages retrieved per query
 ```
 
 All fields are optional — the values above are the defaults.

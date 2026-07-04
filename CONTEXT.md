@@ -51,6 +51,18 @@ A configurable pause between HTTP requests to a Platform, defaulting to 2 second
 ## Notification Channel
 An optional outbound channel that receives a one-line summary at the end of every Sync run. Configured under `[notifications] channel = "<url>"` in `~/.config/grimoire/config.toml`; empty (the default) disables notifications. v1 only knows ntfy.sh — the URL is the full topic endpoint and the message body becomes the notification text. The channel is addressed by URL rather than a typed enum so future Pushover/Telegram/email backends slot in without breaking config. Quiet Syncs (nothing downloaded, nothing failed) are sent at the channel's *low* priority so the user can silence weekly ticks without losing the loud ones that report new books or failures. A Notification Channel that fails to accept the POST never fails the Sync — the run prints a local warning and proceeds.
 
+## Index
+The on-disk vector database built by `grimoire index` from the text of the books in the Local Library. It powers Search and Ask. Lives in a directory (default `{config dir}/index`) separate from the books themselves, so the Local Library stays a clean directory of files. Alongside the vectors sits a small `manifest.json` recording a cheap signature (size + mtime) per indexed book, so a later `index` run only re-extracts and re-embeds books that are new or changed — the same incremental idea as a Sidecar, applied to the index. Books removed from disk are pruned from the Index on the next run. Backed by [chromem-go](https://github.com/philippgille/chromem-go), a pure-Go embedded vector store (no CGo, no server).
+
+## Chunk
+One embeddable slice of a book — roughly a section of a chapter. Text extraction yields one titled Section per spine document; each Section is split into overlapping Chunks of ~800 words (~100-word overlap so a passage straddling a boundary is retrievable from either side). Every Chunk carries its book title, platform, and chapter label so a retrieved passage can be cited as `[Title — Chapter]`.
+
+## Embedding
+The numeric vector representing a Chunk's (or a query's) meaning, produced by a local Ollama embedding model (default `nomic-embed-text`) via `POST /api/embed`. The same model must embed both the Chunks (at index time) and the query (at search time) for the vectors to be comparable. Similarity between an Embedding and the query is cosine distance, computed by the Index.
+
+## Retrieval
+The first half of Ask (and the whole of Search): embed the query, then return the top-K most similar Chunks from the Index (K is the `top_k` config value, default 6). Search stops here and prints the passages. Ask continues by feeding those passages to a local Ollama generation model (default `llama3.2`, via `POST /api/generate`) with an instruction to answer only from them and cite the books — a Retrieval-Augmented Generation (RAG) flow. All inference is local: no API keys, no network beyond `localhost`. See ADR-0003.
+
 ## Scraping Strategy
 The per-Platform mechanism used to discover and download books:
 - **Manning**: CAS form login (`login.manning.com/cas/login`) + HTML fragment scraping of `manning.com/dashboard/getLicensesAjax` (returns bare `<tr>` rows, not a full page). Download via `manning.com/dashboard/download?productId=&downloadFormat=`.
