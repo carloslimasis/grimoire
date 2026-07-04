@@ -15,15 +15,15 @@ func keywordEmbed(vocab ...string) chromem.EmbeddingFunc {
 	return func(_ context.Context, text string) ([]float32, error) {
 		lower := strings.ToLower(text)
 		vec := make([]float32, len(vocab))
-		var any bool
+		var nonZero bool
 		for i, w := range vocab {
 			c := float32(strings.Count(lower, w))
 			vec[i] = c
 			if c > 0 {
-				any = true
+				nonZero = true
 			}
 		}
-		if !any {
+		if !nonZero {
 			vec[0] = 1 // avoid a zero-norm vector
 		}
 		return vec, nil

@@ -24,13 +24,13 @@ func fakeOllama(t *testing.T) *httptest.Server {
 				t.Fatal(err)
 			}
 			vec := make([]float32, len(vocab))
-			var any bool
+			var nonZero bool
 			for i, kw := range vocab {
 				c := float32(strings.Count(strings.ToLower(req.Input), kw))
 				vec[i] = c
-				any = any || c > 0
+				nonZero = nonZero || c > 0
 			}
-			if !any {
+			if !nonZero {
 				vec[0] = 1
 			}
 			_ = json.NewEncoder(w).Encode(embedResponse{Embeddings: [][]float32{vec}})

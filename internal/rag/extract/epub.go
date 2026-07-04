@@ -109,7 +109,7 @@ type opf struct {
 }
 
 // parseOPF returns the manifest (id → href) and the spine (ordered id list).
-func parseOPF(files map[string]*zip.File, opfPath string) (map[string]string, []string, error) {
+func parseOPF(files map[string]*zip.File, opfPath string) (manifest map[string]string, spine []string, err error) {
 	f, ok := files[opfPath]
 	if !ok {
 		return nil, nil, fmt.Errorf("epub missing package file %s", opfPath)
@@ -122,11 +122,11 @@ func parseOPF(files map[string]*zip.File, opfPath string) (map[string]string, []
 	if err := xml.Unmarshal(data, &p); err != nil {
 		return nil, nil, fmt.Errorf("parsing %s: %w", opfPath, err)
 	}
-	manifest := make(map[string]string, len(p.Items))
+	manifest = make(map[string]string, len(p.Items))
 	for _, it := range p.Items {
 		manifest[it.ID] = it.Href
 	}
-	spine := make([]string, 0, len(p.Spine))
+	spine = make([]string, 0, len(p.Spine))
 	for _, s := range p.Spine {
 		spine = append(spine, s.IDRef)
 	}
