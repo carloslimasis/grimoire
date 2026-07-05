@@ -1,97 +1,97 @@
 # grimoire — roadmap
 
-Roadmap vivo para a evolução do grimoire. Resultado da sessão de escrutínio-com-docs em 2026-06-26.
+Living roadmap for grimoire's evolution. Output of the grill-with-docs session on 2026-06-26.
 
-**Postura:** o grimoire é OSS pessoal, do tipo coçar-a-própria-coceira. Funcionalidades são priorizadas primeiro para o uso do próprio mantenedor, não por métricas de adoção. O fluxo downstream é *os arquivos apenas ficam em disco* — sem Calibre, sem sync com e-reader, sem servidor OPDS.
+**Stance:** grimoire is OSS personal scratch-your-own-itch. Features are prioritised for the maintainer's own use first, not adoption metrics. Downstream workflow is *files just sit on disk* — no Calibre, no e-reader sync, no OPDS server.
 
-**Legenda de status:** ✅ decidido · 🛠 implementar a seguir · 🔍 medir antes · ⏸ adiado · ❌ rejeitado
+**Status legend:** ✅ decided · 🛠 implement next · 🔍 measure first · ⏸ deferred · ❌ rejected
 
 ---
 
-## Buscar
+## Pursue
 
 ### 1. `grimoire doctor` ✅
 
-Checagem de saúde read-only. O modo padrão roda checagens só-HTTP (login CAS da Manning, ping da Humble Bundle na primeira chave de pedido) em menos de um segundo; `--deep` também sobe o browser Rod para Pragprog e Casa do Código. Checagens de ambiente: Chromium no `$PATH` (avisa se ausente e uma plataforma baseada em browser estiver configurada), modo 0600 do `credentials.toml` (avisa se mais frouxo; pulado no Windows). A saída é estilo `nginx -t` com tags `[OK]/[FAIL]/[WARN]/[SKIP]`; sai com 0 quando não há `[FAIL]`, 1 caso contrário. Scriptável como `grimoire doctor && grimoire sync`. *Implementado em 2026-06-26.*
+Read-only health check. Default mode runs HTTP-only checks (Manning CAS login, Humble Bundle ping on the first order key) in under a second; `--deep` also boots the Rod browser for Pragprog and Casa do Código. Environment checks: Chromium in `$PATH` (warn if missing and a browser-based platform is configured), `credentials.toml` mode 0600 (warn if looser; skipped on Windows). Output is `nginx -t`-style with `[OK]/[FAIL]/[WARN]/[SKIP]` tags; exit 0 when no `[FAIL]`, 1 otherwise. Scriptable as `grimoire doctor && grimoire sync`. *Implemented 2026-06-26.*
 
 ### 2. `grimoire status` ✅
 
-Inventário read-only. Imprime os caminhos de config/biblioteca, as contagens de livros por plataforma e o mtime do arquivo local mais novo (aproximação de "último sync"). Para a Humble Bundle, também mostra a contagem de chaves de pedido e a presença do cookie de sessão. Complementa o `doctor`: o doctor responde "está saudável?", o status responde "o que eu tenho?". *Implementado em 2026-06-26.*
+Read-only inventory. Prints config/library paths, per-platform book counts, and the newest local file's mtime (approximation of "last sync"). For Humble Bundle, also shows order-key count and session-cookie presence. Complements `doctor`: doctor answers "is it healthy?", status answers "what do I have?". *Implemented 2026-06-26.*
 
-### 3. Sync agendado ✅
+### 3. Scheduled Sync ✅
 
-Só documentação. Nova seção no README ("Rodando em uma agenda") depois do setup inicial, antes de Comandos. Recomenda **cadência semanal** via timer `systemd --user`; templates de copiar-e-colar para macOS (`launchd`) e Windows (Task Scheduler) incluídos por completude. Sem um helper `grimoire install-schedule` — gerenciadores de pacote (brew, AUR) são o lugar certo para automatizar isso downstream. *Documentado em 2026-06-27.*
+Doc-only. New section in README ("Running on a schedule") after First-time setup, before Commands. Recommends **weekly cadence** via `systemd --user` timer; copy-paste templates for macOS (`launchd`) and Windows (Task Scheduler) included for completeness. No `grimoire install-schedule` helper — package managers (brew, AUR) are the right place to automate that downstream. *Documented 2026-06-27.*
 
-### 4. Notificação pós-Sync ✅
+### 4. Notification post-Sync ✅
 
-Quando o Sync termina, faz POST de um resumo de uma linha para um canal de notificação. Canal padrão: **ntfy.sh** (zero setup, basta escolher um tópico). O canal é configurado por URL (`[notifications] channel = "<url>"`) para que futuros backends Pushover/Telegram/email encaixem sem quebrar o config. Execuções silenciosas (nada baixado, nada falhou) enviam na prioridade *low* para que o usuário possa silenciar os tiques semanais sem perder os altos que reportam novos livros ou falhas. Falhas do lado do canal nunca falham o Sync — um aviso local é impresso e a execução prossegue. *Implementado em 2026-06-27.*
+When Sync finishes, POST a one-line summary to a notification channel. Default channel: **ntfy.sh** (zero setup, just pick a topic). The channel is configured by URL (`[notifications] channel = "<url>"`) so future Pushover/Telegram/email backends slot in without breaking config. Quiet runs (nothing downloaded, nothing failed) send at *low* priority so the user can silence weekly ticks without losing the loud ones that report new books or failures. Channel-side failures never fail the Sync — a local warning prints and the run proceeds. *Implemented 2026-06-27.*
 
-### 5. Leanpub como 5ª Plataforma ✅
+### 5. Leanpub as a 5th Platform ✅
 
-Cliente HTTP + scrape de HTML contra `leanpub.com/library`. A autenticação é por **colar-cookie** (o padrão da Humble Bundle) porque o formulário de login é protegido por reCAPTCHA e a API da Leanpub é apenas do autor. As credenciais são uma única string `cookie` copiada da sessão autenticada do navegador do usuário, armazenada no keychain do SO. Sem rastreamento de Edition na v1. Veja CONTEXT.md `Cookie da Leanpub`.
+HTTP client + HTML scrape against `leanpub.com/library`. Authentication is **cookie-paste** (the Humble Bundle pattern) because the sign-in form is reCAPTCHA-protected and Leanpub's API is author-only. Credentials are a single `cookie` string copied from the user's authenticated browser session, stored in the OS keychain. No Edition tracking on v1. See CONTEXT.md `Leanpub Cookie`.
 
-**Pivô da sessão de escrutínio (2026-06-26):** a recomendação original era o padrão HTTP+HTML da Manning com login por formulário + email/senha. O reconhecimento contra o site ao vivo revelou que a Leanpub migrou para uma SPA Remix cujo formulário de login carrega um campo `g-recaptcha-response`, descartando o login scriptado. O padrão de colar-cookie é o mesmo que adotamos para a Humble Bundle pela mesma razão.
+**Pivot from the grilling session (2026-06-26):** the original recommendation was the Manning HTTP+HTML pattern with form login + email/password. Reconnaissance against the live site revealed Leanpub migrated to a Remix SPA whose login form carries a `g-recaptcha-response` field, ruling out scripted login. The cookie-paste pattern is the same one we adopted for Humble Bundle for the same reason.
 
-**Status (2026-06-27):** completo. A descoberta percorre o stream SSR do React Router embutido em `/library` (`window.__reactRouterContext.streamController.enqueue("…")` — um payload turbo-stream-ish deduplicado, decoder em `internal/platform/leanpub/leanpub.go`). O download é um fluxo de dois passos porque os dados do loader de `/library` não carregam URLs assinadas: `/library/books/<gid>` por livro é buscado preguiçosamente, e o link `/s/<TOKEN>.<format>` é extraído por regex (a regex aceita tanto o token legado de 32 caracteres hex-maiúsculo quanto o novo token estilo base64url). Verificado de ponta a ponta contra uma biblioteca real de 14 livros. `--verbose` despeja `/library` e as páginas de detalhe por livro em `os.TempDir()` para perícia quando a Leanpub mudar de formato de novo.
+**Status (2026-06-27):** complete. Discovery walks the React Router SSR stream embedded in `/library` (`window.__reactRouterContext.streamController.enqueue("…")` — a deduplicated turbo-stream-ish payload, decoder in `internal/platform/leanpub/leanpub.go`). Download is a two-step flow because the `/library` loader data does not carry signed URLs: per-book `/library/books/<gid>` is fetched lazily, and the `/s/<TOKEN>.<format>` link is regex-extracted (regex accepts both the legacy 32-char uppercase-hex token and the newer base64url-style token). Verified end-to-end against a 14-book real library. `--verbose` dumps `/library` and per-book detail pages under `os.TempDir()` for forensics when Leanpub changes shape again.
 
-**Fora de escopo:** o modelo de assinatura Leanpub Pro (domínio diferente — trataria livros como acesso transitório, quebrando a definição existente de `Biblioteca`).
+**Out of scope:** Leanpub Pro subscription model (different domain — would treat books as transient access, breaking the existing `Library` definition).
 
-### 6. Detecção de Edition (só Manning) ✅
+### 6. Edition Detection (Manning-only) ✅
 
-A funcionalidade conceitualmente nova. O Sync ganha a capacidade de detectar quando um livro em disco é uma Edition mais antiga que a atual da Plataforma e reagir conforme a Política de Atualização configurada.
+The conceptually-new feature. Sync gains the ability to detect when a book on disk is an older Edition than the Platform's current one and react per the configured Update Policy.
 
-- **Escopo v1:** só Manning. Pragprog/Casa do Código/Humble Bundle continuam "pular se o arquivo existe" (sem regressão).
-- **Sinal de Edition:** timestamp `lastUpdated` da API de licenças da Manning por livro.
-- **Armazenamento:** JSON Sidecar em `.grimoire/{Titulo.ext}.json` sob cada diretório de Plataforma. Veja ADR-0002 para os trade-offs vs índice central / mtime / xattr.
-- **Política de Atualização:** `overwrite` (padrão), `report-only`, `keep-both`. Veja CONTEXT.md `Política de Atualização`.
-- **Termos do CONTEXT.md:** `Edition`, `Política de Atualização`, `Sidecar`. `Sync` foi refinado para refletir a nova semântica.
+- **Scope v1:** Manning only. Pragprog/Casa do Código/Humble Bundle remain "skip if file exists" (no regression).
+- **Edition signal:** Manning licenses-API `lastUpdated` timestamp per book.
+- **Storage:** Sidecar JSON in `.grimoire/{Title.ext}.json` under each Platform directory. See ADR-0002 for the trade-offs vs central index / mtime / xattr.
+- **Update Policy:** `overwrite` (default), `report-only`, `keep-both`. See CONTEXT.md `Update Policy`.
+- **CONTEXT.md terms:** `Edition`, `Update Policy`, `Sidecar`. `Sync` was refined to reflect the new semantics.
 
-**Status (2026-06-30):** completo (#4). Gated atrás de `edition_detection` (padrão desligado). O sinal de Edition acabou sendo a linha `<div class="meap-last-updated">` nas linhas do dashboard (presente só em livros MEAP), não o campo da API de licenças originalmente assumido — livros finalizados/não-MEAP não têm sinal e mantêm "pular se o arquivo existe". Entregue junto de uma mudança relacionada: `formats` agora baixa **todos** os formatos listados que um livro oferece (era o-primeiro-disponível-vence), cada um com seu próprio Sidecar. Veja CONTEXT.md `Preferência de Formato`.
+**Status (2026-06-30):** complete (#4). Gated behind `edition_detection` (default off). The Edition signal turned out to be the `<div class="meap-last-updated">` line in the dashboard rows (only present on MEAP books), not the licenses-API field originally assumed — finished/non-MEAP books have no signal and keep "skip if file exists". Shipped alongside a related change: `formats` now downloads **every** listed format a book offers (was first-available-wins), each with its own Sidecar. See CONTEXT.md `Format Preference`.
 
-### 7. Buscas paralelas de páginas na Pragprog ✅
+### 7. Pragprog parallel page fetches ✅
 
-A Pragprog abria uma página Rod por pedido sequencialmente em `scrapeLibrary` (`internal/platform/pragprog/pragprog.go`). Para usuários com muitos pedidos na Pragprog, esse era o custo dominante de `grimoire sync pragprog`.
+Pragprog opened one Rod page per order sequentially in `scrapeLibrary` (`internal/platform/pragprog/pragprog.go`). For users with many Pragprog orders, this was the dominant cost of `grimoire sync pragprog`.
 
-**Medição (2026-07-02, biblioteca real de 3 livros, `--verbose`):** lançamento do browser 2.3s (fixo, uma vez) · login 5.5s (fixo, uma vez) · laço de busca das páginas de download 5.1s para 3 pedidos (~1.7s/página). A espera de carregamento de página, não o boot do Chromium, é o custo por pedido, e ele escala linearmente com a contagem de pedidos — para uma biblioteca com dezenas de pedidos o laço sequencial dominaria o custo fixo de launch+login.
+**Measurement (2026-07-02, real 3-book library, `--verbose`):** browser launch 2.3s (fixed, one-time) · login 5.5s (fixed, one-time) · download-page fetch loop 5.1s for 3 orders (~1.7s/page). Page-load wait, not Chromium boot, is the per-order cost, and it scales linearly with order count — for a library with dozens of orders the sequential loop would dwarf the fixed launch+login cost.
 
-**Status:** completo. O `scrapeLibrary` agora busca até `maxConcurrentDownloadPages = 3` páginas de download do SendOwl concorrentemente via um pool de workers limitado, preservando a ordem original na lista de livros resultante. `--verbose` reporta o tempo de parede do laço, a média por página e o nível de concorrência para que regressões futuras sejam mensuráveis do mesmo jeito.
+**Status:** complete. `scrapeLibrary` now fetches up to `maxConcurrentDownloadPages = 3` SendOwl download pages concurrently via a bounded worker pool, preserving the original order for the resulting book list. `--verbose` reports the loop's wall time, per-page average, and concurrency level so future regressions are measurable the same way.
 
-### 8. Saída padrão mais silenciosa ✅
+### 8. Quieter default output ✅
 
-Dor relatada como "o sync é barulhento". A hipótese original era a saída do boot do Chromium (`DevTools listening on …` ocasional, `[ERROR:bus.cc] Failed to connect to the bus`) vazando para stdout/stderr.
+Pain reported as "sync is noisy". The original hypothesis was Chromium boot output (occasional `DevTools listening on …`, `[ERROR:bus.cc] Failed to connect to the bus`) leaking onto stdout/stderr.
 
-**Investigação (2026-07-02):** refutada. O `launcher.New()` do `go-rod` define seu logger de processo para `io.Discard` por padrão (`lib/launcher/launcher.go`), e o `setupCmd` liga o stdout/stderr do subprocesso Chromium através desse logger — pragprog e casadocodigo nunca chamam `.Logger(...)` para sobrescrevê-lo, então o barulho de console do Chromium já é descartado antes de poder chegar ao terminal. Verificado empiricamente: uma execução real de `grimoire sync pragprog` capturada com stdout/stderr redirecionados para arquivos separados produziu 0 bytes no stderr.
+**Investigation (2026-07-02):** disproven. `go-rod`'s `launcher.New()` sets its process logger to `io.Discard` by default (`lib/launcher/launcher.go`), and `setupCmd` wires the Chromium subprocess's stdout/stderr through that logger — pragprog and casadocodigo never call `.Logger(...)` to override it, so Chromium's console noise is already discarded before it can reach the terminal. Verified empirically: a real `grimoire sync pragprog` run captured with stdout/stderr redirected to separate files produced 0 bytes on stderr.
 
-**Fonte real:** a própria UI do grimoire. O `ui.Skip` imprimia uma linha `– Título` por livro já baixado incondicionalmente (não gated atrás de `--verbose`, ao contrário do `ui.Step`). Num sync semanal desassistido (item 3) de uma biblioteca madura, isso é uma linha por livro, toda execução, para sempre — o "barulho" real. O `ui.SyncSummary` já condensa a contagem numa única linha `downloaded N skipped M`, tornando a listagem item a item redundante fora da depuração ativa.
+**Actual source:** grimoire's own UI. `ui.Skip` printed one `– Title` line per already-downloaded book unconditionally (not gated behind `--verbose`, unlike `ui.Step`). On an unattended weekly sync (item 3) of a mature library, that's one line per book, every run, forever — the real "noise". `ui.SyncSummary` already rolls the count into a single `downloaded N skipped M` line, making the itemized listing redundant outside of active debugging.
 
-**Status:** completo. O `ui.Skip` (`internal/ui/ui.go`) agora checa `Verbose` do mesmo jeito que o `ui.Step`. A saída padrão de `sync` para uma execução sem-efeito agora é só o cabeçalho e a linha de resumo; `--verbose` ainda imprime o detalhe por livro. Verificado de ponta a ponta contra a biblioteca real da Pragprog (todos os 6 arquivos já em disco): a saída padrão caiu de 5 linhas `–` para 0, a saída de `--verbose` inalterada.
-
----
-
-## Rejeitado (não buscar sem novo sinal)
-
-- **API de plugins** — exagero para o escopo OSS-pessoal. Novas Plataformas são adicionadas diretamente em `internal/platform/`.
-- **Integração com Calibre / sync com e-reader / servidor OPDS / enriquecimento de metadados** — fora de escopo; os arquivos ficam em disco, abertos diretamente pelo leitor.
-- **Retomar downloads interrompidos via HTTP Range** — nenhuma dor relatada.
-- **Busca / list / grep sobre a biblioteca local** — `find` e `ls` resolvem.
-- **Helper `grimoire install-schedule` (multi-SO)** — o setup de usuário único roda uma vez; a documentação basta. Gerenciadores de pacote são o escopo certo para instalação em um passo.
-- **Detecção de Edition para Pragprog/CdC/HB na v1** — a estrutura foi projetada para estender (veja ADR-0002), mas sem dor atual. A adicionar quando o padrão de atualização da segunda plataforma virar um incômodo real.
-- **Plataformas com DRM pesado (Kindle, Apple Books, Google Play Books)** — incompatíveis com a postura do grimoire de "automatizar o botão de Download que você já tem".
-- **Internacionalização, telemetria, UI de dashboard** — irrelevantes para OSS-pessoal.
+**Status:** complete. `ui.Skip` (`internal/ui/ui.go`) now checks `Verbose` the same way `ui.Step` does. Default `sync` output for a no-op run is now just the header and the summary line; `--verbose` still prints the per-book detail. Verified end-to-end against the real Pragprog library (all 6 files already on disk): default output dropped from 5 `–` lines to 0, `--verbose` output unchanged.
 
 ---
 
-## Ordem de execução sugerida
+## Rejected (do not pursue without new signal)
 
-Menor raio de impacto primeiro; cada item entregável de forma independente:
+- **Plugin API** — overkill for personal-OSS scope. New Platforms are added directly in `internal/platform/`.
+- **Calibre integration / e-reader sync / OPDS server / metadata enrichment** — out of scope; files sit on disk, opened directly by the reader.
+- **Resume interrupted downloads via HTTP Range** — no reported pain.
+- **Search / list / grep over local library** — `find` and `ls` solve it.
+- **`grimoire install-schedule` helper (multi-OS)** — single-user setup runs once; doc is enough. Package managers are the right scope for one-step install.
+- **Edition Detection for Pragprog/CdC/HB on v1** — structure designed to extend (see ADR-0002), but no current pain. Adding when the second platform's update pattern becomes a real annoyance.
+- **DRM-heavy platforms (Kindle, Apple Books, Google Play Books)** — incompatible with grimoire's "automate the Download button you already have" stance.
+- **Internationalisation, telemetry, dashboard UI** — irrelevant for personal-OSS.
 
-1. **Sync agendado** (item 3) — *feito 2026-06-27.* Documentação pura. Sem código. Destrava a dor de "esqueço de rodar" imediatamente.
-2. **`grimoire status`** (item 2) — comando read-only, sem risco de integração.
-3. **`grimoire doctor`** (item 1) — comando read-only; reusa os clientes de plataforma existentes.
-4. **Notificação pós-Sync** (item 4) — *feito 2026-06-27.* Pequena funcionalidade aditiva; combina naturalmente com o sync agendado do passo 1.
-5. **Leanpub** (item 5) — *feito 2026-06-27.* Nova plataforma sob o modelo existente; sem mudança conceitual.
-6. **Detecção de Edition** (item 6) — *feito 2026-06-30.* Entregue atrás de `edition_detection = false`; validar o modelo de sidecar por um ou dois releases antes de virar o padrão. O ADR-0002 registra o design.
-7. **Buscas paralelas de páginas na Pragprog** (item 7) — *feito 2026-07-02.* Medido antes conforme a própria orientação deste doc; a espera de carregamento de página dominou, então o paralelismo valeu a codificação.
-8. **Saída padrão mais silenciosa** (item 8) — *feito 2026-07-02.* Medido antes conforme a própria orientação deste doc; a hipótese do barulho-do-Chromium foi refutada (o Rod já o descarta), a fonte real era uma linha de skip por livro não-gated.
+---
 
-Todos os itens do roadmap agora estão decididos ou entregues; nada restou em "medir ou investigar antes".
+## Suggested execution order
+
+Smallest blast radius first; each item independently shippable:
+
+1. **Scheduled Sync** (item 3) — *done 2026-06-27.* Pure doc. No code. Unlocks the "I forget to run it" pain immediately.
+2. **`grimoire status`** (item 2) — read-only command, no integration risk.
+3. **`grimoire doctor`** (item 1) — read-only command; reuses existing platform clients.
+4. **Notification post-Sync** (item 4) — *done 2026-06-27.* Small additive feature; pairs naturally with scheduled sync from step 1.
+5. **Leanpub** (item 5) — *done 2026-06-27.* New platform under the existing model; no conceptual change.
+6. **Edition Detection** (item 6) — *done 2026-06-30.* Shipped behind `edition_detection = false`; validate the sidecar model over a release or two before flipping the default. ADR-0002 records the design.
+7. **Pragprog parallel page fetches** (item 7) — *done 2026-07-02.* Measured first per this doc's own guidance; page-load wait dominated, so parallelism was worth coding.
+8. **Quieter default output** (item 8) — *done 2026-07-02.* Measured first per this doc's own guidance; the Chromium-noise hypothesis was disproven (Rod already discards it), the real source was an ungated per-book skip line.
+
+All roadmap items are now decided or shipped; nothing left in "measure or investigate first".

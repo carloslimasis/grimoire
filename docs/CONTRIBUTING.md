@@ -1,94 +1,92 @@
-# Guia de contribuição
+# Contributing guide
 
-Fluxos de trabalho práticos para estender o grimoire. Comece pela
-[arquitetura](ARCHITECTURE.md) e pelas [convenções](CONVENTIONS.md); este
-documento cobre os *procedimentos* mais comuns.
+Practical workflows for extending grimoire. Start with the
+[architecture](ARCHITECTURE.md) and the [conventions](CONVENTIONS.md); this
+document covers the common *procedures*.
 
 ---
 
-## Fluxo de desenvolvimento
+## Development workflow
 
 ```sh
-mise install        # casa a versão do Go (mise.toml)
-make build          # compila o binário ./grimoire
-make test           # testes rápidos
-make lint           # golangci-lint via Docker (precisa de Docker)
-make audit          # test + lint + vuln + deadcode — o que o CI roda
+mise install        # match the Go version (mise.toml)
+make build          # build the ./grimoire binary
+make test           # fast tests
+make lint           # golangci-lint via Docker (needs Docker)
+make audit          # test + lint + vuln + deadcode — what CI runs
 ```
 
-**Não faça merge com o CI vermelho.** O CI roda `make audit` em todo PR.
+**Don't merge with CI red.** CI runs `make audit` on every PR.
 
 ---
 
-## Adicionar uma nova plataforma
+## Add a new platform
 
-Uma plataforma é um pacote que implementa a interface de três métodos
-[`platform.Platform`](../internal/platform/platform.go). Passos:
+A platform is a package implementing the three-method
+[`platform.Platform`](../internal/platform/platform.go) interface. Steps:
 
 ```mermaid
 flowchart LR
-    A["1. Implementar Name, Books, Download<br/>em internal/platform/&lt;nome&gt;/"] --> B["2. Ligar em cmd/sync.go<br/>buildPlatforms"] --> C["3. Testes via<br/>httptest.NewServer"] --> D["4. Documentar em<br/>CONTEXT.md + ADR"]
+    A["1. Implement Name, Books, Download<br/>in internal/platform/name/"] --> B["2. Wire into cmd/sync.go<br/>buildPlatforms"] --> C["3. Tests via<br/>httptest.NewServer"] --> D["4. Document in<br/>CONTEXT.md + ADR"]
 ```
 
-1. **Crie `internal/platform/<nome>/<nome>.go`** implementando `Name()`,
-   `Books()` e `Download()`. Escolha a estratégia de scraping mais barata e
-   confiável para a loja (HTTP puro vs. browser Rod — veja
-   [ADR-0001](adr/0001-hybrid-scraping-strategy.md)) e siga o padrão
-   apropriado (cliente vivo ou snapshot no `New()`).
-2. **Ligue em [`cmd/sync.go`](../cmd/sync.go)** na função `buildPlatforms`,
-   respeitando o filtro `want(name)` e a checagem de credenciais presentes.
-3. **Adicione `<nome>_test.go`** exercitando `Books()` e `Download()` via
-   `httptest.NewServer` (veja [TESTING.md](TESTING.md)).
-4. **Documente** a estratégia de scraping em [`CONTEXT.md`](../CONTEXT.md) e
-   escreva um ADR se a abordagem não for óbvia.
+1. **Create `internal/platform/<name>/<name>.go`** implementing `Name()`,
+   `Books()`, and `Download()`. Pick the cheapest reliable scraping strategy for
+   the store (plain HTTP vs. Rod browser — see
+   [ADR-0001](adr/0001-hybrid-scraping-strategy.md)) and follow the appropriate
+   pattern (live client or snapshot in `New()`).
+2. **Wire it into [`cmd/sync.go`](../cmd/sync.go)** in `buildPlatforms`,
+   respecting the `want(name)` filter and the credentials-present check.
+3. **Add `<name>_test.go`** exercising `Books()` and `Download()` via
+   `httptest.NewServer` (see [TESTING.md](TESTING.md)).
+4. **Document** the scraping strategy in [`CONTEXT.md`](../CONTEXT.md) and write
+   an ADR if the approach isn't obvious.
 
-Se a loja tiver browser (Rod), lembre do padrão **launch-work-close** para nunca
-manter dois browsers vivos ao mesmo tempo
-([CONVENTIONS.md §7](CONVENTIONS.md#7-plataformas-com-browser)).
+If the store needs a browser (Rod), remember the **launch-work-close** pattern so
+you never hold two browsers alive at once
+([CONVENTIONS.md §7](CONVENTIONS.md#7-browser-platforms)).
 
-Se a loja expuser um sinal de Edition, faça-a preencher `Book.EditionSignal` e o
-sidecar passa a funcionar automaticamente
-([ADR-0002](adr/0002-sidecar-edition-metadata.md)) — sem migração de schema.
-
----
-
-## Adicionar um novo campo secreto
-
-Segredos são roteados automaticamente para o keychain do SO pela lista
-`secretFields` em [`internal/config/config.go`](../internal/config/config.go).
-Para adicionar um:
-
-1. **Adicione o campo** ao struct relevante em `internal/config/config.go`.
-2. **Acrescente uma entrada em `secretFields`** com o nome de conta do keychain e
-   os closures `get`/`set` — assim ele é roteado ao keychain sozinho.
-3. **Atualize o wizard** em [`cmd/config.go`](../cmd/config.go) para perguntá-lo.
-4. **Atualize** o exemplo do `README.md` e o `CONTEXT.md`.
-
-Campos **não** sensíveis (emails, chaves de pedido) ficam de fora de
-`secretFields` e são gravados no `credentials.toml`.
+If the store exposes an Edition signal, have it populate `Book.EditionSignal` and
+sidecars start working automatically
+([ADR-0002](adr/0002-sidecar-edition-metadata.md)) — no schema migration.
 
 ---
 
-## Adicionar um novo comando
+## Add a new secret field
 
-Comandos são [Cobra](https://github.com/spf13/cobra) commands em `cmd/`. Crie o
-`*cobra.Command`, registre-o com `rootCmd.AddCommand(...)` num `init()`, e use os
-helpers de [`internal/ui`](../internal/ui/ui.go) para a saída. Comandos read-only
-(como `status`) não devem tocar a rede; comandos de verificação (como `doctor`)
-devem falhar de forma clara e com código de saída apropriado.
+Secrets are routed automatically to the OS keychain by the `secretFields` list
+in [`internal/config/config.go`](../internal/config/config.go). To add one:
 
----
+1. **Add the field** to the relevant struct in `internal/config/config.go`.
+2. **Append an entry to `secretFields`** with the keychain account name and the
+   `get`/`set` closures — that routes it to the keychain on its own.
+3. **Update the wizard** in [`cmd/config.go`](../cmd/config.go) to prompt for it.
+4. **Update** the `README.md` example and `CONTEXT.md`.
 
-## Quando escrever um ADR
-
-Registre uma decisão em [`docs/adr/`](adr/) quando a abordagem for não-óbvia,
-tiver alternativas plausíveis que você descartou, ou impuser uma restrição que o
-código sozinho não explica (ex.: por que só um browser Rod por vez). Siga o
-formato dos ADRs existentes: **Contexto → Decisão → Alternativas consideradas →
-Consequências.**
+**Non-**sensitive fields (emails, order keys) stay out of `secretFields` and are
+written to `credentials.toml`.
 
 ---
 
-**Veja também:** [`docs/CONVENTIONS.md`](CONVENTIONS.md) ·
+## Add a new command
+
+Commands are [Cobra](https://github.com/spf13/cobra) commands in `cmd/`. Create
+the `*cobra.Command`, register it with `rootCmd.AddCommand(...)` in an `init()`,
+and use the [`internal/ui`](../internal/ui/ui.go) helpers for output. Read-only
+commands (like `status`) must not touch the network; verification commands (like
+`doctor`) should fail clearly and with an appropriate exit code.
+
+---
+
+## When to write an ADR
+
+Record a decision in [`docs/adr/`](adr/) when the approach isn't obvious, has
+plausible alternatives you rejected, or imposes a constraint the code alone
+doesn't explain (e.g. why only one Rod browser at a time). Follow the existing
+ADR format: **Context → Decision → Alternatives considered → Consequences.**
+
+---
+
+**See also:** [`docs/CONVENTIONS.md`](CONVENTIONS.md) ·
 [`docs/TESTING.md`](TESTING.md) · [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) ·
 [`CONTEXT.md`](../CONTEXT.md) · [`docs/ROADMAP.md`](ROADMAP.md).

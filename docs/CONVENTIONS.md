@@ -1,47 +1,47 @@
-# Convenções de código
+# Code conventions
 
-Regras e padrões que todo código do grimoire (escrito por humano ou IA) deve
-seguir. Este é o detalhamento da seção "Convenções" do [`CLAUDE.md`](../CLAUDE.md).
+Rules and patterns every piece of grimoire code (written by human or AI) should
+follow. This is the detailed breakdown of the "Conventions" section in
+[`CLAUDE.md`](../CLAUDE.md).
 
-> **Regra de ouro:** escreva código que se pareça com o código ao redor — mesma
-> densidade de comentários, mesma nomenclatura, mesmos idiomas. A consistência
-> vale mais do que a preferência pessoal.
-
----
-
-## Índice
-
-1. [Linguagem e ferramentas](#1-linguagem-e-ferramentas)
-2. [Requisições HTTP](#2-requisições-http)
-3. [URLs de scraping](#3-urls-de-scraping)
-4. [Tratamento de erros](#4-tratamento-de-erros)
-5. [Escrita de arquivos](#5-escrita-de-arquivos)
-6. [Segredos e privacidade](#6-segredos-e-privacidade)
-7. [Plataformas com browser](#7-plataformas-com-browser)
-8. [Saída no terminal](#8-saída-no-terminal)
-9. [Lint e formatação](#9-lint-e-formatação)
+> **Golden rule:** write code that looks like the code around it — same comment
+> density, same naming, same idioms. Consistency beats personal preference.
 
 ---
 
-## 1. Linguagem e ferramentas
+## Contents
 
-- **Versão do Go** é fixada em [`mise.toml`](../mise.toml) (hoje `1.26.4`). Rode
-  `mise install` para casar sua versão local com a do projeto.
-- **Formatação** é feita por `gofumpt` + `goimports` (rodados pelo
-  `golangci-lint` v2) e por `gofmt -s` (`make fmt`). Não formate à mão.
-- O binário é compilado com `make build`; a versão é carimbada via `-ldflags`
-  a partir de `git describe`.
+1. [Language and tooling](#1-language-and-tooling)
+2. [HTTP requests](#2-http-requests)
+3. [Scraping URLs](#3-scraping-urls)
+4. [Error handling](#4-error-handling)
+5. [File writes](#5-file-writes)
+6. [Secrets and privacy](#6-secrets-and-privacy)
+7. [Browser platforms](#7-browser-platforms)
+8. [Terminal output](#8-terminal-output)
+9. [Lint and formatting](#9-lint-and-formatting)
 
-## 2. Requisições HTTP
+---
 
-- **Sempre** use `http.NewRequestWithContext` — nunca `http.NewRequest`. O
-  linter `noctx` reprova requisições sem `context.Context`.
-- **Sempre** passe `http.NoBody` (não `nil`) como corpo de requisições sem
-  payload — o `gocritic/httpNoBody` exige isso.
-- Feche todo `*http.Response.Body` (normalmente com `defer resp.Body.Close()`);
-  o linter `bodyclose` verifica.
-- Use as constantes da stdlib (`http.MethodGet`, `http.StatusOK`) em vez de
-  strings/números mágicos — exigido por `usestdlibvars`.
+## 1. Language and tooling
+
+- **Go version** is pinned in [`mise.toml`](../mise.toml) (currently `1.26.4`).
+  Run `mise install` to match your local version to the project's.
+- **Formatting** is handled by `gofumpt` + `goimports` (run by `golangci-lint`
+  v2) and `gofmt -s` (`make fmt`). Don't hand-format.
+- The binary is built with `make build`; the version is stamped via `-ldflags`
+  from `git describe`.
+
+## 2. HTTP requests
+
+- **Always** use `http.NewRequestWithContext` — never `http.NewRequest`. The
+  `noctx` linter rejects context-less requests.
+- **Always** pass `http.NoBody` (not `nil`) as the body for requests without a
+  payload — `gocritic/httpNoBody` requires it.
+- Close every `*http.Response.Body` (usually `defer resp.Body.Close()`); the
+  `bodyclose` linter checks this.
+- Use stdlib constants (`http.MethodGet`, `http.StatusOK`) instead of magic
+  strings/numbers — required by `usestdlibvars`.
 
 ```go
 req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
@@ -58,94 +58,93 @@ if resp.StatusCode != http.StatusOK {
 }
 ```
 
-## 3. URLs de scraping
+## 3. Scraping URLs
 
-As URLs que raspamos devem ser **`var` de pacote** (não `const`), para que os
-testes possam apontá-las para um `httptest.NewServer`. O código de produção
-**nunca** as modifica.
+The URLs we scrape must be **package `var`s** (not `const`), so tests can point
+them at an `httptest.NewServer`. Production code **never** mutates them.
 
 ```go
-// Certo — testável.
+// Right — testable.
 var (
     licensesURL = "https://www.manning.com/dashboard/getLicensesAjax?..."
     downloadURL = "https://www.manning.com/dashboard/download"
 )
 
-// Errado — teste não consegue redirecionar para httptest.
+// Wrong — a test can't redirect this to httptest.
 const licensesURL = "https://www.manning.com/dashboard/getLicensesAjax?..."
 ```
 
-Veja como isso é explorado nos testes em [`docs/TESTING.md`](TESTING.md).
+See how this is exploited by the tests in [`docs/TESTING.md`](TESTING.md).
 
-## 4. Tratamento de erros
+## 4. Error handling
 
-- **Compare erros com `errors.Is` / `errors.As`**, nunca com `err == X`. O
-  linter `errorlint` reprova a comparação direta.
-- Enriqueça o contexto com `fmt.Errorf("...: %w", err)` (o `%w` preserva a
-  cadeia de erros).
-- Erros sentinela são `var` de pacote nomeados `errXxx` (não exportados) ou
-  `ErrXxx` (exportados) — ex.: `errSessionExpired`, `secret.ErrUnavailable`.
+- **Compare errors with `errors.Is` / `errors.As`**, never with `err == X`. The
+  `errorlint` linter rejects direct comparison.
+- Add context with `fmt.Errorf("...: %w", err)` (the `%w` preserves the error
+  chain).
+- Sentinel errors are package `var`s named `errXxx` (unexported) or `ErrXxx`
+  (exported) — e.g. `errSessionExpired`, `secret.ErrUnavailable`.
 
 ```go
 if errors.Is(err, secret.ErrUnavailable) {
-    // cai para o arquivo TOML
+    // fall back to the TOML file
 }
 ```
 
-## 5. Escrita de arquivos
+## 5. File writes
 
-- **Modos octais** usam a sintaxe Go 1.13+: `0o600`, `0o755` (exigido por
+- **Octal modes** use Go 1.13+ syntax: `0o600`, `0o755` (required by
   `gocritic/octalLiteral`).
-- **Escritas importantes são atômicas**: escreva num arquivo temporário e
-  faça `os.Rename` para o nome final. Um processo interrompido nunca deve deixar
-  um arquivo pela metade com o nome canônico. Isso vale para downloads de livros
-  (`internal/download`) e para sidecars (`internal/sidecar`).
+- **Important writes are atomic**: write to a temp file, then `os.Rename` to the
+  final name. An interrupted process must never leave a half-written file under
+  the canonical name. This applies to book downloads (`internal/download`) and to
+  sidecars (`internal/sidecar`).
 
 ```go
 tmp := destPath + ".tmp"
-// ...escreve tmp...
-return os.Rename(tmp, destPath) // troca atômica
+// ...write tmp...
+return os.Rename(tmp, destPath) // atomic swap
 ```
 
-## 6. Segredos e privacidade
+## 6. Secrets and privacy
 
-- **Nunca ecoe segredos em mensagens de erro** — cookies, senhas, tokens. Ao
-  falhar por causa de um cookie malformado, descreva o *formato esperado*, não
-  o valor recebido (veja `leanpub.New`).
-- **Dumps de depuração vão com modo `0o600`.** Conteúdo autenticado (HTML da
-  biblioteca) despejado em `--verbose` cai num diretório temporário compartilhado;
-  mantenha-o legível só pelo usuário atual.
-- Valores sensíveis vão para o keychain do SO; veja a divisão keychain/TOML na
-  [arquitetura](ARCHITECTURE.md#8-credenciais-keychain--toml).
+- **Never echo secrets in error messages** — cookies, passwords, tokens. When
+  failing because of a malformed cookie, describe the *expected format*, not the
+  value received (see `leanpub.New`).
+- **Debug dumps use mode `0o600`.** Authenticated content (library HTML) dumped
+  under `--verbose` lands in a shared temp directory; keep it readable only by
+  the current user.
+- Sensitive values go to the OS keychain; see the keychain/TOML split in the
+  [architecture](ARCHITECTURE.md#8-credentials-keychain--toml).
 
-## 7. Plataformas com browser
+## 7. Browser platforms
 
-As plataformas baseadas em Rod (`pragprog`, `casadocodigo`) seguem o padrão
-**launch-work-close** dentro de `New()`: sobem o browser, fazem login, raspam a
-biblioteca e **fecham o browser antes de `New()` retornar**. Nunca mantemos dois
-browsers Rod vivos ao mesmo tempo — eles invalidam a sessão um do outro. Veja
+The Rod-based platforms (`pragprog`, `casadocodigo`) follow the
+**launch-work-close** pattern inside `New()`: they launch the browser, log in,
+scrape the library, and **close the browser before `New()` returns**. We never
+hold two Rod browsers alive at once — they invalidate each other's session. See
 [ADR-0001](adr/0001-hybrid-scraping-strategy.md).
 
-## 8. Saída no terminal
+## 8. Terminal output
 
-- Toda saída passa pelos helpers de [`internal/ui`](../internal/ui/ui.go)
-  (Lipgloss), não por `fmt.Println` cru espalhado pelo código.
-- Saída passo a passo (`ui.Step`) e itens pulados (`ui.Skip`) são **gated** por
-  `--verbose` (`ui.Verbose`). Um sync semanal desassistido de uma biblioteca
-  madura não deve imprimir uma linha por livro já baixado — o resumo
-  (`ui.SyncSummary`) já condensa a contagem numa linha.
+- All output goes through the [`internal/ui`](../internal/ui/ui.go) helpers
+  (Lipgloss), not raw `fmt.Println` scattered around the code.
+- Step-by-step output (`ui.Step`) and skipped items (`ui.Skip`) are **gated**
+  behind `--verbose` (`ui.Verbose`). An unattended weekly sync of a mature
+  library must not print one line per already-downloaded book — the summary
+  (`ui.SyncSummary`) already rolls the count into a single line.
 
-## 9. Lint e formatação
+## 9. Lint and formatting
 
-- O conjunto de linters está em [`.golangci.yml`](../.golangci.yml) (v2). O CI
-  roda `make audit` (test + lint + vuln + deadcode) em todo PR — **não faça
-  merge com o CI vermelho**.
-- `make lint` roda o `golangci-lint` via Docker (versão fixada); `make fmt`
-  formata; `make vuln` roda o `govulncheck`; `make deadcode` acha código morto.
-- Diretivas `//nolint` precisam nomear o linter e a razão (`nolintlint`).
+- The linter set lives in [`.golangci.yml`](../.golangci.yml) (v2). CI runs
+  `make audit` (test + lint + vuln + deadcode) on every PR — **don't merge with
+  CI red**.
+- `make lint` runs `golangci-lint` via Docker (pinned version); `make fmt`
+  formats; `make vuln` runs `govulncheck`; `make deadcode` finds dead code.
+- `//nolint` directives must name the linter and the reason (`nolintlint`).
 
 ---
 
-**Veja também:** [`docs/TESTING.md`](TESTING.md) para as convenções de teste ·
-[`docs/CONTRIBUTING.md`](CONTRIBUTING.md) para o fluxo de contribuição ·
-[`docs/ARCHITECTURE.md`](ARCHITECTURE.md) para o desenho geral.
+**See also:** [`docs/TESTING.md`](TESTING.md) for testing conventions ·
+[`docs/CONTRIBUTING.md`](CONTRIBUTING.md) for the contribution workflow ·
+[`docs/ARCHITECTURE.md`](ARCHITECTURE.md) for the big picture.

@@ -1,89 +1,89 @@
-# Testes
+# Testing
 
-Como o grimoire é testado e quais regras todo teste novo deve respeitar.
-Detalhamento da regra "sem browser, sem keychain, sem rede em testes" do
+How grimoire is tested and which rules every new test must respect. Detailed
+breakdown of the "no browser, no keychain, no network in tests" rule from
 [`CLAUDE.md`](../CLAUDE.md).
 
 ---
 
-## Filosofia
+## Philosophy
 
-**Nenhum teste toca a rede, o browser ou o keychain do SO.** Testes precisam ser
-rápidos, determinísticos e rodáveis em qualquer máquina (inclusive o CI headless,
-onde não há Secret Service nem Chromium garantidos). Em vez disso usamos:
+**No test touches the network, the browser, or the OS keychain.** Tests must be
+fast, deterministic, and runnable on any machine (including headless CI, where
+there is no guaranteed Secret Service or Chromium). Instead we use:
 
-| Recurso real | Substituto no teste |
+| Real resource | Test substitute |
 |---|---|
-| Loja de ebooks (HTTP) | `httptest.NewServer` + URLs `var` repontadas |
-| Keychain do SO | `secret.Store` em memória |
-| A interface `Platform` | fakes escritos à mão |
-| Backoff de retry (segundos) | `retryDelay` zerado via ponteiro |
+| Ebook store (HTTP) | `httptest.NewServer` + repointed `var` URLs |
+| OS keychain | in-memory `secret.Store` |
+| The `Platform` interface | hand-written fakes |
+| Retry backoff (seconds) | `retryDelay` zeroed via a pointer |
 
-## Como rodar
+## How to run
 
 ```sh
-make test     # rápido
-make cover    # com relatório de cobertura
-make test-v   # verboso
-make audit    # test + lint + vuln + deadcode (o que o CI roda)
+make test     # fast
+make cover    # with coverage report
+make test-v   # verbose
+make audit    # test + lint + vuln + deadcode (what CI runs)
 ```
 
-Os testes ficam junto do código que exercitam, um arquivo `<pacote>_test.go` por
-pacote (ex.: `internal/platform/manning/manning_test.go`).
+Tests live next to the code they exercise, one `<package>_test.go` file per
+package (e.g. `internal/platform/manning/manning_test.go`).
 
-## Padrão 1 — `httptest` + URLs repontadas
+## Pattern 1 — `httptest` + repointed URLs
 
-Como as URLs de scraping são `var` de pacote (veja
-[CONVENTIONS.md §3](CONVENTIONS.md#3-urls-de-scraping)), um teste sobe um servidor
-falso e aponta a URL para ele:
+Because scraping URLs are package `var`s (see
+[CONVENTIONS.md §3](CONVENTIONS.md#3-scraping-urls)), a test spins up a fake
+server and points the URL at it:
 
 ```go
 func TestBooks(t *testing.T) {
     srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-        // devolve o fragmento HTML/JSON que a loja real devolveria
+        // return the HTML/JSON fragment the real store would return
         fmt.Fprint(w, fixtureHTML)
     }))
     defer srv.Close()
 
-    // repontar a URL de produção para o servidor falso
+    // repoint the production URL at the fake server
     old := licensesURL
     licensesURL = srv.URL
     defer func() { licensesURL = old }()
 
-    // ...exercita Books() e verifica o resultado...
+    // ...exercise Books() and assert on the result...
 }
 ```
 
-Isso vale para Manning (HTML), Humble Bundle (JSON) e Leanpub (SSR), e também
-para o `doctor` (que tem suas próprias URLs `var` como `leanpubLibraryURL` e
+This applies to Manning (HTML), Humble Bundle (JSON), and Leanpub (SSR), and
+also to `doctor` (which has its own `var` URLs like `leanpubLibraryURL` and
 `hbHostDoctor`).
 
-## Padrão 2 — `secret.Store` em memória
+## Pattern 2 — in-memory `secret.Store`
 
-`internal/config` fala com o keychain por meio da interface `secret.Store`,
-guardada num `var` de pacote (`secretStore`). Os testes trocam a implementação de
-produção (`secret.OSStore`) por uma versão em memória, exercitando a lógica de
-`Save/LoadCredentials` sem tocar no keychain real.
+`internal/config` talks to the keychain through the `secret.Store` interface,
+held in a package `var` (`secretStore`). Tests swap the production
+implementation (`secret.OSStore`) for an in-memory one, exercising the
+`Save/LoadCredentials` logic without touching the real keychain.
 
 ```go
-// substitui o store real por um fake em memória
+// replace the real store with an in-memory fake
 oldStore := secretStore
 secretStore = newFakeStore()
 defer func() { secretStore = oldStore }()
 ```
 
-## Padrão 3 — fakes para `Platform`
+## Pattern 3 — `Platform` fakes
 
-O contrato `Platform` tem só três métodos (`Name`, `Books`, `Download`), então um
-fake que devolve livros fixos e conta chamadas de download é trivial de escrever.
-Use isso para testar a orquestração em `cmd/sync.go` (política de Edition,
-resumo, notificações) sem nenhuma loja real.
+The `Platform` contract has only three methods (`Name`, `Books`, `Download`), so
+a fake that returns fixed books and counts download calls is trivial to write.
+Use it to test the orchestration in `cmd/sync.go` (Edition policy, summary,
+notifications) without any real store.
 
-## Padrão 4 — zerar o backoff de retry
+## Pattern 4 — zeroing the retry backoff
 
-`download.WithRetry` espera com backoff exponencial (2s, 4s...). Para não deixar
-os testes lentos, `retryDelay` é um `var` exposto via o ponteiro
-`download.RetryDelay`, que os testes sobrescrevem para retornar `0`:
+`download.WithRetry` waits with exponential backoff (2s, 4s...). To keep tests
+fast, `retryDelay` is a `var` exposed via the `download.RetryDelay` pointer,
+which tests override to return `0`:
 
 ```go
 old := *download.RetryDelay
@@ -91,16 +91,16 @@ old := *download.RetryDelay
 defer func() { *download.RetryDelay = old }()
 ```
 
-> O ponteiro existe porque uma função setter apareceria como export só-de-teste
-> e não-alcançável para o analisador `deadcode`; um `var` ponteiro não.
+> The pointer exists because a setter function would show up as a test-only,
+> unreachable export to the `deadcode` analyzer; a `var` pointer doesn't.
 
-## Cobertura no CI
+## Coverage in CI
 
-O CI roda `make audit` em todo PR — isso inclui os testes, o `golangci-lint`, o
-`govulncheck` e o `deadcode`. **Não faça merge com o CI vermelho.**
+CI runs `make audit` on every PR — that includes the tests, `golangci-lint`,
+`govulncheck`, and `deadcode`. **Don't merge with CI red.**
 
 ---
 
-**Veja também:** [`docs/CONVENTIONS.md`](CONVENTIONS.md) ·
+**See also:** [`docs/CONVENTIONS.md`](CONVENTIONS.md) ·
 [`docs/CONTRIBUTING.md`](CONTRIBUTING.md) ·
 [`docs/ARCHITECTURE.md`](ARCHITECTURE.md).
