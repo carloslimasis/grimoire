@@ -1,16 +1,16 @@
-# ADR 0002 — Sidecar JSON for Edition metadata
+# ADR 0002 — JSON sidecar para metadados de Edition
 
-**Status:** Accepted
+**Status:** Aceito
 
-## Context
+## Contexto
 
-Sync needs to know whether a book already on disk represents the current Edition on its Platform. Without that signal, grimoire can either re-download every book on every Sync (wasteful, slow, and a path to IP bans) or, as it does today, skip any book whose file exists (silently misses Manning updates).
+O Sync precisa saber se um livro já em disco representa a Edition atual na sua Plataforma. Sem esse sinal, o grimoire pode ou re-baixar todo livro em todo Sync (desperdício, lento e um caminho para banimentos de IP) ou, como faz hoje, pular qualquer livro cujo arquivo exista (perde silenciosamente atualizações da Manning).
 
-The Edition signal supplied by Manning is a `lastUpdated` timestamp on the licenses-API response. Grimoire needs to persist the timestamp it last observed for each book so the next Sync can compare and re-download when newer.
+O sinal de Edition fornecido pela Manning é um timestamp `lastUpdated` na resposta da API de licenças. O grimoire precisa persistir o timestamp que observou por último para cada livro, para que o próximo Sync possa comparar e re-baixar quando houver um mais novo.
 
-## Decision
+## Decisão
 
-Store one **Sidecar** JSON file per book, inside a hidden `.grimoire/` subdirectory of each Platform's Local Library directory:
+Guardar um arquivo JSON **Sidecar** por livro, dentro de um subdiretório oculto `.grimoire/` no diretório da Biblioteca Local de cada Plataforma:
 
 ```
 ~/Books/grimoire/manning/
@@ -21,7 +21,7 @@ Store one **Sidecar** JSON file per book, inside a hidden `.grimoire/` subdirect
   100_Go_Mistakes_and_How_to_Avoid_Them.epub
 ```
 
-Each Sidecar contains:
+Cada Sidecar contém:
 
 ```json
 {
@@ -33,21 +33,21 @@ Each Sidecar contains:
 }
 ```
 
-Only Platforms that actually expose an Edition signal write Sidecars. Manning does today; Pragprog/Casa do Código/Humble Bundle do not, so their Library directories never get a `.grimoire/` subdir.
+Apenas Plataformas que de fato expõem um sinal de Edition escrevem Sidecars. A Manning escreve hoje; Pragprog/Casa do Código/Humble Bundle não, então seus diretórios de Biblioteca nunca ganham um subdiretório `.grimoire/`.
 
-## Alternatives considered
+## Alternativas consideradas
 
-- **Visible sidecar adjacent to the book** (`Title.epub.grimoire.json` next to `Title.epub`) — survives renames of the book file but pollutes the user-facing directory listing. The user reads books by opening the Library folder; clutter there has a real ergonomic cost.
+- **Sidecar visível ao lado do livro** (`Titulo.epub.grimoire.json` junto de `Titulo.epub`) — sobrevive a renomeações do arquivo do livro, mas polui a listagem de diretório vista pelo usuário. O usuário lê livros abrindo a pasta da Biblioteca; bagunça ali tem um custo ergonômico real.
 
-- **Central index file** (`~/Books/grimoire/.grimoire/index.json` mapping platform+book_id → signal) — discoverable in one file but a single point of corruption: a bad write kills metadata for every book at once. Also forces locking when both an interactive Sync and a Scheduled Sync run concurrently. Sidecars isolate damage to one book (which the next Sync self-heals by re-downloading) and need no cross-process coordination.
+- **Arquivo de índice central** (`~/Books/grimoire/.grimoire/index.json` mapeando platform+book_id → sinal) — descobrível num único arquivo, mas um ponto único de corrupção: uma escrita ruim mata os metadados de todos os livros de uma vez. Também força travamento quando um Sync interativo e um Sync agendado rodam ao mesmo tempo. Sidecars isolam o dano a um livro (que o próximo Sync auto-cura re-baixando) e não precisam de coordenação entre processos.
 
-- **Filesystem mtime as the signal** — zero extra files, but any tool that touches the file (cp, rsync, syncthing, backup software, even some EPUB readers) can reset mtime. Not robust outside grimoire's exclusive control of the Library.
+- **mtime do sistema de arquivos como sinal** — zero arquivos extras, mas qualquer ferramenta que toque o arquivo (cp, rsync, syncthing, software de backup, até alguns leitores de EPUB) pode redefinir o mtime. Não é robusto fora do controle exclusivo do grimoire sobre a Biblioteca.
 
-- **Extended attributes (xattr)** — invisible to ls, no separate file, but not portable: APIs differ across Linux/macOS/Windows and several filesystems (FAT, exFAT on removable drives) don't support them. Conflicts with grimoire's commitment to cross-platform support.
+- **Atributos estendidos (xattr)** — invisíveis ao ls, sem arquivo separado, mas não portáveis: as APIs diferem entre Linux/macOS/Windows e vários sistemas de arquivos (FAT, exFAT em drives removíveis) não os suportam. Conflita com o compromisso do grimoire com suporte multiplataforma.
 
-## Consequences
+## Consequências
 
-- A Sync may write up to one Sidecar per downloaded book. File count in the Local Library roughly doubles for Platforms with Edition tracking; disk footprint is negligible (~200 bytes per Sidecar).
-- Sidecar loss (manual deletion, missing on a clean install, corruption) is treated as "Edition unknown" → next Sync re-downloads the book and rewrites the Sidecar. The feature is self-healing.
-- If the user moves only a few book files out of a Platform directory (e.g., picks 3 books to copy to a tablet), the Sidecars don't follow. The Library on the source machine remains consistent; on a destination without grimoire, the orphaned book is just a file like any other.
-- Adding Edition tracking to another Platform later requires no schema migration: that Platform's package simply starts writing Sidecars, and Sync starts honouring them. Existing Platforms without Sidecars keep their current "skip if exists" semantics.
+- Um Sync pode escrever até um Sidecar por livro baixado. A contagem de arquivos na Biblioteca Local aproximadamente dobra para Plataformas com rastreamento de Edition; a pegada em disco é desprezível (~200 bytes por Sidecar).
+- A perda de um Sidecar (deleção manual, ausência numa instalação limpa, corrupção) é tratada como "Edition desconhecida" → o próximo Sync re-baixa o livro e reescreve o Sidecar. A funcionalidade é auto-curável.
+- Se o usuário mover apenas alguns arquivos de livro para fora de um diretório de Plataforma (ex.: escolhe 3 livros para copiar num tablet), os Sidecars não os seguem. A Biblioteca na máquina de origem permanece consistente; num destino sem grimoire, o livro órfão é apenas um arquivo como qualquer outro.
+- Adicionar rastreamento de Edition a outra Plataforma depois não exige migração de schema: o pacote daquela Plataforma simplesmente passa a escrever Sidecars, e o Sync passa a respeitá-los. Plataformas existentes sem Sidecars mantêm sua semântica atual de "pular se existe".

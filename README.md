@@ -1,25 +1,25 @@
 # grimoire
 
-A CLI to download your purchased ebooks from Manning, Pragprog, Casa do Código, and Humble Bundle into a local library.
+Uma CLI para baixar os ebooks que você comprou na Manning, Pragprog, Casa do Código e Humble Bundle para uma biblioteca local.
 
-Built with Go and [Charmbracelet](https://github.com/charmbracelet) tools.
+Construída com Go e as ferramentas da [Charmbracelet](https://github.com/charmbracelet).
 
-## Requirements
+## Requisitos
 
 - Go 1.25+
-- Chromium or Google Chrome (used by the Pragprog and Casa do Código scrapers via [Rod](https://github.com/go-rod/rod))
+- Chromium ou Google Chrome (usado pelos scrapers da Pragprog e da Casa do Código via [Rod](https://github.com/go-rod/rod))
 
-## Installation
+## Instalação
 
-**Pre-built binaries** (recommended — Linux, macOS, Windows; amd64 and arm64) are attached to each [GitHub release](https://github.com/carloslimasis/grimoire/releases). Download the archive for your OS/arch, extract, and move `grimoire` somewhere on your `$PATH`.
+**Binários pré-compilados** (recomendado — Linux, macOS, Windows; amd64 e arm64) são anexados a cada [release do GitHub](https://github.com/carloslimasis/grimoire/releases). Baixe o arquivo para seu SO/arquitetura, extraia e mova o `grimoire` para algum lugar no seu `$PATH`.
 
-**From source:**
+**A partir do código-fonte:**
 
 ```sh
 go install github.com/carloslimasis/grimoire@latest
 ```
 
-or:
+ou:
 
 ```sh
 git clone https://github.com/carloslimasis/grimoire
@@ -27,78 +27,78 @@ cd grimoire
 make build
 ```
 
-## First-time setup
+## Setup inicial
 
-After installing (see above), the rest is one wizard run plus a quick verification.
+Depois de instalar (veja acima), o resto é uma execução do wizard mais uma verificação rápida.
 
-### 1. Gather what you'll need
+### 1. Reúna o que você vai precisar
 
-The wizard prompts platform by platform; you can leave any prompt blank to skip a platform you don't use.
+O wizard pergunta plataforma por plataforma; você pode deixar qualquer pergunta em branco para pular uma plataforma que não usa.
 
-| Platform | What to have ready |
+| Plataforma | O que ter em mãos |
 |---|---|
-| **Manning** | The email + password you use to log into manning.com. |
-| **Pragprog** | The email + password you use to log into pragprog.com. |
-| **Casa do Código** | Your email + the **order number from your first purchase** (it acts as the password, and can be changed later from the library portal at `biblioteca.casadocodigo.com.br/painel`). |
-| **Humble Bundle** | One **order key** per bundle, plus the `_simpleauth_sess` **session cookie**. See below. |
-| **Leanpub** | The full cookie string from your authenticated browser session (similar to Humble Bundle). See below. |
+| **Manning** | O email + senha que você usa para logar em manning.com. |
+| **Pragprog** | O email + senha que você usa para logar em pragprog.com. |
+| **Casa do Código** | Seu email + o **número de pedido da sua primeira compra** (ele funciona como a senha, e pode ser mudado depois no portal da biblioteca em `biblioteca.casadocodigo.com.br/painel`). |
+| **Humble Bundle** | Uma **chave de pedido** por bundle, mais o **cookie de sessão** `_simpleauth_sess`. Veja abaixo. |
+| **Leanpub** | A string completa de cookie da sua sessão autenticada no navegador (parecido com a Humble Bundle). Veja abaixo. |
 
-**Humble Bundle order keys** — open `humblebundle.com/home/orders` while logged in. Click into each bundle you want to sync; the URL becomes `…/downloads?key=AbCdEfGhIjKlMnOp`. That `AbCdEfGhIjKlMnOp` is one order key. Repeat for each bundle.
+**Chaves de pedido da Humble Bundle** — abra `humblebundle.com/home/orders` logado. Clique em cada bundle que quer sincronizar; a URL vira `…/downloads?key=AbCdEfGhIjKlMnOp`. Esse `AbCdEfGhIjKlMnOp` é uma chave de pedido. Repita para cada bundle.
 
-**Humble Bundle session cookie** — log in to `humblebundle.com` in your browser, open DevTools (F12), go to **Application → Cookies → `https://www.humblebundle.com`**, and copy the value of `_simpleauth_sess`. The cookie typically lasts months, so this is a rare step. When it expires you'll see a clear 401 error from grimoire and just re-do this one step.
+**Cookie de sessão da Humble Bundle** — logue em `humblebundle.com` no navegador, abra o DevTools (F12), vá em **Application → Cookies → `https://www.humblebundle.com`** e copie o valor de `_simpleauth_sess`. O cookie normalmente dura meses, então isso é um passo raro. Quando ele expira você verá um erro 401 claro do grimoire e basta refazer esse único passo.
 
-**Leanpub cookie** — Leanpub's sign-in form is reCAPTCHA-protected and its API is author-only, so grimoire uses the same cookie-paste model as Humble Bundle. Log in to `leanpub.com` in your browser, open DevTools (F12), and either copy each cookie under **Application → Cookies → `leanpub.com`** into a `name=value; name=value; …` string, or right-click the `/library` request in the Network tab and choose **Copy → Copy as cURL** to grab the entire `cookie:` header. Paste the result as `cookie` under `[leanpub]` in `credentials.toml`. The cookie typically lasts months; when it expires `grimoire doctor` reports it and the next sync fails clearly.
+**Cookie da Leanpub** — o formulário de login da Leanpub é protegido por reCAPTCHA e sua API é apenas do autor, então o grimoire usa o mesmo modelo de colar-cookie da Humble Bundle. Logue em `leanpub.com` no navegador, abra o DevTools (F12) e ou copie cada cookie em **Application → Cookies → `leanpub.com`** para uma string `name=value; name=value; …`, ou clique com o botão direito na requisição `/library` na aba Network e escolha **Copy → Copy as cURL** para pegar o cabeçalho `cookie:` inteiro. Cole o resultado como `cookie` sob `[leanpub]` em `credentials.toml`. O cookie normalmente dura meses; quando expira o `grimoire doctor` reporta e o próximo sync falha de forma clara.
 
-### 2. Run the wizard
+### 2. Rode o wizard
 
 ```sh
 grimoire config set-credentials
 ```
 
-On a desktop session this is the only command you need — the wizard walks through every platform. Sensitive values (passwords, the Casa do Código order number, the Humble Bundle session cookie) go to your **OS keychain** under the service name `grimoire`:
+Numa sessão de desktop este é o único comando de que você precisa — o wizard percorre cada plataforma. Valores sensíveis (senhas, o número de pedido da Casa do Código, o cookie de sessão da Humble Bundle) vão para o seu **keychain do SO** sob o nome de serviço `grimoire`:
 
-- **Linux**: Secret Service (GNOME Keyring / KWallet). Your desktop session usually unlocks it at login; if not, you'll see a one-time unlock prompt.
+- **Linux**: Secret Service (GNOME Keyring / KWallet). Sua sessão de desktop normalmente o desbloqueia no login; se não, você verá um prompt de desbloqueio único.
 - **macOS**: Keychain.
 - **Windows**: Credential Manager.
 
-Non-sensitive identifiers (emails, Humble Bundle order keys) go to `~/.config/grimoire/credentials.toml` (mode 0600). If the keychain isn't available — e.g., a headless SSH session — the wizard prints a warning and falls back to writing those secrets in `credentials.toml` as plain text.
+Identificadores não sensíveis (emails, chaves de pedido da Humble Bundle) vão para `~/.config/grimoire/credentials.toml` (modo 0600). Se o keychain não estiver disponível — ex.: uma sessão SSH headless — o wizard imprime um aviso e cai para gravar esses segredos em `credentials.toml` como texto puro.
 
-> Already had credentials in plain-text `credentials.toml` from an earlier version? Run `grimoire config migrate-to-keychain` once to move them.
+> Já tinha credenciais em `credentials.toml` em texto puro de uma versão anterior? Rode `grimoire config migrate-to-keychain` uma vez para movê-las.
 
-### 3. Verify
-
-```sh
-grimoire config show          # what's configured
-grimoire list manning         # confirms a real login without downloading
-```
-
-### 4. Download
+### 3. Verifique
 
 ```sh
-grimoire sync                          # everything from every configured platform
-grimoire sync manning                  # one platform only
-grimoire sync humble-bundle --force    # re-download even if files exist
+grimoire config show          # o que está configurado
+grimoire list manning         # confirma um login real sem baixar
 ```
 
-Books land at `~/Books/grimoire/{platform}/{title}.{ext}` by default. Already-downloaded books are skipped unless you pass `--force`. Failed downloads are retried up to 3× with exponential backoff and reported in a summary at the end — the sync doesn't abort.
+### 4. Baixe
 
-## Running on a schedule
+```sh
+grimoire sync                          # tudo de toda plataforma configurada
+grimoire sync manning                  # só uma plataforma
+grimoire sync humble-bundle --force    # re-baixa mesmo que os arquivos existam
+```
 
-The easiest way to never miss a new purchase is to let your OS run `grimoire sync` for you. Weekly is the recommended cadence — it catches new bundles and Manning updates with at most a 7-day lag, and stays well below any rate-limit territory on the platforms.
+Os livros caem em `~/Books/grimoire/{platform}/{title}.{ext}` por padrão. Livros já baixados são pulados a menos que você passe `--force`. Downloads que falham são repetidos até 3× com backoff exponencial e reportados num resumo ao final — o sync não aborta.
 
-Find the absolute path of your installed binary first:
+## Rodando em uma agenda
+
+O jeito mais fácil de nunca perder uma nova compra é deixar o seu SO rodar `grimoire sync` para você. Semanal é a cadência recomendada — pega novos bundles e atualizações da Manning com no máximo 7 dias de atraso, e fica bem abaixo de qualquer território de rate-limit nas plataformas.
+
+Encontre primeiro o caminho absoluto do seu binário instalado:
 
 ```sh
 which grimoire
 ```
 
-Use that path in the templates below.
+Use esse caminho nos templates abaixo.
 
-> Scheduled syncs run silently — failures (an expired Humble Bundle session cookie, a Manning credential change) won't reach you unless you check the logs. Pair this with `grimoire doctor` (chained as `grimoire doctor && grimoire sync` so a broken auth aborts the run with a clear log) and `grimoire status` for visibility. Post-sync notifications are still planned — see `docs/ROADMAP.md`.
+> Syncs agendados rodam em silêncio — falhas (um cookie de sessão da Humble Bundle expirado, uma mudança de credencial da Manning) não chegam até você a menos que verifique os logs. Combine isso com `grimoire doctor` (encadeado como `grimoire doctor && grimoire sync` para que uma auth quebrada aborte a execução com um log claro) e `grimoire status` para visibilidade. Notificações pós-sync já foram implementadas — veja `docs/ROADMAP.md`.
 
-### Linux — `systemd --user` timer
+### Linux — timer `systemd --user`
 
-Create `~/.config/systemd/user/grimoire-sync.service`:
+Crie `~/.config/systemd/user/grimoire-sync.service`:
 
 ```ini
 [Unit]
@@ -111,7 +111,7 @@ Type=oneshot
 ExecStart=/home/you/go/bin/grimoire sync
 ```
 
-Create `~/.config/systemd/user/grimoire-sync.timer`:
+Crie `~/.config/systemd/user/grimoire-sync.timer`:
 
 ```ini
 [Unit]
@@ -125,21 +125,21 @@ Persistent=true
 WantedBy=timers.target
 ```
 
-Enable it:
+Habilite:
 
 ```sh
 systemctl --user daemon-reload
 systemctl --user enable --now grimoire-sync.timer
-systemctl --user list-timers grimoire-sync.timer   # confirm it's scheduled
+systemctl --user list-timers grimoire-sync.timer   # confirma que está agendado
 ```
 
-Logs land in `journalctl --user -u grimoire-sync.service`. To trigger a run on demand: `systemctl --user start grimoire-sync.service`.
+Os logs caem em `journalctl --user -u grimoire-sync.service`. Para disparar uma execução sob demanda: `systemctl --user start grimoire-sync.service`.
 
-On a **headless server**, also run `sudo loginctl enable-linger $USER` so the timer fires when you're not logged in. On a normal desktop this is unnecessary.
+Num **servidor headless**, rode também `sudo loginctl enable-linger $USER` para que o timer dispare quando você não estiver logado. Num desktop normal isso é desnecessário.
 
-### macOS — `launchd` agent
+### macOS — agente `launchd`
 
-Create `~/Library/LaunchAgents/com.grimoire.sync.plist`:
+Crie `~/Library/LaunchAgents/com.grimoire.sync.plist`:
 
 ```xml
 <?xml version="1.0" encoding="UTF-8"?>
@@ -167,18 +167,18 @@ Create `~/Library/LaunchAgents/com.grimoire.sync.plist`:
 </plist>
 ```
 
-Load it:
+Carregue:
 
 ```sh
 launchctl load ~/Library/LaunchAgents/com.grimoire.sync.plist
-launchctl list | grep grimoire                  # confirm it's registered
+launchctl list | grep grimoire                  # confirma que está registrado
 ```
 
-To trigger a run on demand: `launchctl start com.grimoire.sync`.
+Para disparar uma execução sob demanda: `launchctl start com.grimoire.sync`.
 
 ### Windows — Task Scheduler
 
-From PowerShell, run as your user (no admin needed for a user-scoped task):
+No PowerShell, rode como seu usuário (sem necessidade de admin para uma tarefa com escopo de usuário):
 
 ```powershell
 $action  = New-ScheduledTaskAction -Execute "$env:USERPROFILE\go\bin\grimoire.exe" -Argument "sync"
@@ -186,45 +186,45 @@ $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Sunday -At 3am
 Register-ScheduledTask -TaskName "grimoire-sync" -Action $action -Trigger $trigger -Description "Weekly grimoire sync"
 ```
 
-To trigger a run on demand: `Start-ScheduledTask -TaskName "grimoire-sync"`.
+Para disparar uma execução sob demanda: `Start-ScheduledTask -TaskName "grimoire-sync"`.
 
-### Caveats for scheduled runs
+### Ressalvas para execuções agendadas
 
-- **Don't pass `--force`** in the scheduled command — it re-downloads everything every run, hammers the platforms, and wastes bandwidth.
-- **HumbleBundle's session cookie expires every few months.** When it does, the scheduled sync fails for that platform and the others keep working. Run `grimoire doctor` periodically (or chain it before the sync, see above) to catch an expired cookie before the next scheduled run; post-sync notifications are still planned (`docs/ROADMAP.md` item 4).
-- **Don't rely on the timer running while the laptop is suspended.** `systemd` `Persistent=true` and launchd's `StartCalendarInterval` both catch up on missed runs after wake; Windows Task Scheduler does too with the default settings. But the run still needs the machine to be awake long enough to finish.
+- **Não passe `--force`** no comando agendado — ele re-baixa tudo a cada execução, martela as plataformas e desperdiça banda.
+- **O cookie de sessão da Humble Bundle expira a cada poucos meses.** Quando isso acontece, o sync agendado falha para essa plataforma e as outras continuam funcionando. Rode `grimoire doctor` periodicamente (ou encadeie-o antes do sync, veja acima) para pegar um cookie expirado antes da próxima execução agendada; as notificações pós-sync já foram implementadas (`docs/ROADMAP.md` item 4).
+- **Não conte com o timer rodando enquanto o laptop está suspenso.** O `Persistent=true` do `systemd` e o `StartCalendarInterval` do launchd ambos recuperam execuções perdidas após o wake; o Windows Task Scheduler também, com as configurações padrão. Mas a execução ainda precisa que a máquina esteja acordada tempo suficiente para terminar.
 
-## Commands
+## Comandos
 
 ### `grimoire sync [platform]`
 
-Downloads all purchased ebooks that are not already on disk. Platforms: `manning`, `pragprog`, `casa-do-codigo`, `humble-bundle`.
+Baixa todos os ebooks comprados que ainda não estão em disco. Plataformas: `manning`, `pragprog`, `casa-do-codigo`, `humble-bundle`.
 
 ```sh
-grimoire sync                   # all configured platforms
-grimoire sync manning           # one platform only
-grimoire sync humble-bundle --force  # re-download even if files exist
+grimoire sync                   # todas as plataformas configuradas
+grimoire sync manning           # só uma plataforma
+grimoire sync humble-bundle --force  # re-baixa mesmo que os arquivos existam
 ```
 
 **Flags**
 
-| Flag | Description |
+| Flag | Descrição |
 |------|-------------|
-| `--force` | Re-download books that already exist on disk |
+| `--force` | Re-baixa livros que já existem em disco |
 
 ### `grimoire list [platform]`
 
-Lists your purchased ebooks and their available formats without downloading.
+Lista seus ebooks comprados e seus formatos disponíveis sem baixar.
 
 ```sh
 grimoire list
 grimoire list pragprog
-grimoire list --verbose          # show step-by-step progress (debug)
+grimoire list --verbose          # mostra progresso passo a passo (debug)
 ```
 
 ### `grimoire status`
 
-Read-only snapshot of the current setup. Prints the resolved config and library directories, the configured formats, and per-platform book counts plus the most recent download time inferred from file mtimes. Does not touch the network — use `grimoire doctor` for a live auth check. For Humble Bundle, also reports the number of order keys and whether the session cookie is set.
+Snapshot read-only do setup atual. Imprime os diretórios de config e biblioteca resolvidos, os formatos configurados e as contagens de livros por plataforma mais o horário de download mais recente inferido dos mtimes dos arquivos. Não toca a rede — use `grimoire doctor` para uma checagem de auth ao vivo. Para a Humble Bundle, também reporta o número de chaves de pedido e se o cookie de sessão está setado.
 
 ```sh
 grimoire status
@@ -232,112 +232,112 @@ grimoire status
 
 ### `grimoire doctor`
 
-Verifies that grimoire is healthy. Prints one line per check (`nginx -t` style) and exits with code 0 when no check fails, 1 otherwise. Designed to be chained as `grimoire doctor && grimoire sync` in scheduled runs.
+Verifica se o grimoire está saudável. Imprime uma linha por checagem (estilo `nginx -t`) e sai com código 0 quando nenhuma checagem falha, 1 caso contrário. Projetado para ser encadeado como `grimoire doctor && grimoire sync` em execuções agendadas.
 
 ```sh
-grimoire doctor          # fast: HTTP-only checks (~1s)
-grimoire doctor --deep   # also runs the Pragprog and Casa do Código browser login (~10-20s)
+grimoire doctor          # rápido: checagens só-HTTP (~1s)
+grimoire doctor --deep   # também roda o login por browser da Pragprog e da Casa do Código (~10-20s)
 ```
 
-| Check | Default | `--deep` |
+| Checagem | Padrão | `--deep` |
 |---|---|---|
-| Manning | full CAS login (real auth) | same |
-| Pragprog | credentials present | full browser login |
-| Casa do Código | credentials present | full browser login |
-| Humble Bundle | pings first order key (real auth) | same |
-| Chromium in `$PATH` | always | always |
-| `credentials.toml` mode 0600 | always (skipped on Windows) | always |
+| Manning | login CAS completo (auth real) | igual |
+| Pragprog | credenciais presentes | login por browser completo |
+| Casa do Código | credenciais presentes | login por browser completo |
+| Humble Bundle | pinga a primeira chave de pedido (auth real) | igual |
+| Chromium no `$PATH` | sempre | sempre |
+| `credentials.toml` modo 0600 | sempre (pulado no Windows) | sempre |
 
-A `[WARN]` line (e.g., Chromium missing, file mode looser than 0600) does *not* trigger a non-zero exit — only `[FAIL]` does.
+Uma linha `[WARN]` (ex.: Chromium ausente, modo de arquivo mais frouxo que 0600) *não* dispara uma saída não-zero — só `[FAIL]` dispara.
 
 ### `grimoire config set-credentials`
 
-Interactive prompt to set login credentials for each platform. Sensitive values (passwords, the Casa do Código order number, the Humble Bundle session cookie) are stored in your **OS keychain** under the service name `grimoire` — Secret Service on Linux (GNOME Keyring / KWallet), Keychain on macOS, Credential Manager on Windows. Non-sensitive identifiers (emails, Humble Bundle order keys) are written to `~/.config/grimoire/credentials.toml` (mode 0600).
+Prompt interativo para setar as credenciais de login de cada plataforma. Valores sensíveis (senhas, o número de pedido da Casa do Código, o cookie de sessão da Humble Bundle) são armazenados no seu **keychain do SO** sob o nome de serviço `grimoire` — Secret Service no Linux (GNOME Keyring / KWallet), Keychain no macOS, Credential Manager no Windows. Identificadores não sensíveis (emails, chaves de pedido da Humble Bundle) são gravados em `~/.config/grimoire/credentials.toml` (modo 0600).
 
-If the keychain isn't available (headless SSH session without a running Secret Service, etc.), secrets are written to `credentials.toml` as a fallback and the wizard prints a warning naming the platforms that fell back. Existing plain-text credentials in `credentials.toml` continue to work as a fallback on read — you can opt in to the keychain at any time by re-running `set-credentials`.
+Se o keychain não estiver disponível (sessão SSH headless sem um Secret Service rodando, etc.), os segredos são gravados em `credentials.toml` como fallback e o wizard imprime um aviso nomeando as plataformas que caíram para o arquivo. Credenciais existentes em texto puro em `credentials.toml` continuam funcionando como fallback na leitura — você pode optar pelo keychain a qualquer momento rodando `set-credentials` de novo.
 
 ### `grimoire config show`
 
-Prints current configuration and which platforms are configured (credentials are not shown in full).
+Imprime a configuração atual e quais plataformas estão configuradas (as credenciais não são mostradas por inteiro).
 
 ### `grimoire --version`
 
-Prints the build version. Populated at build time from `git describe`; `dev` when built without `make`.
+Imprime a versão de build. Preenchida no momento do build a partir de `git describe`; `dev` quando compilado sem `make`.
 
 ### `grimoire config migrate-to-keychain`
 
-One-shot helper for users upgrading from an older grimoire that stored secrets in plain text. Reads the existing `credentials.toml`, writes the sensitive fields into the OS keychain, and rewrites the file with those fields blanked out. Safe to re-run; non-secret identifiers (emails, order keys) are untouched.
+Helper único para usuários migrando de um grimoire mais antigo que armazenava segredos em texto puro. Lê o `credentials.toml` existente, grava os campos sensíveis no keychain do SO e reescreve o arquivo com esses campos em branco. Seguro de re-rodar; identificadores não secretos (emails, chaves de pedido) não são tocados.
 
-## Configuration
+## Configuração
 
-grimoire reads two files from its config directory, resolved per-OS via `os.UserConfigDir()`:
+O grimoire lê dois arquivos do seu diretório de config, resolvido por SO via `os.UserConfigDir()`:
 
-| OS | Config dir |
+| SO | Diretório de config |
 |---|---|
 | Linux | `~/.config/grimoire/` |
 | macOS | `~/Library/Application Support/grimoire/` |
 | Windows | `%APPDATA%\grimoire\` |
 
-Paths in this README are written in Unix form for brevity; substitute the corresponding location on your OS. On Windows the binary is `grimoire.exe`.
+Os caminhos neste README estão escritos em forma Unix por brevidade; substitua pela localização correspondente no seu SO. No Windows o binário é `grimoire.exe`.
 
-Inside that directory:
+Dentro desse diretório:
 
 ### `config.toml`
 
 ```toml
-# Formats to download for each book. grimoire fetches every listed format the
-# book offers, so this grabs both EPUB and PDF when available. List a single
-# format (e.g. ["epub"]) to keep one file per book.
+# Formatos a baixar para cada livro. O grimoire busca todo formato listado que o
+# livro oferece, então isto pega tanto EPUB quanto PDF quando disponíveis. Liste
+# um único formato (ex.: ["epub"]) para manter um arquivo por livro.
 formats = ["epub", "pdf"]
 
-# Where books are saved: {library_dir}/{platform}/{title}.{ext}
+# Onde os livros são salvos: {library_dir}/{platform}/{title}.{ext}
 library_dir = "/home/you/Books/grimoire"
 
-# Seconds to wait between requests to each platform.
+# Segundos a esperar entre requisições a cada plataforma.
 delay_between_requests_seconds = 2
 
-# Re-download a book when the platform has a newer Edition than the copy on
-# disk (Manning only for now; other platforms keep "skip if the file exists").
-# Off by default. See "Edition detection" below.
+# Re-baixa um livro quando a plataforma tem uma Edition mais nova que a cópia em
+# disco (só Manning por enquanto; outras plataformas mantêm "pular se o arquivo
+# existe"). Desligado por padrão. Veja "Detecção de Edition" abaixo.
 edition_detection = false
 
-# What to do when a newer Edition is found and edition_detection is on:
-#   "overwrite"   (default) replace the local file
-#   "report-only" leave the file, just report it in the summary
-#   "keep-both"   archive the old file as Title.YYYY-MM-DD.ext, fetch the new one
+# O que fazer quando uma Edition mais nova é encontrada e edition_detection está ligado:
+#   "overwrite"   (padrão) substitui o arquivo local
+#   "report-only" deixa o arquivo, só reporta no resumo
+#   "keep-both"   arquiva o antigo como Title.YYYY-MM-DD.ext, busca o novo
 update_policy = "overwrite"
 
-# Optional. POST a one-line summary to a channel when sync finishes.
-# Empty (the default) disables notifications. v1 only knows ntfy.sh —
-# create a topic at https://ntfy.sh and paste its URL below.
+# Opcional. Faz POST de um resumo de uma linha para um canal quando o sync termina.
+# Vazio (o padrão) desabilita notificações. A v1 só conhece o ntfy.sh —
+# crie um tópico em https://ntfy.sh e cole a URL dele abaixo.
 [notifications]
 channel = "https://ntfy.sh/your-private-topic"
 ```
 
-All fields are optional — the values above are the defaults.
+Todos os campos são opcionais — os valores acima são os padrões.
 
-When `notifications.channel` is set, every `grimoire sync` POSTs a one-line summary to that URL. Runs with downloads or failures send at the channel's default priority; quiet runs (nothing downloaded, nothing failed) send at **low** priority so you can mute the boring weekly ticks without losing the loud ones. The message format is one `<platform> +<count>` segment per platform that had activity, e.g. `leanpub +11 (1 fail), manning +2`. Edition updates add `~<count>` (replaced) and `?<count>` (update available) segments — e.g. `manning +2 ~1 ?3`. A platform whose library fetch itself fails appears as `<platform> !fetch`. If posting to the channel errors out, the sync still completes — a local warning prints, and the failure does not propagate.
+Quando `notifications.channel` está setado, todo `grimoire sync` faz POST de um resumo de uma linha para essa URL. Execuções com downloads ou falhas enviam na prioridade padrão do canal; execuções silenciosas (nada baixado, nada falhou) enviam na prioridade **low** para que você possa mutar os tiques semanais chatos sem perder os altos. O formato da mensagem é um segmento `<platform> +<count>` por plataforma que teve atividade, ex.: `leanpub +11 (1 fail), manning +2`. Atualizações de Edition adicionam segmentos `~<count>` (substituídos) e `?<count>` (atualização disponível) — ex.: `manning +2 ~1 ?3`. Uma plataforma cuja busca da biblioteca falha aparece como `<platform> !fetch`. Se o POST para o canal der erro, o sync ainda completa — um aviso local é impresso, e a falha não se propaga.
 
-### Edition detection
+### Detecção de Edition
 
-By default `grimoire sync` skips any book whose file already exists. With `edition_detection = true`, it can also notice when a book on disk is an older **Edition** than the one the platform now offers and react per `update_policy`.
+Por padrão o `grimoire sync` pula qualquer livro cujo arquivo já existe. Com `edition_detection = true`, ele também consegue notar quando um livro em disco é uma **Edition** mais antiga que a que a plataforma agora oferece e reagir conforme `update_policy`.
 
-This is **Manning-only** today: Manning exposes a "last update" date for MEAP books, which grimoire records. Other platforms (and Manning's finished books) have no such signal, so they keep the plain "skip if the file exists" behaviour with no change.
+Isso é **só Manning** hoje: a Manning expõe uma data de "última atualização" para livros MEAP, que o grimoire registra. Outras plataformas (e os livros finalizados da Manning) não têm tal sinal, então mantêm o comportamento simples de "pular se o arquivo existe" sem mudança.
 
-The recorded Edition lives in a small JSON **sidecar** next to each book, in a hidden `.grimoire/` subdirectory:
+A Edition registrada vive num pequeno **sidecar** JSON ao lado de cada livro, num subdiretório oculto `.grimoire/`:
 
 ```
 {library_dir}/manning/
   .grimoire/
-    Designing_Data-Intensive_Applications.epub.json   # records the Edition
+    Designing_Data-Intensive_Applications.epub.json   # registra a Edition
   Designing_Data-Intensive_Applications.epub
 ```
 
-Sidecars are safe to delete — a missing one just means "Edition unknown", so the next sync re-downloads the book and rewrites it. `--force` still re-downloads everything regardless of Edition.
+Os sidecars são seguros de deletar — um ausente apenas significa "Edition desconhecida", então o próximo sync re-baixa o livro e o reescreve. `--force` ainda re-baixa tudo independentemente da Edition.
 
-### `credentials.toml` (mode 0600)
+### `credentials.toml` (modo 0600)
 
-You can edit this file directly instead of using `set-credentials`. When the wizard is used, secret values (passwords, the Casa do Código order number, the Humble Bundle session cookie) are stored in the OS keychain and the corresponding fields below are left blank. Plain-text values in this file still work — they are read as a fallback when the keychain has no matching entry.
+Você pode editar este arquivo diretamente em vez de usar o `set-credentials`. Quando o wizard é usado, valores secretos (senhas, o número de pedido da Casa do Código, o cookie de sessão da Humble Bundle) são armazenados no keychain do SO e os campos correspondentes abaixo ficam em branco. Valores em texto puro neste arquivo ainda funcionam — eles são lidos como fallback quando o keychain não tem uma entrada correspondente.
 
 ```toml
 [manning]
@@ -350,30 +350,30 @@ password = "yourpassword"
 
 [casa_do_codigo]
 email        = "you@example.com"
-order_number = "12345"   # your first purchase order number (acts as password)
+order_number = "12345"   # o número de pedido da sua primeira compra (funciona como senha)
 
 [humble_bundle]
-# Add one key per bundle. Find these in your Humble Bundle purchase emails
-# or at humblebundle.com/home/orders — each order has a unique key in the URL.
+# Adicione uma chave por bundle. Encontre-as nos emails de compra da Humble Bundle
+# ou em humblebundle.com/home/orders — cada pedido tem uma chave única na URL.
 order_keys = [
   "AbCdEfGhIjKlMnOp",
   "QrStUvWxYz123456",
 ]
-# Log in to humblebundle.com in your browser, then in DevTools → Application
-# → Cookies copy the value of `_simpleauth_sess`. The cookie typically lasts
-# months, so this is a rare manual step. grimoire fails with a clear 401
-# message when it expires.
+# Logue em humblebundle.com no navegador, então no DevTools → Application
+# → Cookies copie o valor de `_simpleauth_sess`. O cookie normalmente dura
+# meses, então este é um passo manual raro. O grimoire falha com uma mensagem
+# 401 clara quando ele expira.
 session_cookie = "eyJ1c2VyX2lkIj..."
 
 [leanpub]
-# The raw cookie header from your authenticated leanpub.com session.
-# Easiest path: DevTools → Network → /library → Copy as cURL → extract the
-# `cookie:` header value. Cookie typically lasts months; `grimoire doctor`
-# tells you when to refresh.
+# O cabeçalho de cookie bruto da sua sessão autenticada em leanpub.com.
+# Caminho mais fácil: DevTools → Network → /library → Copy as cURL → extraia o
+# valor do cabeçalho `cookie:`. O cookie normalmente dura meses; o `grimoire doctor`
+# diz quando renovar.
 cookie = "_session=abc123; csrf=xyz"
 ```
 
-## Local library layout
+## Layout da biblioteca local
 
 ```
 ~/Books/grimoire/
@@ -389,41 +389,41 @@ cookie = "_session=abc123; csrf=xyz"
     └── Cloud_Native_Go.pdf
 ```
 
-## Platform notes
+## Notas sobre as plataformas
 
 ### Manning
 
-Authenticates via Manning's CAS SSO at `login.manning.com`. Scrapes the dashboard HTML to find your purchased books and their product IDs. Downloads are direct GETs with your session cookie — no bearer token needed.
+Autentica via o SSO CAS da Manning em `login.manning.com`. Raspa o HTML do dashboard para encontrar seus livros comprados e seus product IDs. Os downloads são GETs diretos com seu cookie de sessão — nenhum bearer token necessário.
 
 ### Pragprog
 
-Pragprog migrated to [SendOwl](https://www.sendowl.com/) in 2020. The customer portal at `transactions.sendowl.com/customer_accounts/164668` is JavaScript-rendered, so grimoire uses a headless Chromium browser (Rod) to log in and scrape download links.
+A Pragprog migrou para o [SendOwl](https://www.sendowl.com/) em 2020. O portal de clientes em `transactions.sendowl.com/customer_accounts/164668` é renderizado por JavaScript, então o grimoire usa um navegador Chromium headless (Rod) para logar e raspar os links de download.
 
 ### Casa do Código
 
-The library lives at `biblioteca.casadocodigo.com.br` (separate from the Shopify storefront). Login uses your **email** and your **order number** from your first purchase as the password (you can change it on the portal). grimoire uses Rod for browser automation here too.
+A biblioteca vive em `biblioteca.casadocodigo.com.br` (separada da vitrine Shopify). O login usa seu **email** e seu **número de pedido** da primeira compra como senha (você pode mudá-lo no portal). O grimoire usa o Rod para automação de navegador aqui também.
 
 ### Humble Bundle
 
-Uses the Humble Bundle order API (`humblebundle.com/api/v1/order/{key}`). The API requires the `_simpleauth_sess` session cookie, which you copy once from your browser into `credentials.toml` — no browser automation, since Humble's anti-bot stack makes scripted login unreliable. grimoire filters to `platform == "ebook"` items only and downloads from the signed CDN URLs in `download_struct[].url.web`. When the cookie expires, the API returns 401 and grimoire prints a clear message to refresh it.
+Usa a API de pedidos da Humble Bundle (`humblebundle.com/api/v1/order/{key}`). A API exige o cookie de sessão `_simpleauth_sess`, que você copia uma vez do seu navegador para `credentials.toml` — sem automação de navegador, já que a pilha anti-bot da Humble torna o login scriptado não confiável. O grimoire filtra apenas os itens com `platform == "ebook"` e baixa das URLs assinadas de CDN em `download_struct[].url.web`. Quando o cookie expira, a API retorna 401 e o grimoire imprime uma mensagem clara para renová-lo.
 
 ### Leanpub
 
-Plain HTTP client against `leanpub.com/library`, authenticated with cookies copied verbatim from the user's authenticated browser session (the same model as Humble Bundle). Scripted login is not viable: the Leanpub sign-in form carries a `g-recaptcha-response` field, and the Leanpub API surface is author-only — it does not expose endpoints for a reader to list or download their library. When the cookie expires the library endpoint redirects to `/sign_in` and grimoire surfaces a clear refresh message. *Note (v1):* the parser for the `/library` HTML is a placeholder pending verification against a real authenticated response — the first user to wire up a real cookie should run `grimoire sync leanpub --verbose` and share the dumped `leanpub-library.html` so the parser can be filled in.
+Cliente HTTP simples contra `leanpub.com/library`, autenticado com cookies copiados literalmente da sessão autenticada do navegador do usuário (o mesmo modelo da Humble Bundle). O login scriptado não é viável: o formulário de login da Leanpub carrega um campo `g-recaptcha-response`, e a superfície da API da Leanpub é apenas do autor — não expõe endpoints para um leitor listar ou baixar sua biblioteca. Quando o cookie expira, o endpoint da biblioteca redireciona para `/sign_in` e o grimoire mostra uma mensagem clara de renovação. *Nota (v1):* o parser do HTML de `/library` é um placeholder pendente de verificação contra uma resposta autenticada real — o primeiro usuário a conectar um cookie real deve rodar `grimoire sync leanpub --verbose` e compartilhar o `leanpub-library.html` despejado para que o parser possa ser preenchido.
 
-## Sync behaviour
+## Comportamento do sync
 
-- **Skip by default**: if a file already exists at the destination path, it is skipped.
-- **`--force`**: re-downloads everything regardless.
-- **Retry**: each failed download is retried up to 3 times with exponential backoff (2s, 4s, 8s). If all retries fail, the book is skipped and reported in a failure summary at the end — the rest of the sync continues.
-- **Rate limiting**: a configurable delay (default 2s) is applied between requests to each platform to avoid triggering bot detection.
+- **Pular por padrão**: se um arquivo já existe no caminho de destino, ele é pulado.
+- **`--force`**: re-baixa tudo independentemente.
+- **Retry**: cada download que falha é repetido até 3 vezes com backoff exponencial (2s, 4s, 8s). Se todas as tentativas falharem, o livro é pulado e reportado num resumo de falhas ao final — o resto do sync continua.
+- **Rate limiting**: um delay configurável (padrão 2s) é aplicado entre requisições a cada plataforma para evitar disparar detecção de bot.
 
-## Caveats
+## Ressalvas
 
-- **Personal use only.** grimoire authenticates as you and downloads files tied to your own purchasing account. It does not bypass DRM, does not circumvent anti-fraud measures, and does not access content you have not purchased. Use it the way you would use the "Download" button on each store's website — just scripted.
+- **Uso pessoal apenas.** O grimoire autentica como você e baixa arquivos ligados à sua própria conta de compra. Ele não burla DRM, não contorna medidas anti-fraude, e não acessa conteúdo que você não comprou. Use-o do jeito que você usaria o botão "Download" no site de cada loja — só que scriptado.
 
-## License
+## Licença
 
 [MIT](LICENSE) — © 2026 Carlos Lima.
-- **Selector fragility.** The Pragprog (SendOwl) and Casa do Código scrapers depend on DOM structure that is not publicly documented. If either platform redesigns their portal, the selectors may need updating. Manning's selectors are validated against a known working tool; Humble Bundle uses a stable JSON API.
-- **Chromium dependency.** Rod downloads Chromium automatically on first run if it isn't found. This adds ~150MB to your disk on first use.
+- **Fragilidade de seletores.** Os scrapers da Pragprog (SendOwl) e da Casa do Código dependem de estrutura de DOM que não é publicamente documentada. Se qualquer uma das plataformas redesenhar seu portal, os seletores podem precisar de atualização. Os seletores da Manning são validados contra uma ferramenta que sabidamente funciona; a Humble Bundle usa uma API JSON estável.
+- **Dependência do Chromium.** O Rod baixa o Chromium automaticamente na primeira execução se ele não for encontrado. Isso adiciona ~150MB ao seu disco no primeiro uso.
