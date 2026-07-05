@@ -13,6 +13,7 @@ Conventions, layout, and useful commands for contributors (human and AI).
 | `internal/platform/platform.go` | The `Platform` interface every store implements |
 | `internal/secret/` | OS keychain abstraction (with an in-memory implementation for tests) |
 | `internal/ui/` | Lipgloss output helpers |
+| `docs/ARCHITECTURE.md` | Full architecture overview with Mermaid diagrams — read this for *how it all fits together* |
 | `docs/adr/` | Architecture decision records — read these for *why* something is the way it is |
 | `CONTEXT.md` | Domain glossary — start here to learn what the words mean |
 
