@@ -5,11 +5,42 @@ on:
     tags: ["v*"]
 
 permissions:
-  contents: write # goreleaser-action needs this to publish the GitHub Release
+  contents: read
 
 jobs:
-  goreleaser:
+  # Gate the release on a green build + tests. Tagging a broken commit would
+  # otherwise publish broken binaries; goreleaser only runs once this passes.
+  verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Go (via mise)
+        uses: jdx/mise-action@v4
+
+      - name: Cache Go modules
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+
+      - name: Build
+        run: make build
+
+      - name: Test
+        run: make test
+
+  goreleaser:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write # goreleaser-action needs this to publish the GitHub Release
     steps:
       - uses: actions/checkout@v7
         with:
