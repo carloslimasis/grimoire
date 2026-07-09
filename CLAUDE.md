@@ -26,20 +26,24 @@ Conventions, layout, and useful commands for contributors (human and AI).
 | Vulnerability scan | `make vuln` (govulncheck) |
 | Dead code | `make deadcode` |
 | Secret scan | `make secrets` (gitleaks — scans the working tree) |
-| All-in-one | `make audit` (test + lint + vuln + deadcode + secrets) |
+| Workflow lint | `make workflows` (actionlint — lints/security-checks the GitHub Actions workflows) |
+| All-in-one | `make audit` (test + lint + vuln + deadcode + secrets + workflows) |
 | Release config check | `make release-check` (validate) / `make build-snapshot` (cross-build smoke) |
-| Install dev tools | `make tools` (govulncheck, deadcode, goreleaser, gitleaks — pinned versions; golangci-lint runs via Docker) |
+| Install dev tools | `make tools` (govulncheck, deadcode, goreleaser, gitleaks, actionlint — pinned versions; golangci-lint runs via Docker) |
 | Format | `make fmt` |
 
-CI runs the five audit concerns (test, lint, vuln, deadcode, secrets) as
-**separate parallel jobs** plus a `release-check` job on every PR — `make audit`
-is the local one-command equivalent. Don't merge red.
+CI runs the six audit concerns (test, lint, vuln, deadcode, secrets, workflows)
+as **separate parallel jobs** plus a `release-check` job on every PR — `make
+audit` is the local one-command equivalent. Don't merge red.
 
 **Security guardrails.** `gosec` runs inside `make lint` (security static
-analysis — hardcoded creds, weak crypto, subprocess, file perms), and `gitleaks`
-runs as `make secrets`. See `SECURITY.md` for the disclosure policy and the full
-list of automated safeguards. `.github/CODEOWNERS` marks the secret-handling and
-supply-chain paths for required review.
+analysis — hardcoded creds, weak crypto, subprocess, file perms), `gitleaks`
+runs as `make secrets`, and `actionlint` (`make workflows`) guards the CI
+workflows themselves. Workflow checkouts pass `persist-credentials: false` on
+read-only jobs so the `GITHUB_TOKEN` isn't left in `.git/config`. See
+`SECURITY.md` for the disclosure policy and the full list of automated
+safeguards. `.github/CODEOWNERS` marks the secret-handling and supply-chain
+paths for required review.
 
 ## Conventions
 

@@ -41,11 +41,14 @@ local one-command equivalent is `make audit`:
   analysis plus the `gosec` security checker.
 - **Vulnerability scan** — `govulncheck` flags dependencies with known CVEs.
 - **Secret scan** — `gitleaks` scans the working tree for committed secrets.
+- **Workflow lint** — `actionlint` checks the GitHub Actions workflows for
+  errors and security smells (e.g. script injection via untrusted input).
 - **Dead code** — `deadcode` keeps unreachable code from accumulating.
 
 Supply-chain hygiene: GitHub Actions are pinned by commit SHA, workflows run
-with least-privilege `permissions`, and Dependabot keeps Go modules and Actions
-current.
+with least-privilege `permissions`, read-only jobs check out with
+`persist-credentials: false` so the `GITHUB_TOKEN` isn't left on disk, and
+Dependabot keeps Go modules and Actions current.
 
 ## Recommended repository settings
 

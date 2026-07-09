@@ -26,6 +26,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
 
       # mise-action reads mise.toml so the Go version stays in sync with what
       # contributors use locally (no second source of truth).
@@ -54,6 +56,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
 
       - name: Install Go (via mise)
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d # v4
@@ -83,6 +87,8 @@ jobs:
       GOBIN: ${{ github.workspace }}/.gobin
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
 
       - name: Install Go (via mise)
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d # v4
@@ -114,6 +120,8 @@ jobs:
       GOBIN: ${{ github.workspace }}/.gobin
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
 
       - name: Install Go (via mise)
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d # v4
@@ -145,6 +153,8 @@ jobs:
       GOBIN: ${{ github.workspace }}/.gobin
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
 
       - name: Install Go (via mise)
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d # v4
@@ -170,6 +180,41 @@ jobs:
       - name: Secret scan
         run: make secrets
 
+  workflows:
+    name: workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GOBIN: ${{ github.workspace }}/.gobin
+    steps:
+      - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
+
+      - name: Install Go (via mise)
+        uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d # v4
+
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+
+      - name: Put Go bin on PATH
+        run: echo "$GOBIN" >> "$GITHUB_PATH"
+
+      - name: Install actionlint
+        run: make install-actionlint
+
+      # shellcheck is preinstalled on GitHub-hosted runners, so actionlint also
+      # lints the shell in `run:` steps here.
+      - name: Lint workflows
+        run: make workflows
+
   release-check:
     name: release-check
     runs-on: ubuntu-latest
@@ -178,6 +223,8 @@ jobs:
       GOBIN: ${{ github.workspace }}/.gobin
     steps:
       - uses: actions/checkout@9c091bb21b7c1c1d1991bb908d89e4e9dddfe3e0 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
 
       - name: Install Go (via mise)
         uses: jdx/mise-action@e6a8b3978addb5a52f2b4cd9d91eafa7f0ab959d # v4
