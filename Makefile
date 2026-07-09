@@ -21,6 +21,7 @@ GOVULNCHECK_VERSION ?= v1.5.0
 DEADCODE_VERSION    ?= v0.47.0
 GORELEASER_VERSION  ?= v2.17.0
 GITLEAKS_VERSION    ?= v8.30.1
+ACTIONLINT_VERSION  ?= v1.7.12
 
 # Host Go caches, bind-mounted into the lint container so module downloads and
 # the build cache are shared with native `go` commands (and with CI's
@@ -32,8 +33,8 @@ GOMODCACHE ?= $(shell go env GOMODCACHE)
 # from PATH. Use as: $(call require-tool,golangci-lint)
 require-tool = @command -v $(1) >/dev/null || { echo "$(1) not found in PATH. Run: make tools"; exit 1; }
 
-.PHONY: help build test test-v test-race cover lint vuln deadcode secrets audit fmt tidy \
-	tools install-govulncheck install-deadcode install-goreleaser install-gitleaks \
+.PHONY: help build test test-v test-race cover lint vuln deadcode secrets workflows audit fmt tidy \
+	tools install-govulncheck install-deadcode install-goreleaser install-gitleaks install-actionlint \
 	clean install run snapshot build-snapshot release-check
 
 help:
@@ -47,13 +48,14 @@ help:
 	@echo "  vuln      - govulncheck (CVE scan of dependencies)"
 	@echo "  deadcode  - report unreachable functions"
 	@echo "  secrets   - gitleaks (scan the working tree for committed secrets)"
-	@echo "  audit     - test + lint + vuln + deadcode + secrets"
+	@echo "  workflows - actionlint (lint + security-check the GitHub Actions workflows)"
+	@echo "  audit     - test + lint + vuln + deadcode + secrets + workflows"
 	@echo "  snapshot  - goreleaser snapshot (local cross-build into ./dist)"
 	@echo "  build-snapshot - goreleaser cross-build only, no archives (CI smoke test)"
 	@echo "  release-check - goreleaser config validation"
 	@echo "  fmt       - gofmt -s -w (simplify + write)"
 	@echo "  tidy      - go mod tidy"
-	@echo "  tools     - install govulncheck, deadcode, goreleaser, gitleaks into \$$GOBIN (golangci-lint runs via Docker)"
+	@echo "  tools     - install govulncheck, deadcode, goreleaser, gitleaks, actionlint into \$$GOBIN (golangci-lint runs via Docker)"
 	@echo "  clean     - remove build artifacts"
 	@echo "  install   - go install . into \$$GOBIN / \$$GOPATH/bin"
 	@echo "  run ARGS= - go run . with optional ARGS"
@@ -106,7 +108,16 @@ secrets:
 	$(call require-tool,gitleaks)
 	gitleaks dir . --no-banner --redact
 
-audit: test lint vuln deadcode secrets
+# actionlint validates the GitHub Actions workflows themselves — expression
+# typos, bad `needs:`/matrix refs, and security smells like script injection
+# through untrusted `${{ github.event.* }}` in `run:` blocks. It's a guardrail
+# on the CI an agent (or anyone) can edit. Uses the runner's shellcheck for
+# `run:` scripts automatically when it's on PATH (it is on GitHub runners).
+workflows:
+	$(call require-tool,actionlint)
+	actionlint
+
+audit: test lint vuln deadcode secrets workflows
 
 fmt:
 	gofmt -s -w .
@@ -128,7 +139,10 @@ install-goreleaser:
 install-gitleaks:
 	go install github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION)
 
-tools: install-govulncheck install-deadcode install-goreleaser install-gitleaks
+install-actionlint:
+	go install github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)
+
+tools: install-govulncheck install-deadcode install-goreleaser install-gitleaks install-actionlint
 
 snapshot:
 	$(call require-tool,goreleaser)
