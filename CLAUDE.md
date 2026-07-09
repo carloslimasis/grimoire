@@ -22,17 +22,24 @@ Conventions, layout, and useful commands for contributors (human and AI).
 |---|---|
 | Build | `make build` |
 | Tests | `make test` (fast), `make test-race` (race detector), or `make cover` (with coverage) |
-| Lint | `make lint` (golangci-lint v2 via Docker, configured in `.golangci.yml`; requires Docker) |
+| Lint | `make lint` (golangci-lint v2 via Docker, configured in `.golangci.yml`; includes `gosec`; requires Docker) |
 | Vulnerability scan | `make vuln` (govulncheck) |
 | Dead code | `make deadcode` |
-| All-in-one | `make audit` (test + lint + vuln + deadcode) |
+| Secret scan | `make secrets` (gitleaks — scans the working tree) |
+| All-in-one | `make audit` (test + lint + vuln + deadcode + secrets) |
 | Release config check | `make release-check` (validate) / `make build-snapshot` (cross-build smoke) |
-| Install dev tools | `make tools` (govulncheck, deadcode, goreleaser — pinned versions; golangci-lint runs via Docker) |
+| Install dev tools | `make tools` (govulncheck, deadcode, goreleaser, gitleaks — pinned versions; golangci-lint runs via Docker) |
 | Format | `make fmt` |
 
-CI runs the four audit concerns (test, lint, vuln, deadcode) as **separate
-parallel jobs** plus a `release-check` job on every PR — `make audit` is the
-local one-command equivalent. Don't merge red.
+CI runs the five audit concerns (test, lint, vuln, deadcode, secrets) as
+**separate parallel jobs** plus a `release-check` job on every PR — `make audit`
+is the local one-command equivalent. Don't merge red.
+
+**Security guardrails.** `gosec` runs inside `make lint` (security static
+analysis — hardcoded creds, weak crypto, subprocess, file perms), and `gitleaks`
+runs as `make secrets`. See `SECURITY.md` for the disclosure policy and the full
+list of automated safeguards. `.github/CODEOWNERS` marks the secret-handling and
+supply-chain paths for required review.
 
 ## Conventions
 

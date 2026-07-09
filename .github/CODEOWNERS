@@ -1,0 +1,20 @@
+# Code owners. With a branch-protection rule that requires review from Code
+# Owners, this turns "an AI agent (or anyone) can propose code, never merge it
+# unreviewed" into an enforced gate — the guardrail that matters most.
+#
+# Single maintainer today, so every path resolves to the same owner. The
+# security-sensitive surfaces are still listed explicitly so the required-review
+# boundary is documented and future collaborators inherit it automatically.
+
+# Default owner for everything in the repo.
+*                       @carloslimasis
+
+# Secret handling and credential storage.
+/internal/secret/       @carloslimasis
+/internal/config/       @carloslimasis
+
+# Supply chain: CI, releases, dependency policy, lint/security config.
+/.github/               @carloslimasis
+/.golangci.yml          @carloslimasis
+/.goreleaser.yaml       @carloslimasis
+/Makefile               @carloslimasis

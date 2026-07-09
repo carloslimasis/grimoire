@@ -20,6 +20,7 @@ GOLANGCI_IMAGE   ?= golangci/golangci-lint:$(GOLANGCI_VERSION)
 GOVULNCHECK_VERSION ?= v1.5.0
 DEADCODE_VERSION    ?= v0.47.0
 GORELEASER_VERSION  ?= v2.17.0
+GITLEAKS_VERSION    ?= v8.30.1
 
 # Host Go caches, bind-mounted into the lint container so module downloads and
 # the build cache are shared with native `go` commands (and with CI's
@@ -31,8 +32,8 @@ GOMODCACHE ?= $(shell go env GOMODCACHE)
 # from PATH. Use as: $(call require-tool,golangci-lint)
 require-tool = @command -v $(1) >/dev/null || { echo "$(1) not found in PATH. Run: make tools"; exit 1; }
 
-.PHONY: help build test test-v test-race cover lint vuln deadcode audit fmt tidy \
-	tools install-govulncheck install-deadcode install-goreleaser \
+.PHONY: help build test test-v test-race cover lint vuln deadcode secrets audit fmt tidy \
+	tools install-govulncheck install-deadcode install-goreleaser install-gitleaks \
 	clean install run snapshot build-snapshot release-check
 
 help:
@@ -45,13 +46,14 @@ help:
 	@echo "  lint      - golangci-lint run (via Docker)"
 	@echo "  vuln      - govulncheck (CVE scan of dependencies)"
 	@echo "  deadcode  - report unreachable functions"
-	@echo "  audit     - test + lint + vuln + deadcode"
+	@echo "  secrets   - gitleaks (scan the working tree for committed secrets)"
+	@echo "  audit     - test + lint + vuln + deadcode + secrets"
 	@echo "  snapshot  - goreleaser snapshot (local cross-build into ./dist)"
 	@echo "  build-snapshot - goreleaser cross-build only, no archives (CI smoke test)"
 	@echo "  release-check - goreleaser config validation"
 	@echo "  fmt       - gofmt -s -w (simplify + write)"
 	@echo "  tidy      - go mod tidy"
-	@echo "  tools     - install govulncheck, deadcode, goreleaser into \$$GOBIN (golangci-lint runs via Docker)"
+	@echo "  tools     - install govulncheck, deadcode, goreleaser, gitleaks into \$$GOBIN (golangci-lint runs via Docker)"
 	@echo "  clean     - remove build artifacts"
 	@echo "  install   - go install . into \$$GOBIN / \$$GOPATH/bin"
 	@echo "  run ARGS= - go run . with optional ARGS"
@@ -96,7 +98,15 @@ deadcode:
 	$(call require-tool,deadcode)
 	deadcode $(PKGS)
 
-audit: test lint vuln deadcode
+# gitleaks scans the working tree (not full history) for committed secrets —
+# a guardrail against an API token or a stray credentials.toml landing in the
+# repo. Scoped to the tree so local and CI runs match on a shallow checkout.
+# --redact keeps any match out of the logs.
+secrets:
+	$(call require-tool,gitleaks)
+	gitleaks dir . --no-banner --redact
+
+audit: test lint vuln deadcode secrets
 
 fmt:
 	gofmt -s -w .
@@ -115,7 +125,10 @@ install-deadcode:
 install-goreleaser:
 	go install github.com/goreleaser/goreleaser/v2@$(GORELEASER_VERSION)
 
-tools: install-govulncheck install-deadcode install-goreleaser
+install-gitleaks:
+	go install github.com/zricethezav/gitleaks/v8@$(GITLEAKS_VERSION)
+
+tools: install-govulncheck install-deadcode install-goreleaser install-gitleaks
 
 snapshot:
 	$(call require-tool,goreleaser)
