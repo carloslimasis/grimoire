@@ -21,15 +21,18 @@ Conventions, layout, and useful commands for contributors (human and AI).
 | Task | Command |
 |---|---|
 | Build | `make build` |
-| Tests | `make test` (fast) or `make cover` (with coverage) |
+| Tests | `make test` (fast), `make test-race` (race detector), or `make cover` (with coverage) |
 | Lint | `make lint` (golangci-lint v2 via Docker, configured in `.golangci.yml`; requires Docker) |
 | Vulnerability scan | `make vuln` (govulncheck) |
 | Dead code | `make deadcode` |
 | All-in-one | `make audit` (test + lint + vuln + deadcode) |
-| Install dev tools | `make tools` (govulncheck, deadcode, goreleaser; golangci-lint runs via Docker) |
+| Release config check | `make release-check` (validate) / `make build-snapshot` (cross-build smoke) |
+| Install dev tools | `make tools` (govulncheck, deadcode, goreleaser — pinned versions; golangci-lint runs via Docker) |
 | Format | `make fmt` |
 
-CI runs `make audit` on every PR — don't merge red.
+CI runs the four audit concerns (test, lint, vuln, deadcode) as **separate
+parallel jobs** plus a `release-check` job on every PR — `make audit` is the
+local one-command equivalent. Don't merge red.
 
 ## Conventions
 
