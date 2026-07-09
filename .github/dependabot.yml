@@ -1,0 +1,22 @@
+version: 2
+updates:
+  # Go module dependencies. Complements the govulncheck jobs: govulncheck tells
+  # us when a dependency has a known CVE, dependabot keeps them current so we're
+  # less likely to be sitting on a vulnerable version in the first place.
+  - package-ecosystem: gomod
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build # conventional-commit prefix; excluded from the release changelog
+
+  # GitHub Actions. Workflows pin actions by commit SHA (see the # vX comments),
+  # so this is what keeps those SHAs — and the comments — up to date.
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: ci # excluded from the release changelog
