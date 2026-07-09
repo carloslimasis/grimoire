@@ -10,6 +10,7 @@ linters:
     - copyloopvar    # post-Go 1.22 loop-var capture nit
     - errorlint      # catches `err == X` instead of errors.Is / errors.As
     - gocritic       # bundle of diagnostic + style + perf checks
+    - gosec          # security checker: hardcoded creds, weak crypto, subprocess, file perms…
     - misspell       # typos in identifiers, comments, strings
     - noctx          # http.NewRequest without context.Context
     - nolintlint     # keep //nolint directives honest (linter name + reason)
@@ -29,6 +30,27 @@ linters:
         - (*net/http.Response).Body.Close
         - (*github.com/go-rod/rod.Page).Close
         - os.Remove
+    gosec:
+      # gosec earns its place by covering a class of bugs no other linter here
+      # does — hardcoded credentials (G101), tainted subprocess args (G204),
+      # weak crypto (G401/G402/G501), SQL string-building (G201) — so it runs
+      # mainly as a *forward* guardrail on new code. The rules it flags in the
+      # current tree are each excluded for a deliberate reason, keeping the
+      # signal clean without suppressing findings inline everywhere:
+      excludes:
+        - G104 # unhandled errors — errcheck already owns this, with our
+               # Close()/os.Remove() policy (see errcheck.exclude-functions).
+        - G301 # 0o755 on the download/sidecar dirs — the local library is
+               # meant to be user-browsable; tightening is a separate call.
+        - G302 # 0o644 on config.toml — it holds no secrets. Real secrets go
+               # to credentials.toml (0o600) and the OS keychain.
+        - G304 # file paths built from variables — inherent to a downloader
+               # writing to XDG dirs and user-chosen destinations, not
+               # attacker-controlled input.
+        - G124 # http.Cookie without Secure/HttpOnly/SameSite — those are
+               # server-set response attributes. We are the HTTP *client*
+               # putting a session cookie we were issued into a cookie jar to
+               # authenticate to a store; the attributes don't apply.
     gocritic:
       enabled-tags:
         - diagnostic
@@ -57,6 +79,8 @@ linters:
           - errcheck
           - unparam
           - noctx
+          - gosec # test fixtures use fake hardcoded creds (G101) and relaxed
+                  # file perms (G306); neither is a real finding in tests.
 
 # Formatters run separately from linters in v2; this gives us a single source
 # of truth instead of having `make fmt` (gofmt) and lint disagree.
