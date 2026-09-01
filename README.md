@@ -4,6 +4,20 @@ A CLI to download your purchased ebooks from Manning, Pragprog, Casa do Código,
 
 Built with Go and [Charmbracelet](https://github.com/charmbracelet) tools.
 
+## Table of Contents
+
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [First-time setup](#first-time-setup)
+- [Running on a schedule](#running-on-a-schedule)
+- [Commands](#commands)
+- [Configuration](#configuration)
+- [Local library layout](#local-library-layout)
+- [Platform notes](#platform-notes)
+- [Sync behaviour](#sync-behaviour)
+- [Caveats](#caveats)
+- [License](#license)
+
 ## Requirements
 
 - Go 1.25+
@@ -421,9 +435,9 @@ Plain HTTP client against `leanpub.com/library`, authenticated with cookies copi
 ## Caveats
 
 - **Personal use only.** grimoire authenticates as you and downloads files tied to your own purchasing account. It does not bypass DRM, does not circumvent anti-fraud measures, and does not access content you have not purchased. Use it the way you would use the "Download" button on each store's website — just scripted.
+- **Selector fragility.** The Pragprog (SendOwl) and Casa do Código scrapers depend on DOM structure that is not publicly documented. If either platform redesigns their portal, the selectors may need updating. Manning's selectors are validated against a known working tool; Humble Bundle uses a stable JSON API.
+- **Chromium dependency.** Rod downloads Chromium automatically on first run if it isn't found. This adds ~150MB to your disk on first use.
 
 ## License
 
 [MIT](LICENSE) — © 2026 Carlos Lima.
-- **Selector fragility.** The Pragprog (SendOwl) and Casa do Código scrapers depend on DOM structure that is not publicly documented. If either platform redesigns their portal, the selectors may need updating. Manning's selectors are validated against a known working tool; Humble Bundle uses a stable JSON API.
-- **Chromium dependency.** Rod downloads Chromium automatically on first run if it isn't found. This adds ~150MB to your disk on first use.
