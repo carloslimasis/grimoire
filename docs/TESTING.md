@@ -22,10 +22,11 @@ there is no guaranteed Secret Service or Chromium). Instead we use:
 ## How to run
 
 ```sh
-make test     # fast
-make cover    # with coverage report
-make test-v   # verbose
-make audit    # test + lint + vuln + deadcode (what CI runs)
+make test       # fast
+make test-race  # with the race detector
+make cover      # with coverage report
+make test-v     # verbose
+make audit      # test + lint + vuln + deadcode + secrets + workflows (local equivalent of CI)
 ```
 
 Tests live next to the code they exercise, one `<package>_test.go` file per
@@ -96,8 +97,10 @@ defer func() { *download.RetryDelay = old }()
 
 ## Coverage in CI
 
-CI runs `make audit` on every PR — that includes the tests, `golangci-lint`,
-`govulncheck`, and `deadcode`. **Don't merge with CI red.**
+CI runs the audit concerns on every PR as separate parallel jobs: the tests,
+`golangci-lint` (with `gosec`), `govulncheck`, `deadcode`, `gitleaks`, and
+`actionlint`, plus a GoReleaser config check. `make audit` is the local
+equivalent. **Don't merge with CI red.**
 
 ---
 

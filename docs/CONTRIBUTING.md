@@ -13,10 +13,11 @@ mise install        # match the Go version (mise.toml)
 make build          # build the ./grimoire binary
 make test           # fast tests
 make lint           # golangci-lint via Docker (needs Docker)
-make audit          # test + lint + vuln + deadcode — what CI runs
+make audit          # test + lint + vuln + deadcode + secrets + workflows — the local equivalent of CI
 ```
 
-**Don't merge with CI red.** CI runs `make audit` on every PR.
+**Don't merge with CI red.** CI runs the audit concerns (test, lint, vuln, deadcode,
+secrets, workflows) as separate parallel jobs, plus a `release-check` job, on every PR.
 
 ---
 

@@ -25,7 +25,7 @@ follow. This is the detailed breakdown of the "Conventions" section in
 
 ## 1. Language and tooling
 
-- **Go version** is pinned in [`mise.toml`](../mise.toml) (currently `1.26.4`).
+- **Go version** is pinned in [`mise.toml`](../mise.toml) (currently `1.26.8`).
   Run `mise install` to match your local version to the project's.
 - **Formatting** is handled by `gofumpt` + `goimports` (run by `golangci-lint`
   v2) and `gofmt -s` (`make fmt`). Don't hand-format.

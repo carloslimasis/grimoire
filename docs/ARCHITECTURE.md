@@ -2,7 +2,7 @@
 
 Detailed architecture documentation for **grimoire**, a Go CLI that downloads
 the ebooks you purchased (Manning, Pragprog, Casa do Código, Humble Bundle, and
-soon Leanpub) into a local library on disk.
+Leanpub) into a local library on disk.
 
 This document describes **how the project is organized** and **why it's built
 this way**. For the *what* (domain glossary) see [`CONTEXT.md`](../CONTEXT.md);
@@ -448,7 +448,7 @@ sequenceDiagram
 - `book.ID` encodes `orderKey:machineName` to find the right order again in
   `Download()`.
 
-### 7.5 Leanpub — HTTP + SSR scrape (planned)
+### 7.5 Leanpub — HTTP + SSR scrape
 
 - A browser-copied cookie is injected into a `cookiejar.Jar` (the API is
   author-only and sign-in is reCAPTCHA-protected).
