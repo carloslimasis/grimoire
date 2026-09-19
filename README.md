@@ -1,13 +1,31 @@
 # grimoire
 
-A CLI to download your purchased ebooks from Manning, Pragprog, Casa do Código, and Humble Bundle into a local library.
+A CLI to download your purchased ebooks from Manning, Pragprog, Casa do Código, Humble Bundle, and Leanpub into a local library.
 
 Built with Go and [Charmbracelet](https://github.com/charmbracelet) tools.
 
+## Table of Contents
+
+- [Requirements](#requirements)
+- [Installation](#installation)
+- [First-time setup](#first-time-setup)
+- [Running on a schedule](#running-on-a-schedule)
+- [Commands](#commands)
+- [Configuration](#configuration)
+- [Local library layout](#local-library-layout)
+- [Platform notes](#platform-notes)
+- [Sync behaviour](#sync-behaviour)
+- [Caveats](#caveats)
+- [License](#license)
+
+---
+
 ## Requirements
 
-- Go 1.25+
+- Go 1.26.8+ (pinned in `mise.toml`; only needed to build from source or `go install`)
 - Chromium or Google Chrome (used by the Pragprog and Casa do Código scrapers via [Rod](https://github.com/go-rod/rod))
+
+---
 
 ## Installation
 
@@ -26,6 +44,8 @@ git clone https://github.com/carloslimasis/grimoire
 cd grimoire
 make build
 ```
+
+---
 
 ## First-time setup
 
@@ -82,6 +102,8 @@ grimoire sync humble-bundle --force    # re-download even if files exist
 
 Books land at `~/Books/grimoire/{platform}/{title}.{ext}` by default. Already-downloaded books are skipped unless you pass `--force`. Failed downloads are retried up to 3× with exponential backoff and reported in a summary at the end — the sync doesn't abort.
 
+---
+
 ## Running on a schedule
 
 The easiest way to never miss a new purchase is to let your OS run `grimoire sync` for you. Weekly is the recommended cadence — it catches new bundles and Manning updates with at most a 7-day lag, and stays well below any rate-limit territory on the platforms.
@@ -94,7 +116,7 @@ which grimoire
 
 Use that path in the templates below.
 
-> Scheduled syncs run silently — failures (an expired Humble Bundle session cookie, a Manning credential change) won't reach you unless you check the logs. Pair this with `grimoire doctor` (chained as `grimoire doctor && grimoire sync` so a broken auth aborts the run with a clear log) and `grimoire status` for visibility. Post-sync notifications are still planned — see `docs/ROADMAP.md`.
+> Scheduled syncs run silently — failures (an expired Humble Bundle session cookie, a Manning credential change) won't reach you unless you check the logs. Pair this with `grimoire doctor` (chained as `grimoire doctor && grimoire sync` so a broken auth aborts the run with a clear log) and `grimoire status` for visibility. To get a push message summarizing each run (downloads and failures), set `notifications.channel` (see [`config.toml`](#configtoml)).
 
 ### Linux — `systemd --user` timer
 
@@ -191,14 +213,16 @@ To trigger a run on demand: `Start-ScheduledTask -TaskName "grimoire-sync"`.
 ### Caveats for scheduled runs
 
 - **Don't pass `--force`** in the scheduled command — it re-downloads everything every run, hammers the platforms, and wastes bandwidth.
-- **HumbleBundle's session cookie expires every few months.** When it does, the scheduled sync fails for that platform and the others keep working. Run `grimoire doctor` periodically (or chain it before the sync, see above) to catch an expired cookie before the next scheduled run; post-sync notifications are still planned (`docs/ROADMAP.md` item 4).
+- **HumbleBundle's session cookie expires every few months.** When it does, the scheduled sync fails for that platform and the others keep working. Run `grimoire doctor` periodically (or chain it before the sync, see above) to catch an expired cookie before the next scheduled run; or set `notifications.channel` so each run reports its outcome (see [`config.toml`](#configtoml)).
 - **Don't rely on the timer running while the laptop is suspended.** `systemd` `Persistent=true` and launchd's `StartCalendarInterval` both catch up on missed runs after wake; Windows Task Scheduler does too with the default settings. But the run still needs the machine to be awake long enough to finish.
+
+---
 
 ## Commands
 
 ### `grimoire sync [platform]`
 
-Downloads all purchased ebooks that are not already on disk. Platforms: `manning`, `pragprog`, `casa-do-codigo`, `humble-bundle`.
+Downloads all purchased ebooks that are not already on disk. Platforms: `manning`, `pragprog`, `casa-do-codigo`, `humble-bundle`, `leanpub`.
 
 ```sh
 grimoire sync                   # all configured platforms
@@ -209,8 +233,9 @@ grimoire sync humble-bundle --force  # re-download even if files exist
 **Flags**
 
 | Flag | Description |
-|------|-------------|
+|---|---|
 | `--force` | Re-download books that already exist on disk |
+| `-v`, `--verbose` | Show step-by-step progress (useful for debugging) |
 
 ### `grimoire list [platform]`
 
@@ -264,9 +289,21 @@ Prints current configuration and which platforms are configured (credentials are
 
 Prints the build version. Populated at build time from `git describe`; `dev` when built without `make`.
 
+### `grimoire config set <key> <value>...`
+
+Updates `config.toml` without editing it by hand. Keys: `library-dir <path>`, `formats <fmt...>` (in order of preference: `epub`, `pdf`, `mobi`), and `delay <seconds>`.
+
+```sh
+grimoire config set library-dir ~/Books
+grimoire config set formats epub pdf
+grimoire config set delay 5
+```
+
 ### `grimoire config migrate-to-keychain`
 
 One-shot helper for users upgrading from an older grimoire that stored secrets in plain text. Reads the existing `credentials.toml`, writes the sensitive fields into the OS keychain, and rewrites the file with those fields blanked out. Safe to re-run; non-secret identifiers (emails, order keys) are untouched.
+
+---
 
 ## Configuration
 
@@ -373,6 +410,8 @@ session_cookie = "eyJ1c2VyX2lkIj..."
 cookie = "_session=abc123; csrf=xyz"
 ```
 
+---
+
 ## Local library layout
 
 ```
@@ -384,10 +423,14 @@ cookie = "_session=abc123; csrf=xyz"
 │   └── Programming_Elixir.epub
 ├── casa-do-codigo/
 │   └── Desbravando_Solo.epub
-└── humble-bundle/
-    ├── Learning_Go.epub
-    └── Cloud_Native_Go.pdf
+├── humble-bundle/
+│   ├── Learning_Go.epub
+│   └── Cloud_Native_Go.pdf
+└── leanpub/
+    └── Example_Book.epub
 ```
+
+---
 
 ## Platform notes
 
@@ -409,21 +452,28 @@ Uses the Humble Bundle order API (`humblebundle.com/api/v1/order/{key}`). The AP
 
 ### Leanpub
 
-Plain HTTP client against `leanpub.com/library`, authenticated with cookies copied verbatim from the user's authenticated browser session (the same model as Humble Bundle). Scripted login is not viable: the Leanpub sign-in form carries a `g-recaptcha-response` field, and the Leanpub API surface is author-only — it does not expose endpoints for a reader to list or download their library. When the cookie expires the library endpoint redirects to `/sign_in` and grimoire surfaces a clear refresh message. *Note (v1):* the parser for the `/library` HTML is a placeholder pending verification against a real authenticated response — the first user to wire up a real cookie should run `grimoire sync leanpub --verbose` and share the dumped `leanpub-library.html` so the parser can be filled in.
+Plain HTTP client against `leanpub.com/library`, authenticated with cookies copied verbatim from the user's authenticated browser session (the same model as Humble Bundle). Scripted login is not viable: the Leanpub sign-in form carries a `g-recaptcha-response` field, and the Leanpub API surface is author-only — it does not expose endpoints for a reader to list or download their library. When the cookie expires the library endpoint redirects to `/sign_in` and grimoire surfaces a clear refresh message. Discovery reads the React Router data stream embedded in the `/library` page, and each book's signed download link is fetched lazily from its detail page. If Leanpub changes its page shape, run `grimoire sync leanpub --verbose` to dump the raw pages to your temp directory for diagnosis.
+
+---
 
 ## Sync behaviour
 
-- **Skip by default**: if a file already exists at the destination path, it is skipped.
+- **Skip by default**: if a file already exists at the destination path, it is skipped. With `edition_detection = true`, Manning books that are MEAP (early-access) are also re-checked against the Edition on disk — see [Edition detection](#edition-detection).
+- **All preferred formats**: every format in `formats` that a book offers is downloaded, each as its own file.
 - **`--force`**: re-downloads everything regardless.
 - **Retry**: each failed download is retried up to 3 times with exponential backoff (2s, 4s, 8s). If all retries fail, the book is skipped and reported in a failure summary at the end — the rest of the sync continues.
 - **Rate limiting**: a configurable delay (default 2s) is applied between requests to each platform to avoid triggering bot detection.
 
+---
+
 ## Caveats
 
 - **Personal use only.** grimoire authenticates as you and downloads files tied to your own purchasing account. It does not bypass DRM, does not circumvent anti-fraud measures, and does not access content you have not purchased. Use it the way you would use the "Download" button on each store's website — just scripted.
+- **Selector fragility.** The Pragprog (SendOwl) and Casa do Código scrapers depend on DOM structure that is not publicly documented. If either platform redesigns their portal, the selectors may need updating. Manning's selectors are validated against a known working tool; Humble Bundle uses a stable JSON API.
+- **Chromium dependency.** Rod downloads Chromium automatically on first run if it isn't found. This adds ~150MB to your disk on first use.
+
+---
 
 ## License
 
 [MIT](LICENSE) — © 2026 Carlos Lima.
-- **Selector fragility.** The Pragprog (SendOwl) and Casa do Código scrapers depend on DOM structure that is not publicly documented. If either platform redesigns their portal, the selectors may need updating. Manning's selectors are validated against a known working tool; Humble Bundle uses a stable JSON API.
-- **Chromium dependency.** Rod downloads Chromium automatically on first run if it isn't found. This adds ~150MB to your disk on first use.

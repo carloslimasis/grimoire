@@ -14,6 +14,10 @@ coverage.html
 # goreleaser snapshot/release output
 /dist/
 
+# Dev tools installed via `make tools` / CI's GOBIN (govulncheck, deadcode,
+# goreleaser, gitleaks). CI points GOBIN here; keep local copies out of the repo.
+/.gobin/
+
 # IDE / editor
 /.vscode/
 /.idea/
@@ -24,6 +28,11 @@ coverage.html
 # OS junk
 .DS_Store
 Thumbs.db
+
+# mise personal overrides — the committed mise.toml is the shared source of
+# truth; per-developer tweaks go in a local file that stays out of the repo.
+mise.local.toml
+.mise.local.toml
 
 # Claude Code / agent local state
 /.claude/

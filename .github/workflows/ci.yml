@@ -8,25 +8,34 @@ on:
 permissions:
   contents: read
 
+# Cancel superseded runs on the same ref (e.g. rapid pushes to a PR) so we
+# don't burn runner minutes finishing work that's already stale.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  audit:
-    name: test + lint + vuln + deadcode
+  # The four audit concerns run as independent parallel jobs rather than one
+  # serial `make audit`. Two reasons: wall-clock time (they run concurrently),
+  # and full feedback — `make audit` stops at the first failing target, so a
+  # broken test would hide lint/vuln/deadcode results until the next push.
+  # `make audit` stays as the one-command local convenience.
+  test:
+    name: test
     runs-on: ubuntu-latest
-    # Pin where `go install` drops the dev tools so we can put exactly that
-    # directory on PATH below. mise's Go does not add its GOPATH/bin to PATH,
-    # which otherwise hides govulncheck/deadcode from `make audit`.
-    env:
-      GOBIN: ${{ github.workspace }}/.gobin
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
 
       # mise-action reads mise.toml so the Go version stays in sync with what
       # contributors use locally (no second source of truth).
       - name: Install Go (via mise)
-        uses: jdx/mise-action@v4
+        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
 
       - name: Cache Go modules
-        uses: actions/cache@v6
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
         with:
           path: |
             ~/.cache/go-build
@@ -35,16 +44,211 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-go-
 
-      # `make tools` runs `go install`, which honours $GOBIN (set at job level).
-      # Put that exact dir on PATH so the audit step finds govulncheck/deadcode.
-      - name: Put Go bin on PATH
-        run: echo "$GOBIN" >> "$GITHUB_PATH"
-
-      - name: Install dev tools
-        run: make tools
-
       - name: Build
         run: make build
 
-      - name: Audit (test + lint + vuln + deadcode)
-        run: make audit
+      - name: Test (race detector)
+        run: make test-race
+
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
+
+      - name: Install Go (via mise)
+        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+
+      # golangci-lint runs via the pinned Docker image (same as local `make
+      # lint`), so no tool install is needed here.
+      - name: Lint
+        run: make lint
+
+  vuln:
+    name: vuln
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Pin where `go install` drops the tool so we can put exactly that
+    # directory on PATH below. mise's Go does not add its GOPATH/bin to PATH.
+    env:
+      GOBIN: ${{ github.workspace }}/.gobin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
+
+      - name: Install Go (via mise)
+        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+
+      - name: Put Go bin on PATH
+        run: echo "$GOBIN" >> "$GITHUB_PATH"
+
+      - name: Install govulncheck
+        run: make install-govulncheck
+
+      - name: Vuln scan
+        run: make vuln
+
+  deadcode:
+    name: deadcode
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GOBIN: ${{ github.workspace }}/.gobin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
+
+      - name: Install Go (via mise)
+        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+
+      - name: Put Go bin on PATH
+        run: echo "$GOBIN" >> "$GITHUB_PATH"
+
+      - name: Install deadcode
+        run: make install-deadcode
+
+      - name: Dead code scan
+        run: make deadcode
+
+  secrets:
+    name: secrets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GOBIN: ${{ github.workspace }}/.gobin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
+
+      - name: Install Go (via mise)
+        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+
+      - name: Put Go bin on PATH
+        run: echo "$GOBIN" >> "$GITHUB_PATH"
+
+      - name: Install gitleaks
+        run: make install-gitleaks
+
+      # Scans the checked-out working tree (`gitleaks dir`), so the default
+      # shallow checkout is enough and this matches local `make secrets`.
+      - name: Secret scan
+        run: make secrets
+
+  workflows:
+    name: workflows
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GOBIN: ${{ github.workspace }}/.gobin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
+
+      - name: Install Go (via mise)
+        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+
+      - name: Put Go bin on PATH
+        run: echo "$GOBIN" >> "$GITHUB_PATH"
+
+      - name: Install actionlint
+        run: make install-actionlint
+
+      # shellcheck is preinstalled on GitHub-hosted runners, so actionlint also
+      # lints the shell in `run:` steps here.
+      - name: Lint workflows
+        run: make workflows
+
+  release-check:
+    name: release-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GOBIN: ${{ github.workspace }}/.gobin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
+
+      - name: Install Go (via mise)
+        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+
+      - name: Put Go bin on PATH
+        run: echo "$GOBIN" >> "$GITHUB_PATH"
+
+      - name: Install goreleaser
+        run: make install-goreleaser
+
+      # Validate the config and cross-build every release target so a broken
+      # .goreleaser.yaml is caught on the PR, not when a tag is pushed.
+      - name: Validate release config
+        run: make release-check
+
+      - name: Cross-build (snapshot)
+        run: make build-snapshot
