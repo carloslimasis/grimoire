@@ -1,3 +1,5 @@
+import { SearchIcon } from "./icons";
+
 export default function SearchBar({
   value,
   onChange,
@@ -6,13 +8,16 @@ export default function SearchBar({
   onChange: (value: string) => void;
 }) {
   return (
-    <input
-      type="search"
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      placeholder="Search your library…"
-      aria-label="Search your library"
-      className="w-full rounded-md border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-sky-500 focus:outline-none focus:ring-1 focus:ring-sky-500 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100"
-    />
+    <div className="relative w-full sm:max-w-sm">
+      <SearchIcon className="pointer-events-none absolute left-3.5 top-1/2 h-[15px] w-[15px] -translate-y-1/2 text-ink-400 dark:text-parchment-dark-500" />
+      <input
+        type="search"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder="Search your library…"
+        aria-label="Search your library"
+        className="w-full rounded-xl border border-parchment-200 bg-white px-3 py-2.5 pl-9 text-[13.5px] text-ink-900 placeholder:text-ink-400 focus:border-arcane-500 focus:outline-none focus:ring-2 focus:ring-arcane-500/15 dark:border-midnight-600 dark:bg-midnight-700 dark:text-parchment-dark-100 dark:placeholder:text-parchment-dark-500 dark:focus:border-arcane-300 dark:focus:ring-arcane-300/20"
+      />
+    </div>
   );
 }

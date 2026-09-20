@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { SearchIcon } from "./icons";
 
 // "target" is opaque to this component — an EPUB CFI for EpubReaderPage, a
 // stringified page number for PdfReaderPage (M6) — the reader page knows how
@@ -31,27 +32,28 @@ export default function InBookSearch({
 
   return (
     <div className="relative">
-      <form onSubmit={submit} className="flex items-center gap-2">
+      <form onSubmit={submit} className="relative flex items-center">
+        <SearchIcon className="pointer-events-none absolute left-3.5 h-[14px] w-[14px] text-ink-400 dark:text-parchment-dark-500" />
         <input
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
           placeholder="Search in book…"
           aria-label="Search in book"
-          className="w-36 rounded-md border border-neutral-300 bg-white px-2 py-1 text-sm text-neutral-900 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-100 sm:w-56"
+          className="w-36 rounded-full border border-parchment-200 bg-white py-1.5 pl-9 pr-3 text-[13px] text-ink-900 focus:border-arcane-500 focus:outline-none focus:ring-2 focus:ring-arcane-500/15 dark:border-midnight-600 dark:bg-midnight-700 dark:text-parchment-dark-100 dark:focus:border-arcane-300 dark:focus:ring-arcane-300/20 sm:w-56"
         />
         <button
           type="submit"
-          className="rounded-md border border-neutral-300 px-2 py-1 text-sm font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800"
+          className="ml-2 rounded-full border border-parchment-200 px-3 py-1.5 text-[13px] font-medium text-ink-700 transition hover:bg-parchment-200/60 dark:border-midnight-600 dark:text-parchment-dark-300 dark:hover:bg-midnight-700"
         >
           {searching ? "…" : "Search"}
         </button>
       </form>
 
       {open && (
-        <div className="absolute right-0 z-10 mt-2 max-h-80 w-80 overflow-y-auto rounded-md border border-neutral-200 bg-white p-2 shadow-lg dark:border-neutral-800 dark:bg-neutral-900">
+        <div className="absolute right-0 z-10 mt-2 max-h-80 w-80 overflow-y-auto rounded-xl border border-parchment-200 bg-white p-2 shadow-lg dark:border-midnight-600 dark:bg-midnight-700">
           <div className="mb-1 flex items-center justify-between px-1">
-            <span className="text-xs text-neutral-500 dark:text-neutral-400">
+            <span className="text-xs text-ink-500 dark:text-parchment-dark-500">
               {searching
                 ? "Searching…"
                 : `${results.length} match${results.length === 1 ? "" : "es"}`}
@@ -59,7 +61,7 @@ export default function InBookSearch({
             <button
               type="button"
               onClick={() => setOpen(false)}
-              className="text-xs text-neutral-400 hover:text-neutral-600 dark:hover:text-neutral-200"
+              className="text-xs text-ink-400 hover:text-ink-700 dark:text-parchment-dark-500 dark:hover:text-parchment-dark-100"
             >
               Close
             </button>
@@ -73,7 +75,7 @@ export default function InBookSearch({
                     onJump(r.target);
                     setOpen(false);
                   }}
-                  className="w-full rounded px-2 py-1 text-left text-xs text-neutral-700 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800"
+                  className="w-full rounded-lg px-2 py-1.5 text-left text-xs text-ink-700 hover:bg-parchment-200/60 dark:text-parchment-dark-300 dark:hover:bg-midnight-800"
                 >
                   …{r.excerpt}…
                 </button>

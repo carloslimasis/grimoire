@@ -9,10 +9,10 @@ const platformLabels: Record<string, string> = {
 };
 
 function chipClass(active: boolean): string {
-  const base = "rounded-full border px-3 py-1 text-xs font-medium transition";
+  const base = "rounded-full border px-3.5 py-1.5 text-xs font-medium transition";
   return active
-    ? `${base} border-sky-500 bg-sky-500 text-white`
-    : `${base} border-neutral-300 bg-white text-neutral-600 hover:border-sky-400 dark:border-neutral-700 dark:bg-neutral-900 dark:text-neutral-300`;
+    ? `${base} border-arcane-500 bg-arcane-500 text-parchment-100 dark:border-arcane-300 dark:bg-arcane-300 dark:text-midnight-900`
+    : `${base} border-parchment-200 bg-transparent text-ink-700 hover:bg-parchment-200/60 dark:border-midnight-600 dark:text-parchment-dark-300 dark:hover:bg-midnight-700`;
 }
 
 export default function FilterBar({
@@ -47,7 +47,7 @@ export default function FilterBar({
           {platformLabels[p] ?? p}
         </button>
       ))}
-      <span className="mx-1 h-4 w-px bg-neutral-300 dark:bg-neutral-700" aria-hidden="true" />
+      <span className="mx-1 h-4 w-px bg-parchment-200 dark:bg-midnight-600" aria-hidden="true" />
       {formats.map((f) => (
         <button
           key={f}

@@ -8,6 +8,8 @@ import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 import { fileURL, getBook, markOpened, saveProgress } from "../api/client";
 import InBookSearch, { type InBookSearchResult } from "../components/InBookSearch";
+import { ChevronLeftIcon, ChevronRightIcon, MoonIcon, SunIcon } from "../components/icons";
+import { useDarkMode } from "../hooks/useDarkMode";
 import { useKeyboardNav } from "../hooks/useKeyboardNav";
 import { useSwipe } from "../hooks/useSwipe";
 import { searchPdf } from "../lib/pdfSearch";
@@ -43,6 +45,7 @@ export default function PdfReaderPage() {
   const { platform = "", filename = "" } = useParams();
   const id = `${platform}/${decodeURIComponent(filename)}`;
   const navigate = useNavigate();
+  const [theme, toggleTheme] = useDarkMode();
 
   const [ready, setReady] = useState(false);
   const [title, setTitle] = useState("");
@@ -129,19 +132,27 @@ export default function PdfReaderPage() {
     }
   }, []);
 
+  const progressPct = numPages ? Math.round((pageNumber / numPages) * 100) : null;
+
   return (
-    <div className="flex h-screen flex-col">
-      <header className="flex items-center gap-3 border-b border-neutral-200 bg-white px-4 py-2 dark:border-neutral-800 dark:bg-neutral-900">
+    <div className="flex h-screen flex-col bg-[#fbf6ea] dark:bg-[#16110c]">
+      <header className="flex items-center gap-4 border-b border-parchment-200 bg-white px-6 py-3 dark:border-midnight-600 dark:bg-midnight-700">
         <button
           type="button"
           onClick={() => navigate("/")}
-          className="text-sm font-medium text-sky-600 hover:underline dark:text-sky-400"
+          className="flex items-center gap-1.5 text-[13.5px] font-medium text-arcane-500 hover:text-arcane-600 dark:text-arcane-300 dark:hover:text-arcane-200"
         >
-          ← Library
+          <ChevronLeftIcon className="h-[15px] w-[15px]" />
+          Library
         </button>
-        <h1 className="flex-1 truncate text-sm font-medium">{title}</h1>
+        <span className="text-parchment-300 dark:text-midnight-600" aria-hidden="true">
+          /
+        </span>
+        <h1 className="flex-1 truncate font-display text-[15px] font-semibold text-ink-900 dark:text-parchment-dark-100">
+          {title}
+        </h1>
         {numPages !== null && (
-          <span className="text-xs text-neutral-500 dark:text-neutral-400">
+          <span className="text-xs text-ink-500 dark:text-parchment-dark-500">
             Page {pageNumber} / {numPages}
           </span>
         )}
@@ -151,11 +162,19 @@ export default function PdfReaderPage() {
           searching={searching}
           onJump={(target) => goToPage(() => Number(target))}
         />
+        <button
+          type="button"
+          onClick={toggleTheme}
+          aria-label="Toggle dark mode"
+          className="flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full border border-parchment-200 bg-white text-ink-700 transition hover:bg-parchment-200/60 dark:border-midnight-600 dark:bg-midnight-700 dark:text-parchment-dark-300 dark:hover:bg-midnight-800"
+        >
+          {theme === "dark" ? <SunIcon className="h-[15px] w-[15px]" /> : <MoonIcon className="h-[15px] w-[15px]" />}
+        </button>
       </header>
 
       <div
         {...swipeHandlers}
-        className="flex flex-1 items-center justify-center overflow-auto bg-neutral-200 dark:bg-neutral-950"
+        className="relative flex flex-1 items-center justify-center overflow-auto bg-[#fbf6ea] py-8 dark:bg-[#16110c]"
       >
         {ready && (
           <Document
@@ -165,34 +184,51 @@ export default function PdfReaderPage() {
               docRef.current = doc;
               setNumPages(doc.numPages);
             }}
-            loading={<p className="text-sm text-neutral-500 dark:text-neutral-400">Loading PDF…</p>}
+            loading={<p className="font-display text-sm italic text-ink-500 dark:text-parchment-dark-500">Loading PDF…</p>}
             error={
               <p className="text-sm text-red-600 dark:text-red-400">Couldn't load this PDF.</p>
             }
+            className="shadow-[0_20px_40px_-20px_rgba(36,28,20,.35)] dark:shadow-[0_20px_40px_-20px_rgba(0,0,0,.6)]"
           >
             <Page pageNumber={pageNumber} />
           </Document>
         )}
-      </div>
 
-      <div className="flex items-center justify-center gap-4 border-t border-neutral-200 bg-white py-2 dark:border-neutral-800 dark:bg-neutral-900">
         <button
           type="button"
+          aria-label="Previous page"
           onClick={() => goToPage((p) => p - 1)}
           disabled={pageNumber <= 1}
-          className="rounded-md border border-neutral-300 px-3 py-1 text-sm font-medium text-neutral-700 disabled:opacity-40 dark:border-neutral-700 dark:text-neutral-200"
+          className="absolute left-4 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-parchment-200 bg-white/90 text-ink-500 shadow-sm backdrop-blur transition hover:border-arcane-500 hover:bg-arcane-500 hover:text-parchment-100 disabled:pointer-events-none disabled:opacity-30 dark:border-midnight-600 dark:bg-midnight-700/90 dark:text-parchment-dark-500 dark:hover:border-arcane-300 dark:hover:bg-arcane-300 dark:hover:text-midnight-900"
         >
-          ← Prev
+          <ChevronLeftIcon className="h-5 w-5" />
         </button>
         <button
           type="button"
+          aria-label="Next page"
           onClick={() => goToPage((p) => p + 1)}
           disabled={numPages !== null && pageNumber >= numPages}
-          className="rounded-md border border-neutral-300 px-3 py-1 text-sm font-medium text-neutral-700 disabled:opacity-40 dark:border-neutral-700 dark:text-neutral-200"
+          className="absolute right-4 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-parchment-200 bg-white/90 text-ink-500 shadow-sm backdrop-blur transition hover:border-arcane-500 hover:bg-arcane-500 hover:text-parchment-100 disabled:pointer-events-none disabled:opacity-30 dark:border-midnight-600 dark:bg-midnight-700/90 dark:text-parchment-dark-500 dark:hover:border-arcane-300 dark:hover:bg-arcane-300 dark:hover:text-midnight-900"
         >
-          Next →
+          <ChevronRightIcon className="h-5 w-5" />
         </button>
       </div>
+
+      {progressPct !== null && (
+        <div className="flex flex-none flex-col gap-2 border-t border-parchment-200 bg-white px-6 py-3 dark:border-midnight-600 dark:bg-midnight-700">
+          <div className="flex justify-end">
+            <span className="text-[11px] text-ink-500 dark:text-parchment-dark-500">
+              {progressPct}% · Page {pageNumber} of {numPages}
+            </span>
+          </div>
+          <div className="h-1 overflow-hidden rounded-full bg-parchment-200 dark:bg-midnight-600">
+            <div
+              className="h-full rounded-full bg-arcane-500 dark:bg-arcane-300"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

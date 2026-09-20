@@ -1,7 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { listBooks, rescanLibrary } from "../api/client";
 import BookCarousel from "../components/BookCarousel";
 import FilterBar from "../components/FilterBar";
+import { BookIcon, MoonIcon, RefreshIcon, SunIcon } from "../components/icons";
 import LibraryGrid from "../components/LibraryGrid";
 import SearchBar from "../components/SearchBar";
 import type { BookWithProgress } from "../types";
@@ -75,24 +77,37 @@ export default function LibraryPage({
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-      <header className="mb-6 flex items-center justify-between gap-4">
-        <h1 className="text-xl font-semibold">grimoire reader</h1>
-        <div className="flex items-center gap-2">
+      <header className="mb-8 flex items-center justify-between gap-4 border-b border-parchment-200 pb-6 dark:border-midnight-600">
+        <Link to="/welcome" className="flex items-center gap-3">
+          <span className="flex h-10 w-10 flex-none items-center justify-center rounded-[10px] bg-arcane-500 text-parchment-100 dark:bg-arcane-300 dark:text-midnight-900">
+            <BookIcon className="h-5 w-5" />
+          </span>
+          <span className="flex flex-col leading-tight">
+            <span className="font-display text-xl font-semibold tracking-tight text-ink-900 dark:text-parchment-dark-100">
+              grimoire
+            </span>
+            <span className="text-[11px] font-medium uppercase tracking-[0.16em] text-ink-500 dark:text-parchment-dark-500">
+              reader
+            </span>
+          </span>
+        </Link>
+        <div className="flex items-center gap-2.5">
           <button
             type="button"
             onClick={handleRescan}
             disabled={rescanning}
-            className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-100 disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800"
+            aria-label="Rescan library"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-parchment-200 bg-white text-ink-700 transition hover:bg-parchment-200/60 disabled:opacity-50 dark:border-midnight-600 dark:bg-midnight-700 dark:text-parchment-dark-300 dark:hover:bg-midnight-800"
           >
-            {rescanning ? "Rescanning…" : "Rescan library"}
+            <RefreshIcon className={`h-[15px] w-[15px] ${rescanning ? "animate-spin" : ""}`} />
           </button>
           <button
             type="button"
             onClick={onToggleTheme}
             aria-label="Toggle dark mode"
-            className="rounded-md border border-neutral-300 px-3 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800"
+            className="flex h-9 w-9 items-center justify-center rounded-full border border-parchment-200 bg-white text-ink-700 transition hover:bg-parchment-200/60 dark:border-midnight-600 dark:bg-midnight-700 dark:text-parchment-dark-300 dark:hover:bg-midnight-800"
           >
-            {theme === "dark" ? "Light mode" : "Dark mode"}
+            {theme === "dark" ? <SunIcon className="h-[15px] w-[15px]" /> : <MoonIcon className="h-[15px] w-[15px]" />}
           </button>
         </div>
       </header>
@@ -104,11 +119,11 @@ export default function LibraryPage({
       )}
 
       {books === null && !error ? (
-        <p className="text-sm text-neutral-500 dark:text-neutral-400">Loading your library…</p>
+        <p className="font-display text-sm italic text-ink-500 dark:text-parchment-dark-500">Loading your library…</p>
       ) : (
-        <div className="flex flex-col gap-8">
-          <BookCarousel title="Continue reading" books={continueReading} />
-          <BookCarousel title="Recently opened" books={recentlyOpened} />
+        <div className="flex flex-col gap-9">
+          <BookCarousel title="Continue reading" books={continueReading} badge="continue" />
+          <BookCarousel title="Recently opened" books={recentlyOpened} badge="opened" />
 
           <section className="flex flex-col gap-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">

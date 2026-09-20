@@ -4,3 +4,93 @@
    Tailwind v4's default media-query-only `dark:` variant — see
    src/hooks/useDarkMode.ts. */
 @custom-variant dark (&:where(.dark, .dark *));
+
+/* Self-hosted, not loaded from Google Fonts at runtime: grimoire reader is a
+   localhost-only tool that never phones out on its own, and a <link> to
+   fonts.googleapis.com on every page load would be a real exception to that.
+   Each file below is Google's own *variable* font instance for the weight
+   range grimoire reader uses (confirmed by fetching the family's css2
+   response and diffing the returned URLs — Fraunces and IBM Plex Sans both
+   serve one physical file per style covering the whole weight axis), so
+   three files cover every weight referenced anywhere in this app. */
+@font-face {
+  font-family: "Fraunces";
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url("/fonts/fraunces-variable.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Fraunces";
+  font-style: italic;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url("/fonts/fraunces-italic-variable.woff2") format("woff2");
+}
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url("/fonts/ibm-plex-sans-variable.woff2") format("woff2");
+}
+
+/* Design tokens — the "grimoire" (arcane library) palette: warm parchment
+   for the app chrome, a deep arcane purple + gold accent pair, and a
+   midnight/leather ground for dark mode. Fraunces (serif) carries the
+   brand, book titles, and in-book reading text; IBM Plex Sans (sans) is the
+   app's own UI chrome — the contrast between the two is deliberate, see
+   docs/adr/0003 and the redesign discussion for the "livraria/grimório"
+   direction this came from. Tailwind v4's @theme turns each color/font
+   entry below into ordinary utilities (bg-parchment-100, text-arcane-500,
+   font-display, ...). */
+@theme {
+  --color-parchment-50: #fbf6ea;
+  --color-parchment-100: #f6f1e6;
+  --color-parchment-200: #e6dac3;
+  --color-parchment-300: #c9b98f;
+  --color-ink-900: #241c14;
+  --color-ink-700: #3a311f;
+  --color-ink-500: #6e6152;
+  --color-ink-400: #9c8e76;
+
+  --color-midnight-950: #0c0910;
+  --color-midnight-900: #16110c;
+  --color-midnight-800: #1a1410;
+  --color-midnight-700: #201812;
+  --color-midnight-600: #382c1e;
+  --color-parchment-dark-100: #f1e7d6;
+  --color-parchment-dark-300: #e7dac0;
+  --color-parchment-dark-500: #b7a78e;
+
+  --color-arcane-600: #432a6b;
+  --color-arcane-500: #5b3a8e;
+  --color-arcane-400: #7a57c4;
+  --color-arcane-300: #9b7fd4;
+  --color-arcane-200: #b49de8;
+
+  --color-gold-700: #8a611e;
+  --color-gold-600: #b4842a;
+  --color-gold-500: #c89a45;
+  --color-gold-400: #e3b45a;
+  --color-gold-soft-light: #f6e9cf;
+  --color-gold-soft-dark: #382b14;
+
+  --font-display: "Fraunces", ui-serif, Georgia, serif;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+}
+
+body {
+  font-family: var(--font-sans);
+}
+
+/* Used by the welcome screen's sparkle accents (src/pages/WelcomePage.tsx). */
+@keyframes drift {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
