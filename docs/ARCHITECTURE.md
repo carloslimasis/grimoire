@@ -1,0 +1,756 @@
+# grimoire Architecture
+
+Detailed architecture documentation for **grimoire**, a Go CLI that downloads
+the ebooks you purchased (Manning, Pragprog, Casa do Código, Humble Bundle, and
+Leanpub) into a local library on disk.
+
+This document describes **how the project is organized** and **why it's built
+this way**. For the *what* (domain glossary) see [`CONTEXT.md`](../CONTEXT.md);
+for specific design decisions see the ADRs in [`docs/adr/`](adr/).
+
+> **Diagram convention:** all drawings use [Mermaid](https://mermaid.js.org/),
+> rendered natively by GitHub. Each section leads with the diagram and follows
+> with the prose explanation.
+
+---
+
+## Contents
+
+1. [One-sentence overview](#1-one-sentence-overview)
+2. [System context](#2-system-context)
+3. [Layers and package dependencies](#3-layers-and-package-dependencies)
+4. [The `Platform` contract](#4-the-platform-contract)
+5. [The `sync` command end to end](#5-the-sync-command-end-to-end)
+6. [Edition detection and sidecars](#6-edition-detection-and-sidecars)
+7. [Per-platform scraping strategies](#7-per-platform-scraping-strategies)
+8. [Credentials: keychain + TOML](#8-credentials-keychain--toml)
+9. [Download: retry and atomic writes](#9-download-retry-and-atomic-writes)
+10. [Notifications](#10-notifications)
+11. [Command surface (Cobra)](#11-command-surface-cobra)
+12. [Filesystem layout](#12-filesystem-layout)
+13. [Data model](#13-data-model)
+14. [Cross-cutting decisions](#14-cross-cutting-decisions)
+
+---
+
+## 1. One-sentence overview
+
+grimoire is a CLI that is **stateless between runs** (the only persistent state
+is the book files and their *sidecars* on disk) which, for each configured
+platform, **authenticates → lists the library → downloads what is missing or
+outdated**, respecting a configurable request *delay* and *update policy*.
+
+```mermaid
+flowchart LR
+    U([User]) -->|grimoire sync| CLI[grimoire CLI]
+    CLI -->|authenticate + list| Stores[(Ebook stores<br/>Manning · Pragprog · CdC<br/>Humble · Leanpub)]
+    Stores -->|books + URLs| CLI
+    CLI -->|download files| Lib[(Local library<br/>~/Books/grimoire)]
+    CLI -.->|optional summary| Ntfy[(Notification channel<br/>ntfy.sh)]
+```
+
+---
+
+## 2. System context
+
+Who interacts with grimoire and which external resources it touches.
+
+```mermaid
+flowchart TB
+    subgraph External["External systems"]
+        M["Manning<br/>(HTTP + CAS login)"]
+        P["Pragprog / SendOwl<br/>(Rod browser)"]
+        C["Casa do Código<br/>(Rod browser)"]
+        H["Humble Bundle<br/>(JSON API)"]
+        L["Leanpub<br/>(HTTP + SSR scrape)"]
+        N["ntfy.sh<br/>(notification)"]
+    end
+
+    subgraph Local["User's machine"]
+        G["grimoire (Go binary)"]
+        KC[["OS Keychain<br/>(Secret Service /<br/>Keychain / Cred Manager)"]]
+        FS[("~/.config/grimoire<br/>config.toml + credentials.toml")]
+        BOOKS[("~/Books/grimoire/{platform}<br/>files + .grimoire/ sidecars")]
+        CHR["Chromium / Chrome<br/>(runtime dependency)"]
+    end
+
+    User([User]) --> G
+    G <--> KC
+    G <--> FS
+    G --> BOOKS
+    G --> CHR
+    CHR -.-> P
+    CHR -.-> C
+    G <--> M
+    G <--> H
+    G <--> L
+    G --> N
+```
+
+**Key points:**
+
+- grimoire never keeps session state on disk: each run redoes the login.
+- **Chromium** is a runtime dependency only for the two browser-based platforms
+  (Pragprog and Casa do Código). The rest use a plain HTTP client.
+- Secrets go to the **OS keychain**; non-sensitive identifiers live in
+  `credentials.toml` (mode `0600`). See
+  [section 8](#8-credentials-keychain--toml).
+
+---
+
+## 3. Layers and package dependencies
+
+The code follows the idiomatic Go layout: `main` → `cmd/` (Cobra) → `internal/`.
+Arrows point in the direction of dependency (*"depends on"*).
+
+```mermaid
+flowchart TD
+    main["main.go<br/>cmd.Execute()"] --> cmd
+
+    subgraph cmd["cmd/ — Cobra commands"]
+        root["root.go"]
+        sync["sync.go"]
+        list["list.go"]
+        cfg["config.go"]
+        status["status.go"]
+        doctor["doctor.go"]
+    end
+
+    subgraph internal["internal/ — domain logic"]
+        platform["platform<br/>(Platform interface + Book)"]
+        config["config<br/>(TOML + keychain routing)"]
+        secret["secret<br/>(keychain abstraction)"]
+        download["download<br/>(HTTP + retry + progress)"]
+        sidecar["sidecar<br/>(Edition metadata)"]
+        notify["notify<br/>(post-sync summary)"]
+        ui["ui<br/>(Lipgloss helpers)"]
+    end
+
+    subgraph plats["internal/platform/&lt;name&gt; — one per store"]
+        manning["manning"]
+        pragprog["pragprog"]
+        casa["casadocodigo"]
+        humble["humblebundle"]
+        leanpub["leanpub"]
+    end
+
+    cmd --> platform
+    cmd --> config
+    cmd --> ui
+    sync --> download
+    sync --> sidecar
+    sync --> notify
+    sync --> plats
+    list --> plats
+    doctor --> plats
+
+    config --> secret
+
+    manning --> platform
+    pragprog --> platform
+    casa --> platform
+    humble --> platform
+    leanpub --> platform
+
+    manning --> download
+    pragprog --> download
+    casa --> download
+    humble --> download
+    leanpub --> download
+
+    plats --> ui
+```
+
+**Architecture rules:**
+
+- **`internal/platform/platform.go`** defines the contract. No platform package
+  knows about the others — coupling is only to the interface.
+- **`cmd/` is the orchestration layer.** It's where `sync.go` assembles the
+  platform list (`buildPlatforms`), applies the Edition policy, and writes the
+  sidecars. Platforms only *discover* and *download*; the sync policy lives in
+  the `cmd` layer.
+- **`internal/config` depends on `internal/secret`**, but not the reverse —
+  `secret` is a pure keychain abstraction, testable with an in-memory
+  implementation.
+- **`download`, `ui`, `sidecar`, `notify`, `secret`** are leaf utilities, with no
+  dependencies into the domain.
+
+---
+
+## 4. The `Platform` contract
+
+Every store implements the same three-method interface. It's the central
+extension point of the project.
+
+```mermaid
+classDiagram
+    class Platform {
+        <<interface>>
+        +Name() string
+        +Books(ctx) []Book
+        +Download(ctx, book, format, destPath) error
+    }
+
+    class Book {
+        +Title string
+        +Authors []string
+        +Formats []string
+        +Platform string
+        +ID string
+        +URLs map[string]string
+        +EditionSignal string
+    }
+
+    class Manning {
+        -client *http.Client
+    }
+    class Pragprog {
+        -books []Book
+    }
+    class CasaDoCodigo {
+        -books []Book
+    }
+    class HumbleBundle {
+        -client *http.Client
+        -orderKeys []string
+    }
+    class Leanpub {
+        -client *http.Client
+    }
+
+    Platform <|.. Manning
+    Platform <|.. Pragprog
+    Platform <|.. CasaDoCodigo
+    Platform <|.. HumbleBundle
+    Platform <|.. Leanpub
+    Platform ..> Book : produces and consumes
+```
+
+**Anatomy of a `Book`:**
+
+| Field | Role |
+|---|---|
+| `Title` | Book name; becomes the file name after `sanitize()`. |
+| `Formats` | Available formats (`epub`, `pdf`, `mobi`) discovered while listing. |
+| `ID` | Platform-specific identifier (e.g. Manning's `productId`; Humble's `orderKey:machineName`). |
+| `URLs` | `format → direct URL`, populated at discovery when already known (Pragprog, Casa do Código). |
+| `EditionSignal` | Opaque Edition marker, compared for equality only. Empty when the platform exposes no signal. See [ADR-0002](adr/0002-sidecar-edition-metadata.md). |
+
+**Two implementation patterns coexist:**
+
+- **Eager snapshot** (`Pragprog`, `CasaDoCodigo`): all scraping happens in
+  `New()`, the browser is closed before `New()` returns, and `Books()` just
+  returns the already-resolved slice. This avoids holding two Rod browsers alive
+  at once (see [ADR-0001](adr/0001-hybrid-scraping-strategy.md)).
+- **Live client** (`Manning`, `HumbleBundle`, `Leanpub`): they keep an
+  authenticated `*http.Client` and make requests on demand in `Books()` and
+  `Download()`.
+
+---
+
+## 5. The `sync` command end to end
+
+The most important flow in the system. This sequence diagram shows a
+`grimoire sync` run from start to final summary.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor U as User
+    participant Sync as cmd/sync.go
+    participant Cfg as config
+    participant P as Platform (store)
+    participant DL as download
+    participant SC as sidecar
+    participant N as notify
+
+    U->>Sync: grimoire sync [platform] [--force]
+    Sync->>Cfg: Load() + LoadCredentials()
+    Cfg-->>Sync: Config + Credentials
+    Sync->>Sync: buildPlatforms(ctx, creds, filter)
+    Note over Sync,P: New() does the login<br/>(and the snapshot, for browser platforms)
+
+    loop for each platform
+        Sync->>P: Books(ctx)
+        P-->>Sync: []Book
+        loop for each book x each preferred format
+            Sync->>Sync: pickFormats() + destPath
+            alt file already exists and not --force
+                Sync->>SC: Load(destPath)
+                SC-->>Sync: Meta or nil
+                Note over Sync: editionAction() decides:<br/>skip / overwrite / archive / report
+            end
+            alt needs to download
+                Sync->>DL: WithRetry(Download)
+                DL->>P: Download(ctx, book, format, destPath)
+                P-->>DL: .tmp file then atomic rename
+                DL-->>Sync: ok (or error after 3 attempts)
+                Sync->>SC: Save(EditionSignal) if applicable
+            end
+            Sync->>Sync: sleep(request delay)
+        end
+        Sync->>Sync: SyncSummary + FailureSummary
+    end
+    Sync->>N: sendNotification(summary, priority)
+    N-->>U: (optional) push via ntfy.sh
+```
+
+**Important loop details:**
+
+- The whole `sync` runs under a `context.WithTimeout(30 * time.Minute)`.
+- If a platform's `Books()` fails, the platform is flagged `FetchError` and the
+  `sync` **continues** with the others — one store being down does not abort the
+  whole run.
+- `pickFormats()` returns **every** preferred format the book offers, so
+  `formats = ["epub","pdf"]` downloads both files when both are available.
+- Each download goes through `download.WithRetry` (up to 3 attempts with
+  exponential backoff). Failures are collected and printed in the summary — they
+  never abort.
+- The request `delay` (default 2s) is applied after each download to avoid bans
+  from aggressive scraping.
+
+---
+
+## 6. Edition detection and sidecars
+
+When a file already exists on disk, grimoire needs to decide whether it is still
+the current Edition. This is the logic in `editionAction()` in `cmd/sync.go`,
+driven by the configured *Update Policy*. See
+[ADR-0002](adr/0002-sidecar-edition-metadata.md).
+
+```mermaid
+flowchart TD
+    Start([Destination file already exists?]) -->|No| DL[Download]
+    Start -->|Yes| Force{--force?}
+    Force -->|Yes| DL
+    Force -->|No| Det{edition_detection on<br/>AND platform exposes<br/>EditionSignal?}
+
+    Det -->|No| Skip[SKIP<br/>keep file]
+    Det -->|Yes| Load[sidecar.Load destPath]
+
+    Load --> Corrupt{Sidecar<br/>corrupt/unreadable?}
+    Corrupt -->|Yes| Policy[Self-heal:<br/>treat as unknown Edition]
+    Corrupt -->|No| Match{sidecar signal<br/>== current signal?}
+
+    Match -->|Yes| Skip
+    Match -->|No| Policy
+
+    Policy --> Pol{Update Policy}
+    Pol -->|overwrite| Over[OVERWRITE<br/>replace in place]
+    Pol -->|report-only| Rep[REPORT<br/>just note 'update available']
+    Pol -->|keep-both| Arch[ARCHIVE<br/>rename to Title.YYYY-MM-DD.ext<br/>and download new as canonical]
+
+    Over --> DL
+    Arch --> DL
+    DL --> Save[sidecar.Save<br/>records new Edition]
+```
+
+**Where the sidecar lives** (hidden subdirectory per platform directory):
+
+```mermaid
+flowchart TD
+    Root["~/Books/grimoire/manning/"]
+    Root --> B1["Designing_Data-Intensive_Applications.epub"]
+    Root --> B2["100_Go_Mistakes.epub"]
+    Root --> H[".grimoire/  (hidden)"]
+    H --> S1["Designing_Data-Intensive_Applications.epub.json"]
+    H --> S2["100_Go_Mistakes.epub.json"]
+```
+
+**Design properties:**
+
+- **One JSON sidecar per book**, written atomically (temp + rename), holding
+  `platform`, `book_id`, `format`, `edition_signal`, and `downloaded_at`.
+- Only platforms with an Edition signal write sidecars. Today **only Manning**
+  does (it uses the licenses API `lastUpdated` timestamp). The rest never create
+  the `.grimoire/` directory.
+- **Self-healing:** a missing or corrupt sidecar is treated as "unknown Edition"
+  → re-download and rewrite. No schema migration is needed for a future platform
+  to start tracking Edition.
+- A failure to write the sidecar is only a local warning, never a sync failure.
+
+---
+
+## 7. Per-platform scraping strategies
+
+grimoire uses **a different strategy per platform** — the cheapest reliable
+option for each store. See [ADR-0001](adr/0001-hybrid-scraping-strategy.md).
+
+```mermaid
+flowchart LR
+    subgraph HTTP["Plain HTTP client"]
+        direction TB
+        Man["Manning<br/>CAS login + HTML fragment parse"]
+        Hum["Humble Bundle<br/>JSON API + session cookie"]
+        Lean["Leanpub<br/>browser cookie + SSR scrape (Remix)"]
+    end
+    subgraph Browser["Headless browser (Rod + Chromium)"]
+        direction TB
+        Prag["Pragprog<br/>SendOwl portal, JSON embedded in DOM"]
+        Casa["Casa do Código<br/>Java EE panel, jsessionid in URL"]
+    end
+```
+
+### 7.1 Manning — HTTP + HTML fragment parse
+
+```mermaid
+sequenceDiagram
+    participant M as manning
+    participant CAS as login.manning.com/cas
+    participant DASH as manning.com/dashboard
+
+    M->>CAS: GET /cas/login (extract 'execution' token)
+    M->>CAS: POST username + password + execution
+    CAS-->>M: 302 off the login host (success)
+    M->>DASH: GET getLicensesAjax (X-Requested-With)
+    DASH-->>M: bare tr rows with class license-row
+    Note over M: wrap in table/tbody and parse<br/>with golang.org/x/net/html
+    M->>DASH: GET download?productId=&downloadFormat=
+```
+
+- CAS form login: grab the `execution` token from the page, POST, and detect
+  success when the redirect leaves the login host.
+- `getLicensesAjax` returns raw `<tr>` rows; since HTML5 drops `<tr>` outside a
+  table context, the code wraps them in `<table><tbody>` before parsing.
+- **It's the only platform with an `EditionSignal`**: the `div.meap-last-updated`
+  of MEAP books carries a "last update: YYYY-MM-DD" that changes each Edition.
+
+### 7.2 Pragprog — Rod (SendOwl)
+
+- Since the SendOwl migration (2020) there is no public JSON API; the portal is
+  JS-rendered.
+- Login fills `customer_session[email]` / `[password]`; the order list is
+  embedded in `#ordersjson[data-orders]` (server-rendered, no AJAX wait).
+- Each order has its own download page; grimoire fetches **up to 3 in parallel**
+  (`maxConcurrentDownloadPages`) because the bottleneck is page-load wait, not
+  Chromium boot.
+- Format links (`epub: Title`, `pdf: Title`) point to `/file?...` which redirects
+  to signed CloudFront URLs — the download itself needs no auth.
+
+### 7.3 Casa do Código — Rod (Java EE)
+
+- JS-rendered site with no public API; login uses email + order number.
+- The Java EE server rewrites URLs with `;jsessionid=XXX`. Opening the bare
+  `/painel` URL starts an unauthenticated session, so the code **captures the
+  session URL** from the login page and reuses it.
+- The book list arrives via AJAX after `WaitLoad`; it uses `WaitRequestIdle`.
+- The download link returns a "Parabéns" HTML page with an
+  `<input id="linkDeDownload" value="signed-S3-url">` — `resolveS3URL()` extracts
+  that URL before downloading.
+
+### 7.4 Humble Bundle — JSON API
+
+- No browser: uses `GET api/v1/order/{key}` with the `_simpleauth_sess` cookie
+  copied from the browser (scripted login is blocked by Humble's anti-bot stack).
+- Filters `subproducts[].downloads[]` where `platform == "ebook"`, then
+  `download_struct[].url.web`.
+- A `401` from the API → a clear message telling the user to refresh the cookie.
+- `book.ID` encodes `orderKey:machineName` to find the right order again in
+  `Download()`.
+
+### 7.5 Leanpub — HTTP + SSR scrape
+
+- A browser-copied cookie is injected into a `cookiejar.Jar` (the API is
+  author-only and sign-in is reCAPTCHA-protected).
+- The `/library` page is a React Router (Remix v7) SSR: the loader data is
+  serialized into a single `streamController.enqueue("…")` call as a
+  turbo-stream payload (flat array, values referenced by index, `_N` keys, and
+  `-5` = undefined). `resolveNode`/`resolveValue` reconstruct the tree.
+- The signed download URL (`/s/<token>.<fmt>`) is not in `/library`; it's fetched
+  lazily from the per-book detail page inside `Download()`.
+- A redirect to `/sign_in` is turned into the typed `errSessionExpired` error
+  (expired cookie).
+
+---
+
+## 8. Credentials: keychain + TOML
+
+Credentials are **split across two stores**: secrets go to the OS keychain;
+non-sensitive identifiers stay in `credentials.toml`.
+
+```mermaid
+flowchart TD
+    subgraph Save["SaveCredentials(creds)"]
+        direction TB
+        In[Full Credentials] --> Loop{for each secretField}
+        Loop -->|empty value| Del["secretStore.Delete<br/>(clear stale entry)"]
+        Loop -->|value present| Set["secretStore.Set(account, val)"]
+        Set -->|ok| Strip["strip from the struct going to the file"]
+        Set -->|ErrUnavailable| Fallback["keep in TOML +<br/>report affected platform"]
+        Strip --> Write["writeCredentialsFile (0600)"]
+        Fallback --> Write
+    end
+
+    subgraph Load["LoadCredentials()"]
+        direction TB
+        RT["read credentials.toml"] --> Overlay{for each secretField}
+        Overlay -->|"Get ok"| Apply["overwrite with keychain value"]
+        Overlay -->|"ErrNotFound / ErrUnavailable"| Keep["keep TOML value (legacy fallback)"]
+    end
+```
+
+**Field routing** (`secretFields` in `internal/config/config.go`):
+
+```mermaid
+flowchart LR
+    subgraph Sensitive["→ OS Keychain (service 'grimoire')"]
+        S1["manning.password"]
+        S2["pragprog.password"]
+        S3["casa_do_codigo.order_number"]
+        S4["humble_bundle.session_cookie"]
+        S5["leanpub.cookie"]
+    end
+    subgraph NonSensitive["→ credentials.toml (0600)"]
+        N1["emails"]
+        N2["humble_bundle.order_keys"]
+    end
+```
+
+**Design:**
+
+- `secretStore` is a package `var` of type `secret.Store`, swappable for an
+  in-memory implementation in tests (production uses `secret.OSStore`).
+- **Tolerant read:** any secret missing from the keychain falls back to the TOML
+  value — legacy plain-text setups keep working.
+- **Write with fallback:** if the keychain is unavailable (e.g. headless SSH with
+  no Secret Service), the secret stays in the TOML and the wizard names the
+  affected platforms.
+- The `config migrate-to-keychain` command re-saves existing credentials, moving
+  secrets from the TOML into the keychain.
+
+---
+
+## 9. Download: retry and atomic writes
+
+`internal/download` is a generic HTTP downloader with backoff, atomic writes, and
+a Bubble Tea progress bar.
+
+```mermaid
+flowchart TD
+    Start([WithRetry fn]) --> Try["attempt = 1"]
+    Try --> Run["fn() → download.File"]
+    Run --> Ok{success?}
+    Ok -->|Yes| Done([return attempt count, nil])
+    Ok -->|No| Last{attempt == 3?}
+    Last -->|Yes| Fail([return 3, error])
+    Last -->|No| Wait["wait 2^attempt s<br/>(or abort if ctx cancelled)"]
+    Wait --> Inc["attempt++"]
+    Inc --> Run
+
+    subgraph File["download.File(url, destPath)"]
+        direction TB
+        Mk["MkdirAll of the directory (0755)"] --> Req["GET with context"]
+        Req --> St{status 200?}
+        St -->|No| Err["error 'unexpected status'"]
+        St -->|Yes| Tmp["create destPath.tmp"]
+        Tmp --> Copy["io.Copy → MultiWriter(file, progress)"]
+        Copy --> Rename["os.Rename(.tmp → destPath)<br/>atomic write"]
+    end
+```
+
+**Guarantees:**
+
+- **Atomic write:** downloads to `destPath.tmp` and only then renames. An
+  interrupted sync never leaves a half-written book file under the canonical name.
+- **Exponential backoff:** 2s, 4s between the 3 attempts; respects `context`
+  cancellation.
+- `retryDelay` is a `var` (exposed via the `RetryDelay` pointer) so tests can
+  zero the backoff without touching production code.
+- Progress runs in a separate-goroutine Bubble Tea program, fed by a
+  `progressWriter` that counts bytes written.
+
+---
+
+## 10. Notifications
+
+At the end of each `sync`, a one-line summary is posted to an optional channel.
+
+```mermaid
+flowchart TD
+    Stats["[]platformStats<br/>(downloaded, updated, available, failed, fetchError)"] --> Sum["summariseRun()"]
+    Sum --> Empty{all zero?}
+    Empty -->|Yes| Low["'no changes' + LOW priority"]
+    Empty -->|No| Def["e.g. 'manning +2 ~1 ?3 (1 fail)' + DEFAULT priority"]
+    Low --> Send
+    Def --> Send["notify.Sender.Send(ctx, msg, prio)"]
+    Send --> Ch{channel configured?}
+    Ch -->|No| Noop["silent no-op"]
+    Ch -->|Yes| Post["POST text to URL (ntfy.sh)"]
+    Post --> Fail{failed?}
+    Fail -->|Yes| Warn["local warning — never fails the sync"]
+    Fail -->|No| Ok([delivered])
+```
+
+**Design:**
+
+- The channel is addressed **by URL**, not an enum, so future backends
+  (Pushover, Telegram, email) can be added without breaking the config.
+- "Quiet" syncs (nothing downloaded, nothing failed) go at **low** priority — the
+  user can silence the weekly tick without losing the loud alerts.
+- A notification that fails **never** brings down the sync: it becomes a local
+  warning.
+
+---
+
+## 11. Command surface (Cobra)
+
+```mermaid
+flowchart TD
+    root["grimoire (root.go)"]
+    root --> sync["sync [platform] --force --verbose"]
+    root --> list["list [platform] --verbose"]
+    root --> status["status"]
+    root --> doctor["doctor --deep"]
+    root --> config["config"]
+    config --> setc["set-credentials (wizard)"]
+    config --> show["show"]
+    config --> setk["set &lt;key&gt; &lt;value&gt;"]
+    config --> mig["migrate-to-keychain"]
+```
+
+| Command | Touches the network? | Role |
+|---|---|---|
+| `sync` | Yes | Downloads everything missing or outdated. |
+| `list` | Yes | Lists each platform's library books. |
+| `status` | **No** | Read-only inventory: config + books on disk per platform. |
+| `doctor` | Yes | Checks credentials/auth/environment (`nginx -t` style). `--deep` boots the browser. |
+| `config` | No* | Credentials wizard, `show`, `set`, and keychain migration. |
+
+\* `config` writes to the keychain and TOML, but makes no network requests.
+
+**About `doctor`:** it runs one check per line with `OK`/`WARN`/`FAIL`/`SKIP`
+status. Exits with code 1 if there is any `FAIL` (but not on `WARN`), so it can
+be chained: `grimoire doctor && grimoire sync`.
+
+---
+
+## 12. Filesystem layout
+
+```mermaid
+flowchart TD
+    subgraph Config["~/.config/grimoire/  (or the OS equivalent)"]
+        cfg["config.toml<br/>(formats, library_dir, delay,<br/>edition_detection, update_policy, notifications)"]
+        cred["credentials.toml (0600)<br/>(emails, order_keys)"]
+    end
+
+    subgraph Keychain["OS Keychain — service 'grimoire'"]
+        kc["passwords, order_number,<br/>session_cookie, leanpub cookie"]
+    end
+
+    subgraph Library["~/Books/grimoire/"]
+        subgraph man["manning/"]
+            mbooks["*.epub / *.pdf"]
+            mside[".grimoire/*.json"]
+        end
+        subgraph others["pragprog/ · casa-do-codigo/ · humble-bundle/ · leanpub/"]
+            obooks["*.epub / *.pdf<br/>(no .grimoire/ — no Edition)"]
+        end
+    end
+```
+
+The config and library directories resolve to the appropriate OS location:
+
+| | Linux | macOS | Windows |
+|---|---|---|---|
+| **Config** | `~/.config/grimoire` | `~/Library/Application Support/grimoire` | `%APPDATA%\grimoire` |
+| **Library** | `~/Books/grimoire` | `~/Books/grimoire` | `C:\Users\<user>\Books\grimoire` |
+
+Within each platform the library is **flat** (`{title}.{ext}`), with the hidden
+`.grimoire/` only for platforms that track Edition.
+
+---
+
+## 13. Data model
+
+The main structures and how they relate.
+
+```mermaid
+erDiagram
+    CONFIG ||--|| NOTIFICATION_CONFIG : contains
+    CREDENTIALS ||--o{ PLATFORM_CREDENTIALS : "manning and pragprog"
+    CREDENTIALS ||--|| CASADOCODIGO_CREDS : casa_do_codigo
+    CREDENTIALS ||--|| HUMBLE_CREDS : humble_bundle
+    CREDENTIALS ||--|| LEANPUB_CREDS : leanpub
+
+    PLATFORM ||--o{ BOOK : "Books produces"
+    BOOK ||--o| SIDECAR : "generates if it has EditionSignal"
+
+    BOOK {
+        string Title
+        string ID
+        string_list Formats
+        string_map URLs
+        string EditionSignal
+    }
+    SIDECAR {
+        string platform
+        string book_id
+        string format
+        string edition_signal
+        string downloaded_at
+    }
+    CONFIG {
+        string_list Formats
+        string LibraryDir
+        int DelayBetweenRequests
+        bool EditionDetection
+        string UpdatePolicy
+    }
+```
+
+---
+
+## 14. Cross-cutting decisions
+
+Patterns that show up throughout the code and are worth knowing before you
+contribute.
+
+```mermaid
+mindmap
+  root((grimoire conventions))
+    Testability
+      Scraping URLs are var not const
+        tests point them at httptest
+      secretStore is a swappable var
+        in-memory secret.Store in tests
+      retryDelay via a pointer
+        tests zero the backoff
+      No network browser or keychain in tests
+    Robustness
+      Atomic write tmp then rename
+        books and sidecars
+      Retry with exponential backoff
+      Failure isolated per platform
+        one store down does not abort the sync
+      Self-healing sidecar
+    Security
+      Secrets in the OS keychain
+      credentials.toml at 0600
+      verbose dumps at 0600
+      Never echo cookies or secrets in errors
+    Portability
+      Rod and Chromium only for 2 platforms
+      Paths resolved per OS
+      Octal modes like 0o600
+    Extensibility
+      Three-method Platform interface
+      Notification channel by URL
+      Opaque EditionSignal no schema
+```
+
+**Cross-references:**
+
+- Why different scraping strategies per platform →
+  [ADR-0001](adr/0001-hybrid-scraping-strategy.md).
+- Why JSON sidecars instead of a central index / mtime / xattr →
+  [ADR-0002](adr/0002-sidecar-edition-metadata.md).
+- Glossary of every domain term → [`CONTEXT.md`](../CONTEXT.md).
+- Code conventions, build/lint/test commands → [`CLAUDE.md`](../CLAUDE.md).
+- Planned features → [`docs/ROADMAP.md`](ROADMAP.md).
+
+### How to add a new platform (summary)
+
+```mermaid
+flowchart LR
+    A["1. Create internal/platform/&lt;name&gt;<br/>implementing Platform"] --> B["2. Wire into<br/>cmd/sync.go buildPlatforms"] --> C["3. Add &lt;name&gt;_test.go<br/>via httptest.NewServer"] --> D["4. Document in CONTEXT.md<br/>+ ADR if non-obvious"]
+```

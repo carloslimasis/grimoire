@@ -1,0 +1,93 @@
+# Contributing guide
+
+Practical workflows for extending grimoire. Start with the
+[architecture](ARCHITECTURE.md) and the [conventions](CONVENTIONS.md); this
+document covers the common *procedures*.
+
+---
+
+## Development workflow
+
+```sh
+mise install        # match the Go version (mise.toml)
+make build          # build the ./grimoire binary
+make test           # fast tests
+make lint           # golangci-lint via Docker (needs Docker)
+make audit          # test + lint + vuln + deadcode + secrets + workflows — the local equivalent of CI
+```
+
+**Don't merge with CI red.** CI runs the audit concerns (test, lint, vuln, deadcode,
+secrets, workflows) as separate parallel jobs, plus a `release-check` job, on every PR.
+
+---
+
+## Add a new platform
+
+A platform is a package implementing the three-method
+[`platform.Platform`](../internal/platform/platform.go) interface. Steps:
+
+```mermaid
+flowchart LR
+    A["1. Implement Name, Books, Download<br/>in internal/platform/name/"] --> B["2. Wire into cmd/sync.go<br/>buildPlatforms"] --> C["3. Tests via<br/>httptest.NewServer"] --> D["4. Document in<br/>CONTEXT.md + ADR"]
+```
+
+1. **Create `internal/platform/<name>/<name>.go`** implementing `Name()`,
+   `Books()`, and `Download()`. Pick the cheapest reliable scraping strategy for
+   the store (plain HTTP vs. Rod browser — see
+   [ADR-0001](adr/0001-hybrid-scraping-strategy.md)) and follow the appropriate
+   pattern (live client or snapshot in `New()`).
+2. **Wire it into [`cmd/sync.go`](../cmd/sync.go)** in `buildPlatforms`,
+   respecting the `want(name)` filter and the credentials-present check.
+3. **Add `<name>_test.go`** exercising `Books()` and `Download()` via
+   `httptest.NewServer` (see [TESTING.md](TESTING.md)).
+4. **Document** the scraping strategy in [`CONTEXT.md`](../CONTEXT.md) and write
+   an ADR if the approach isn't obvious.
+
+If the store needs a browser (Rod), remember the **launch-work-close** pattern so
+you never hold two browsers alive at once
+([CONVENTIONS.md §7](CONVENTIONS.md#7-browser-platforms)).
+
+If the store exposes an Edition signal, have it populate `Book.EditionSignal` and
+sidecars start working automatically
+([ADR-0002](adr/0002-sidecar-edition-metadata.md)) — no schema migration.
+
+---
+
+## Add a new secret field
+
+Secrets are routed automatically to the OS keychain by the `secretFields` list
+in [`internal/config/config.go`](../internal/config/config.go). To add one:
+
+1. **Add the field** to the relevant struct in `internal/config/config.go`.
+2. **Append an entry to `secretFields`** with the keychain account name and the
+   `get`/`set` closures — that routes it to the keychain on its own.
+3. **Update the wizard** in [`cmd/config.go`](../cmd/config.go) to prompt for it.
+4. **Update** the `README.md` example and `CONTEXT.md`.
+
+**Non-**sensitive fields (emails, order keys) stay out of `secretFields` and are
+written to `credentials.toml`.
+
+---
+
+## Add a new command
+
+Commands are [Cobra](https://github.com/spf13/cobra) commands in `cmd/`. Create
+the `*cobra.Command`, register it with `rootCmd.AddCommand(...)` in an `init()`,
+and use the [`internal/ui`](../internal/ui/ui.go) helpers for output. Read-only
+commands (like `status`) must not touch the network; verification commands (like
+`doctor`) should fail clearly and with an appropriate exit code.
+
+---
+
+## When to write an ADR
+
+Record a decision in [`docs/adr/`](adr/) when the approach isn't obvious, has
+plausible alternatives you rejected, or imposes a constraint the code alone
+doesn't explain (e.g. why only one Rod browser at a time). Follow the existing
+ADR format: **Context → Decision → Alternatives considered → Consequences.**
+
+---
+
+**See also:** [`docs/CONVENTIONS.md`](CONVENTIONS.md) ·
+[`docs/TESTING.md`](TESTING.md) · [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) ·
+[`CONTEXT.md`](../CONTEXT.md) · [`docs/ROADMAP.md`](ROADMAP.md).

@@ -1,20 +1,35 @@
 # Working on grimoire
 
-Conventions, layout, and useful commands for contributors (human and AI).
+Entry point for contributors (human and AI). This file is a **lean index**: it
+keeps the day-to-day quick reference and points to the detailed docs. Start here
+and go deeper as needed.
+
+## Documentation (progressive disclosure)
+
+Read in order as you need more detail:
+
+| Document | For |
+|---|---|
+| [`CONTEXT.md`](CONTEXT.md) | **Domain glossary** — start here to learn what the words mean. |
+| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | **Full architecture** with Mermaid diagrams — *how the pieces fit together*. |
+| [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md) | **Code conventions** — HTTP, errors, octal modes, secrets, browser. |
+| [`docs/TESTING.md`](docs/TESTING.md) | **Testing conventions** — httptest, in-memory store, fakes, no network. |
+| [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md) | **Practical workflows** — add a platform, a secret field, or a command. |
+| [`docs/adr/`](docs/adr/) | **ADRs** — read these for *why* something is the way it is. |
+| [`docs/ROADMAP.md`](docs/ROADMAP.md) | Decided and shipped features. |
 
 ## Layout
 
 | Path | Purpose |
 |---|---|
-| `cmd/` | Cobra commands (`sync`, `list`, `config`) |
+| `cmd/` | Cobra commands (`sync`, `list`, `config`, `status`, `doctor`) |
 | `internal/config/` | TOML credentials file + OS keychain split |
 | `internal/download/` | Generic HTTP downloader with retry and a progress UI |
 | `internal/platform/<name>/` | One package per ebook store |
 | `internal/platform/platform.go` | The `Platform` interface every store implements |
 | `internal/secret/` | OS keychain abstraction (with an in-memory implementation for tests) |
+| `internal/notify/` | Post-sync summary sent to an external channel |
 | `internal/ui/` | Lipgloss output helpers |
-| `docs/adr/` | Architecture decision records — read these for *why* something is the way it is |
-| `CONTEXT.md` | Domain glossary — start here to learn what the words mean |
 
 ## Common commands
 
@@ -45,26 +60,32 @@ read-only jobs so the `GITHUB_TOKEN` isn't left in `.git/config`. See
 safeguards. `.github/CODEOWNERS` marks the secret-handling and supply-chain
 paths for required review.
 
-## Conventions
+## Conventions quick reference
 
-- **Go version** is pinned in `mise.toml`. Use `mise install` to match.
-- **URLs that we scrape** should be package-level `var` (not `const`) so tests can repoint them at `httptest.NewServer`.
-- **HTTP requests** use `http.NewRequestWithContext` and `http.NoBody` — lint enforces both (`noctx`, `gocritic/httpNoBody`).
-- **Octal file modes** use Go 1.13+ syntax: `0o600`, `0o755` (enforced by `gocritic/octalLiteral`).
-- **Errors**: use `errors.Is` / `errors.As`, never `err == X` (enforced by `errorlint`).
-- **No browser, no keychain, no network in tests.** Use `httptest`, an in-memory `secret.Store`, and hand-rolled fakes for the `Platform` interface.
-- **Browser-based platforms** (`pragprog`, `casadocodigo`) follow a *launch-work-close* pattern in `New()` so we never hold two Rod browsers concurrently — they invalidate each other's sessions. See ADR-0001.
+The full breakdown is in [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md). In short:
 
-## Adding a new platform
+- **Go version** is pinned in `mise.toml`. Run `mise install` to match.
+- **URLs we scrape** are package `var`s (not `const`), so tests can point them at
+  `httptest.NewServer`.
+- **HTTP requests** use `http.NewRequestWithContext` and `http.NoBody` — the lint
+  requires both (`noctx`, `gocritic/httpNoBody`).
+- **Octal modes** use Go 1.13+ syntax: `0o600`, `0o755`
+  (`gocritic/octalLiteral`).
+- **Errors**: use `errors.Is` / `errors.As`, never `err == X` (`errorlint`).
+- **No browser, no keychain, no network in tests.** Use `httptest`, an in-memory
+  `secret.Store`, and fakes for the `Platform` interface. Details in
+  [`docs/TESTING.md`](docs/TESTING.md).
+- **Browser platforms** (`pragprog`, `casadocodigo`) follow the *launch-work-close*
+  pattern in `New()` so we never hold two Rod browsers concurrently — they
+  invalidate each other's session. See
+  [ADR-0001](docs/adr/0001-hybrid-scraping-strategy.md).
 
-1. Create `internal/platform/<name>/<name>.go` implementing `platform.Platform` (`Name`, `Books`, `Download`).
-2. Wire it into `cmd/sync.go` `buildPlatforms`.
-3. Add `<name>_test.go` exercising `Books()` and `Download()` via `httptest.NewServer`.
-4. Document the scraping strategy in `CONTEXT.md` and add an ADR if the approach is non-obvious.
+## Frequent tasks
 
-## Adding a new secret field
+Full procedures in [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md):
 
-1. Add the field to the relevant struct in `internal/config/config.go`.
-2. Append an entry to `secretFields` so it's routed to the keychain automatically.
-3. Update the wizard in `cmd/config.go` to prompt for it.
-4. Update the README example and `CONTEXT.md`.
+- **Add a new platform** — implement `platform.Platform`, wire it into
+  `cmd/sync.go` `buildPlatforms`, add `httptest`-based tests, document it.
+- **Add a new secret field** — add it to the struct in
+  `internal/config/config.go`, append to `secretFields`, update the wizard in
+  `cmd/config.go` and the docs.
