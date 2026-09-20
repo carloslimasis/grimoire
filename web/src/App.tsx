@@ -7,7 +7,7 @@ import LibraryPage from "./pages/LibraryPage";
 // bytes a visitor never pays for just to browse the library — split them out
 // so the initial load stays light.
 const EpubReaderPage = lazy(() => import("./pages/EpubReaderPage"));
-const ComingSoonPage = lazy(() => import("./pages/ComingSoonPage"));
+const PdfReaderPage = lazy(() => import("./pages/PdfReaderPage"));
 
 export default function App() {
   const [theme, toggleTheme] = useDarkMode();
@@ -18,7 +18,7 @@ export default function App() {
         <Routes>
           <Route path="/" element={<LibraryPage theme={theme} onToggleTheme={toggleTheme} />} />
           <Route path="/read/epub/:platform/:filename" element={<EpubReaderPage />} />
-          <Route path="/read/pdf/:platform/:filename" element={<ComingSoonPage />} />
+          <Route path="/read/pdf/:platform/:filename" element={<PdfReaderPage />} />
         </Routes>
       </Suspense>
     </div>
