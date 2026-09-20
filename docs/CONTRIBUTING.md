@@ -79,6 +79,45 @@ commands (like `status`) must not touch the network; verification commands (like
 
 ---
 
+## Work on the web reader
+
+The reader is a Go backend (`internal/reader/`) plus a React/Tailwind
+frontend (`web/`), wired together by an optional build tag rather than a
+separate binary — see [ADR-0003](adr/0003-reader-catalog-and-progress-storage.md)
+for the design rationale.
+
+```sh
+make reader-web-install   # npm ci in web/
+make reader-web-build     # builds web/ → web/dist
+make reader                # builds the frontend, then `go build -tags embedweb`
+./grimoire reader          # serves the UI + API at http://127.0.0.1:8080
+```
+
+For backend-only iteration (no UI), just `go run . reader` without the
+`embedweb` tag — the API serves fine on its own, useful for `curl`-ing
+endpoints while working on `internal/reader/`. For frontend-only iteration,
+`cd web && npm run dev` runs Vite's dev server proxied to a separately
+running backend.
+
+Docker is the containerized path (`docker compose up` / `make docker-reader-up`)
+and always builds the frontend and embeds it — see `Dockerfile` and
+`docker-compose.yml`.
+
+**If you touch `internal/reader/id.go`** (the path-resolution function every
+handler uses to turn a book ID into a filesystem path): this is the most
+security-sensitive code in the feature. Any change needs
+`id_test.go` extended with the new case, not just the happy path — see the
+existing traversal/symlink/unknown-slug tests for the pattern to follow.
+
+**If you touch `cmd/sync.go`'s `sanitize()` or the platform slug list**: the
+reader's catalog (`internal/reader/catalog.go`) and ID resolution
+(`internal/reader/id.go`) both depend on that exact layout and need updating
+in lockstep — the slug allow-list in `id.go` is intentionally hardcoded, not
+derived, so a new platform doesn't silently become readable before its
+security implications are considered.
+
+---
+
 ## When to write an ADR
 
 Record a decision in [`docs/adr/`](adr/) when the approach isn't obvious, has

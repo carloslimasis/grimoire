@@ -30,6 +30,7 @@ for specific design decisions see the ADRs in [`docs/adr/`](adr/).
 12. [Filesystem layout](#12-filesystem-layout)
 13. [Data model](#13-data-model)
 14. [Cross-cutting decisions](#14-cross-cutting-decisions)
+15. [The web reader](#15-the-web-reader)
 
 ---
 
@@ -72,6 +73,8 @@ flowchart TB
         FS[("~/.config/grimoire<br/>config.toml + credentials.toml")]
         BOOKS[("~/Books/grimoire/{platform}<br/>files + .grimoire/ sidecars")]
         CHR["Chromium / Chrome<br/>(runtime dependency)"]
+        R["grimoire reader<br/>(optional, same binary,<br/>127.0.0.1 only)"]
+        BR(["Browser<br/>(reading UI)"])
     end
 
     User([User]) --> G
@@ -85,6 +88,10 @@ flowchart TB
     G <--> H
     G <--> L
     G --> N
+    User -.->|grimoire reader| R
+    R -->|read-only scan| BOOKS
+    R -.->|never touches| KC
+    BR <-->|127.0.0.1:8080| R
 ```
 
 **Key points:**
@@ -95,6 +102,10 @@ flowchart TB
 - Secrets go to the **OS keychain**; non-sensitive identifiers live in
   `credentials.toml` (mode `0600`). See
   [section 8](#8-credentials-keychain--toml).
+- The **web reader** is optional, off unless you run `grimoire reader` /
+  `docker compose up`, binds to `127.0.0.1` only, and only ever reads the
+  Library directory — it never opens `credentials.toml` or the keychain. See
+  [section 15](#15-the-web-reader).
 
 ---
 
@@ -114,6 +125,7 @@ flowchart TD
         cfg["config.go"]
         status["status.go"]
         doctor["doctor.go"]
+        readercmd["reader.go"]
     end
 
     subgraph internal["internal/ — domain logic"]
@@ -124,7 +136,10 @@ flowchart TD
         sidecar["sidecar<br/>(Edition metadata)"]
         notify["notify<br/>(post-sync summary)"]
         ui["ui<br/>(Lipgloss helpers)"]
+        reader["reader<br/>(catalog + progress + HTTP API)"]
     end
+
+    web["web/ — React + Tailwind frontend<br/>(built separately, embedded via<br/>the embedweb build tag)"]
 
     subgraph plats["internal/platform/&lt;name&gt; — one per store"]
         manning["manning"]
@@ -143,6 +158,9 @@ flowchart TD
     sync --> plats
     list --> plats
     doctor --> plats
+    readercmd --> reader
+    reader --> config
+    reader -.->|embeds, build tag only| web
 
     config --> secret
 
@@ -174,6 +192,12 @@ flowchart TD
   implementation.
 - **`download`, `ui`, `sidecar`, `notify`, `secret`** are leaf utilities, with no
   dependencies into the domain.
+- **`internal/reader` never depends on `internal/platform` or any
+  `internal/platform/<name>` package.** It only needs `config.LibraryDir` and
+  re-derives everything else (which books exist, their titles) by scanning
+  the filesystem — see [section 15](#15-the-web-reader). It also never
+  imports `internal/secret`: the reader has no reason to ever see a
+  credential.
 
 ---
 
@@ -631,6 +655,8 @@ flowchart TD
     subgraph Config["~/.config/grimoire/  (or the OS equivalent)"]
         cfg["config.toml<br/>(formats, library_dir, delay,<br/>edition_detection, update_policy, notifications)"]
         cred["credentials.toml (0600)<br/>(emails, order_keys)"]
+        rprog["reader-progress.json (0600)<br/>(reading position, opened/updated timestamps)"]
+        rcov["reader-covers/<br/>(cached EPUB cover images)"]
     end
 
     subgraph Keychain["OS Keychain — service 'grimoire'"]
@@ -656,7 +682,11 @@ The config and library directories resolve to the appropriate OS location:
 | **Library** | `~/Books/grimoire` | `~/Books/grimoire` | `C:\Users\<user>\Books\grimoire` |
 
 Within each platform the library is **flat** (`{title}.{ext}`), with the hidden
-`.grimoire/` only for platforms that track Edition.
+`.grimoire/` only for platforms that track Edition. The reader's own state
+(`reader-progress.json`, `reader-covers/`) lives in the **config** directory,
+never inside the Library — same separation
+[ADR-0002](adr/0002-sidecar-edition-metadata.md) draws for sidecars, kept
+consistent by [ADR-0003](adr/0003-reader-catalog-and-progress-storage.md).
 
 ---
 
@@ -744,6 +774,9 @@ mindmap
   [ADR-0001](adr/0001-hybrid-scraping-strategy.md).
 - Why JSON sidecars instead of a central index / mtime / xattr →
   [ADR-0002](adr/0002-sidecar-edition-metadata.md).
+- Why the reader scans on demand, stores progress as JSON, and stays
+  localhost-only with no auth →
+  [ADR-0003](adr/0003-reader-catalog-and-progress-storage.md).
 - Glossary of every domain term → [`CONTEXT.md`](../CONTEXT.md).
 - Code conventions, build/lint/test commands → [`CLAUDE.md`](../CLAUDE.md).
 - Planned features → [`docs/ROADMAP.md`](ROADMAP.md).
@@ -754,3 +787,135 @@ mindmap
 flowchart LR
     A["1. Create internal/platform/&lt;name&gt;<br/>implementing Platform"] --> B["2. Wire into<br/>cmd/sync.go buildPlatforms"] --> C["3. Add &lt;name&gt;_test.go<br/>via httptest.NewServer"] --> D["4. Document in CONTEXT.md<br/>+ ADR if non-obvious"]
 ```
+
+---
+
+## 15. The web reader
+
+An optional, localhost-only web UI (`grimoire reader` / `docker compose up`)
+that reads the same `library_dir` `sync` already populates, so EPUB/PDF books
+are readable without a third-party app. See
+[ADR-0003](adr/0003-reader-catalog-and-progress-storage.md) for the design
+rationale (including the explicit Calibre-Web comparison) behind every
+decision below.
+
+### 15.1 Catalog: on-demand scan, not a persisted index
+
+```mermaid
+flowchart TD
+    Start(["Server start, or POST /api/rescan"]) --> Scan["Scan(libraryDir)"]
+    Scan --> Loop{for each of the<br/>5 known platform slugs}
+    Loop --> RD["os.ReadDir(libraryDir/slug)"]
+    RD --> Filter["keep .epub / .pdf only<br/>(skip dirs incl. .grimoire/, skip .mobi)"]
+    Filter --> Title["recover title from filename<br/>(_ → space, best effort)"]
+    Title --> ID["Book.ID = slug/filename"]
+    ID --> Cache["cache []Book in memory<br/>behind sync.RWMutex"]
+```
+
+There is no catalog file on disk to go stale or get corrupted — the
+filesystem `grimoire sync` writes to is the only source of truth. A rescan is
+cheap enough at personal-library scale to run synchronously; no filesystem
+watcher is used (see ADR-0003's alternatives).
+
+### 15.2 Path resolution: the security-critical function
+
+Every handler that touches a file on disk — serving it, extracting a cover —
+goes through **one** function, `internal/reader/id.go`'s `resolvePath`.
+
+```mermaid
+flowchart TD
+    In(["id = 'slug/filename' from the URL"]) --> Split["split on first /"]
+    Split --> SlugCheck{slug in the fixed<br/>5-platform allow-list?}
+    SlugCheck -->|No| NF["404"]
+    SlugCheck -->|Yes| NameCheck{filename has no extra '/'<br/>AND ext in .epub/.pdf?}
+    NameCheck -->|No| NF
+    NameCheck -->|Yes| Join["filepath.Join(libraryDir, slug, filename)"]
+    Join --> Resolve["filepath.Abs + EvalSymlinks<br/>on both the candidate and libraryDir"]
+    Resolve --> Prefix{resolved path still<br/>inside libraryDir?}
+    Prefix -->|No| NF
+    Prefix -->|Yes| OK(["path is safe to open"])
+```
+
+Any failure at any step returns **404**, never 403 — the API never confirms
+or denies that a path *would* exist outside the library, it just behaves as
+if nothing is there. `id_test.go` drives this with adversarial cases
+(`../` traversal, unknown slugs, disallowed extensions, a symlink planted to
+escape `t.TempDir()`) — see [`docs/TESTING.md`](TESTING.md).
+
+### 15.3 HTTP API
+
+```mermaid
+flowchart LR
+    Mux["http.ServeMux"] --> Books["GET /api/books"]
+    Mux --> Book["GET /api/books/{id...}"]
+    Mux --> File["GET /api/books/file/{id...}<br/>http.ServeContent (Range support)"]
+    Mux --> Cover["GET /api/books/cover/{id...}<br/>EPUB: image or 404 · PDF: always 404"]
+    Mux --> Prog["PUT /api/books/progress/{id...}<br/>debounced from the reader UI"]
+    Mux --> Opened["POST /api/books/opened/{id...}<br/>fired once per page-open"]
+    Mux --> Rescan["POST /api/rescan"]
+    Mux --> Health["GET /healthz"]
+    Mux --> API404["/api/  (catch-all)<br/>http.NotFound"]
+    Mux --> SPA["/  (static UI, embedweb only)"]
+```
+
+Action keywords (`file`, `cover`, `progress`, `opened`) come **before** the
+`{id...}` wildcard, because Go's `net/http.ServeMux` requires a multi-segment
+wildcard to be the final path element — the ID contains `/` (`slug/filename`),
+so it has to be last.
+
+**The `/api/` catch-all matters for security, not just routing.**
+`ServeMux` cleans `..` out of request paths via redirect *before* matching a
+route; without an explicit `/api/` catch-all registered ahead of the bare
+`/` static-file route, a cleaned traversal attempt could fall through to the
+SPA handler instead of hitting `resolvePath`'s defenses. `static_test.go`
+has a regression test for exactly this, independent of the `embedweb` tag.
+
+### 15.4 Progress and covers
+
+Two independent stores, both under `config.Dir()` (never the Library
+directory):
+
+- **`reader-progress.json`** — one JSON file, loaded into memory at start,
+  rewritten atomically (temp + rename, [ADR-0002](adr/0002-sidecar-edition-metadata.md)'s
+  pattern) on every save. Tracks `Location` (CFI for EPUB, page number for
+  PDF) + `UpdatedAt` per book for "Continue reading", and a separate
+  `OpenedAt` for "Recently opened" — updated independently, since opening a
+  book doesn't imply reading progressed.
+- **`reader-covers/`** — EPUB covers only, extracted server-side
+  (`archive/zip` + `encoding/xml`, no new dependency) and cached to disk
+  keyed by the source file's mtime. PDFs never get a server-side cover
+  (`GET .../cover` always 404s for them) — the thumbnail is rendered
+  client-side instead, in the browser, and cached in IndexedDB. See
+  ADR-0003 for why: a real PDF rasterizer needs cgo or an external binary,
+  which would break the CLI's `CGO_ENABLED=0` single-binary build and behave
+  inconsistently between the native and Docker distribution paths.
+
+### 15.5 One binary, two build outputs
+
+```mermaid
+flowchart LR
+    subgraph NoTag["go build   (default — CLI only)"]
+        B1["grimoire<br/>no UI files embedded"]
+    end
+    subgraph Tag["go build -tags embedweb"]
+        B2["grimoire<br/>(same source)<br/>web/dist embedded via go:embed"]
+    end
+    Src["cmd/, internal/ — identical source"] --> B1
+    Src --> B2
+    WebBuild["web/dist<br/>(npm run build)"] -.->|must exist first| B2
+```
+
+`cmd/reader.go` is part of the same `main` package as every other command —
+there is no separate `reader` binary. `internal/reader/webdist/` holds the
+`//go:build embedweb` embed; without the tag, the package has no embedded
+files at all, so `grimoire reader` serves the API only and fails loudly
+rather than serving an empty UI. `make build` (the default binary,
+goreleaser build id `grimoire`) never carries the tag — size and behavior for
+CLI-only users are unchanged. `make reader` / the goreleaser build id
+`grimoire-reader` builds `web/dist` first, then compiles with the tag.
+
+Distribution: `grimoire reader` (native) or `docker compose up` (embeds the
+UI, binds `127.0.0.1:8080:8080`, mounts only the Library directory
+read-only — the config directory and its secrets never enter the container).
+A published `ghcr.io/carloslimasis/grimoire-reader` multi-arch image ships
+via the same goreleaser run that builds the CLI release.

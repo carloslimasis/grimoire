@@ -95,6 +95,30 @@ defer func() { *download.RetryDelay = old }()
 > The pointer exists because a setter function would show up as a test-only,
 > unreachable export to the `deadcode` analyzer; a `var` pointer doesn't.
 
+## Pattern 5 — the web reader (`internal/reader/`)
+
+Same rules apply — no network, no browser, no keychain — plus one addition:
+
+- **`catalog_test.go`** builds a fake library in `t.TempDir()` (platform
+  subdirs + `.epub`/`.pdf` files) and asserts `Scan()`'s output, rather than
+  pointing it at any real `library_dir`.
+- **`id_test.go`** is the security-critical one: valid IDs, `../` traversal
+  attempts, unknown platform slugs, extensions outside the `{.epub, .pdf}`
+  allow-list, and a symlink planted to escape `t.TempDir()`. Any change to
+  `resolvePath` needs a new adversarial case here, not just a happy-path one.
+- **`cover_test.go`** uses hand-built EPUB fixtures (a real zip with a
+  minimal OPF manifest) to cover: a declared cover extracts correctly, a
+  missing cover produces a clean "no cover" result (never an error), and the
+  disk cache invalidates when the source file's mtime changes.
+- **`server_test.go`** drives the HTTP layer via `httptest`, including the
+  negative case that matters most: a malicious ID returns 404 on both
+  `/file` and `/cover`, never a directory-escaping read.
+
+The `web/` frontend has no CI job in v1 — see
+[ADR-0003](adr/0003-reader-catalog-and-progress-storage.md) for why UI
+automation wasn't taken on for this feature; verify reader changes manually
+(`make reader`, open a real EPUB/PDF) before pushing.
+
 ## Coverage in CI
 
 CI runs the audit concerns on every PR as separate parallel jobs: the tests,

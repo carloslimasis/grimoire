@@ -29,7 +29,9 @@ Read in order as you need more detail:
 | `internal/platform/platform.go` | The `Platform` interface every store implements |
 | `internal/secret/` | OS keychain abstraction (with an in-memory implementation for tests) |
 | `internal/notify/` | Post-sync summary sent to an external channel |
+| `internal/reader/` | `grimoire reader` backend — catalog scan, progress store, cover cache, HTTP API (see ADR-0003) |
 | `internal/ui/` | Lipgloss output helpers |
+| `web/` | React + Tailwind frontend for the web reader, built separately (`make reader-web-build`) and optionally embedded via the `embedweb` build tag |
 
 ## Common commands
 
@@ -89,3 +91,7 @@ Full procedures in [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md):
 - **Add a new secret field** — add it to the struct in
   `internal/config/config.go`, append to `secretFields`, update the wizard in
   `cmd/config.go` and the docs.
+- **Work on the web reader** — backend lives in `internal/reader/`, frontend
+  in `web/`. `make reader` builds the frontend and runs the native binary;
+  `docker compose up` is the containerized path. See ADR-0003 for the design
+  rationale and `docs/CONTRIBUTING.md` for the day-to-day workflow.

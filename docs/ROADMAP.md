@@ -2,7 +2,7 @@
 
 Living roadmap for grimoire's evolution. Output of the grill-with-docs session on 2026-06-26.
 
-**Stance:** grimoire is OSS personal scratch-your-own-itch. Features are prioritised for the maintainer's own use first, not adoption metrics. Downstream workflow is *files just sit on disk* — no Calibre, no e-reader sync, no OPDS server.
+**Stance:** grimoire is OSS personal scratch-your-own-itch. Features are prioritised for the maintainer's own use first, not adoption metrics. Downloaded files remain plain files on disk — but grimoire now ships an optional, localhost-only, no-authentication **web reader** (`grimoire reader` / Docker) so those files are actually readable without third-party software. This is not a change of stance on Calibre integration, e-reader *sync*, or an OPDS server — those stay rejected below; a local reader for files grimoire already downloaded is a different thing.
 
 **Status legend:** ✅ decided · 🛠 implement next · 🔍 measure first · ⏸ deferred · ❌ rejected
 
@@ -65,6 +65,18 @@ Pain reported as "sync is noisy". The original hypothesis was Chromium boot outp
 **Actual source:** grimoire's own UI. `ui.Skip` printed one `– Title` line per already-downloaded book unconditionally (not gated behind `--verbose`, unlike `ui.Step`). On an unattended weekly sync (item 3) of a mature library, that's one line per book, every run, forever — the real "noise". `ui.SyncSummary` already rolls the count into a single `downloaded N skipped M` line, making the itemized listing redundant outside of active debugging.
 
 **Status:** complete. `ui.Skip` (`internal/ui/ui.go`) now checks `Verbose` the same way `ui.Step` does. Default `sync` output for a no-op run is now just the header and the summary line; `--verbose` still prints the per-book detail. Verified end-to-end against the real Pragprog library (all 6 files already on disk): default output dropped from 5 `–` lines to 0, `--verbose` output unchanged.
+
+### 9. Web reader ✅
+
+A localhost-only web UI (React + Tailwind) for browsing and reading the EPUB/PDF books grimoire has already synced, so they're actually readable without a Calibre-style third-party app. Preceded by an explicit comparison against just using Calibre-Web: rejected because it needs its own imported library (`metadata.db`) rather than reading grimoire's `library_dir` directly, and is a large GPLv3 dependency next to a minimalist Go binary.
+
+- **Catalog:** derived from the filesystem on each scan (`grimoire sync`'s output is the only source of truth), not a persisted index — see ADR-0003.
+- **Reading:** `react-reader`/epub.js for EPUB, `react-pdf`/pdf.js for PDF. Whole-book full-text search for both (epub.js has it built in; pdf.js needed a hand-rolled `getTextContent()` walk). Keyboard/swipe page navigation.
+- **Progress & covers:** reading position and EPUB cover images cached in `{config.Dir()}/reader-progress.json` / `reader-covers/` — the reader's own bookkeeping, kept out of the Library directory the sidecar ADR already reasoned about. PDF thumbnails render client-side instead (no server-side PDF rasterizer, to keep the CLI's single static `CGO_ENABLED=0` binary).
+- **Access:** binds `127.0.0.1` only, **no authentication** — a deliberate v1 boundary (see ADR-0003), not an oversight. Exposing it beyond localhost is a real security-posture change, not a config flag.
+- **Distribution:** `grimoire reader` (native, requires building the frontend first — `make reader`) or `docker compose up` (self-contained, embeds the built UI into the binary via `-tags embedweb`). A second goreleaser build id + a published `ghcr.io/carloslimasis/grimoire-reader` multi-arch image ship it without requiring a local Go/Node toolchain.
+
+**Status:** complete. See [ADR-0003](adr/0003-reader-catalog-and-progress-storage.md) for the catalog/progress-storage/localhost-only design rationale, and the README's ["Web reader"](../README.md#web-reader) section for setup.
 
 ---
 

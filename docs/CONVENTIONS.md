@@ -20,6 +20,7 @@ follow. This is the detailed breakdown of the "Conventions" section in
 7. [Browser platforms](#7-browser-platforms)
 8. [Terminal output](#8-terminal-output)
 9. [Lint and formatting](#9-lint-and-formatting)
+10. [Web reader](#10-web-reader)
 
 ---
 
@@ -142,6 +143,24 @@ hold two Rod browsers alive at once — they invalidate each other's session. Se
 - `make lint` runs `golangci-lint` via Docker (pinned version); `make fmt`
   formats; `make vuln` runs `govulncheck`; `make deadcode` finds dead code.
 - `//nolint` directives must name the linter and the reason (`nolintlint`).
+
+## 10. Web reader
+
+- All filesystem access in `internal/reader/` goes through
+  `resolvePath`/`id.go` — never build a path from a request-supplied ID any
+  other way. It allow-lists platform slugs, rejects nested separators and
+  extensions outside `{.epub, .pdf}`, and resolves symlinks before a
+  prefix-check against `library_dir`. See
+  [ADR-0003](adr/0003-reader-catalog-and-progress-storage.md).
+- Reader-owned state (`reader-progress.json`, `reader-covers/`) lives under
+  `config.Dir()`, not the Library directory — same separation the sidecar
+  ADR draws between grimoire's bookkeeping and the user's plain files.
+- Frontend code (`web/`) is TypeScript/React/Tailwind, type-checked via
+  `tsc --noEmit` (part of `npm run build`) — it isn't Go and isn't linted by
+  `golangci-lint`/`gosec`.
+- The `embedweb` build tag is the only thing separating the plain CLI build
+  from the UI-embedding build; don't add reader-only imports to code that
+  compiles without the tag.
 
 ---
 

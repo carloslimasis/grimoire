@@ -13,6 +13,7 @@ Built with Go and [Charmbracelet](https://github.com/charmbracelet) tools.
 - [Commands](#commands)
 - [Configuration](#configuration)
 - [Local library layout](#local-library-layout)
+- [Web reader](#web-reader)
 - [Platform notes](#platform-notes)
 - [Sync behaviour](#sync-behaviour)
 - [Caveats](#caveats)
@@ -429,6 +430,53 @@ cookie = "_session=abc123; csrf=xyz"
 └── leanpub/
     └── Example_Book.epub
 ```
+
+---
+
+## Web reader
+
+grimoire can also serve the books it has already downloaded in a small,
+self-contained web UI — no Calibre or other third-party reader needed. It's
+optional and off by default; the CLI/`sync` workflow above works exactly the
+same with or without it.
+
+```sh
+docker compose up      # builds and serves at http://127.0.0.1:8080
+```
+
+or natively, if you already have Go and Node:
+
+```sh
+make reader            # builds the frontend once, then `grimoire reader`
+```
+
+Either way, it binds to `127.0.0.1` only, with no authentication — this is a
+deliberate v1 boundary, not an oversight (see
+[ADR-0003](docs/adr/0003-reader-catalog-and-progress-storage.md)). Don't
+expose the port beyond localhost without adding real authentication first.
+
+**What it does:**
+
+- Renders your EPUB and PDF library as a grid with real cover thumbnails
+  (extracted from the EPUB itself; PDFs get a client-side thumbnail).
+- Reads EPUB (`react-reader`/epub.js) and PDF (`react-pdf`/pdf.js) in the
+  browser, with keyboard and swipe navigation.
+- Remembers your reading position per book and shows "Continue reading" and
+  "Recently opened" rails on the library page.
+- Full-text search inside a book, and a search/filter bar across the library.
+- Dark mode (`prefers-color-scheme` by default, toggle persists).
+
+**What it doesn't do:** it never touches `credentials.toml` or the OS
+keychain — the Docker container only mounts your library directory
+(read-only), not the config directory. It reads the same `library_dir` and
+`{platform}/{title}.{ext}` layout `sync` already produces; nothing new to
+configure. See [ADR-0003](docs/adr/0003-reader-catalog-and-progress-storage.md)
+for the full design rationale (catalog scanning, progress storage, and why
+localhost-only stays the boundary).
+
+Pre-built multi-arch images are published to
+`ghcr.io/carloslimasis/grimoire-reader` on each release; `docker-compose.yml`
+uses a local build by default.
 
 ---
 
