@@ -36,7 +36,7 @@ require-tool = @command -v $(1) >/dev/null || { echo "$(1) not found in PATH. Ru
 .PHONY: help build test test-v test-race cover lint vuln deadcode secrets workflows audit fmt tidy \
 	tools install-govulncheck install-deadcode install-goreleaser install-gitleaks install-actionlint \
 	clean install run snapshot build-snapshot release-check \
-	reader-web-install reader-web-build reader docker-reader-build docker-reader-up docker-reader-down
+	reader-web-install reader-web-build reader-web-embed reader docker-reader-build docker-reader-up docker-reader-down
 
 help:
 	@echo "Targets:"
@@ -183,9 +183,17 @@ reader-web-install:
 reader-web-build: reader-web-install
 	cd web && npm run build
 
-reader: reader-web-build
+# Copies web/dist into internal/reader/webdist/dist — the fixed path
+# //go:embed all:dist in that package actually reads (go:embed paths are
+# relative to the embedding package, not the repo root) — without
+# disturbing the committed .gitkeep placeholder there. Used by both the
+# `reader` target below and goreleaser's before.hooks (a release build
+# needs the same preparation before compiling the grimoire-reader binary).
+reader-web-embed: reader-web-build
 	find internal/reader/webdist/dist -mindepth 1 -not -name .gitkeep -delete
 	cp -r web/dist/. internal/reader/webdist/dist/
+
+reader: reader-web-embed
 	go build -tags embedweb $(LDFLAGS) -o $(BINARY)-reader .
 
 docker-reader-build:

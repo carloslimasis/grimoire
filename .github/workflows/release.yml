@@ -43,6 +43,7 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: write # goreleaser-action needs this to publish the GitHub Release
+      packages: write # ...and this to push the reader image to ghcr.io
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -52,6 +53,35 @@ jobs:
 
       - name: Install Go (via mise)
         uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+
+      # Not in mise.toml: only this one job needs it (before.hooks runs `make
+      # reader-web-embed`, which builds web/), and every other job would pay
+      # the install cost for nothing if it were a shared tool. Version
+      # matches web/package.json's Node.js engine expectations.
+      - name: Install Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+
+      # Needed to build+push the linux/arm64 reader image from this amd64
+      # runner — the dockers: pipe below just COPYs an already cross-compiled
+      # static binary (no compilation happens inside the Docker build), but
+      # Docker still needs a foreign-platform-capable builder to produce and
+      # push that image at all.
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+        with:
+          platforms: arm64
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Run GoReleaser
         uses: goreleaser/goreleaser-action@f06c13b6b1a9625abc9e6e439d9c05a8f2190e94 # v7
