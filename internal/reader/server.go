@@ -138,6 +138,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /healthz", s.handleHealthz)
 	mux.HandleFunc("GET /api/books", s.handleListBooks)
 	mux.HandleFunc("GET /api/books/file/{id...}", s.handleGetFile)
+	mux.HandleFunc("GET /api/books/cover/{id...}", s.handleGetCover)
 	mux.HandleFunc("PUT /api/books/progress/{id...}", s.handlePutProgress)
 	mux.HandleFunc("POST /api/books/opened/{id...}", s.handlePostOpened)
 	mux.HandleFunc("GET /api/books/{id...}", s.handleGetBook)
@@ -215,6 +216,28 @@ func (s *Server) handleGetFile(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.ServeFile(w, r, path)
+}
+
+// handleGetCover serves a book's cover image. EPUB covers are extracted
+// (and cached) server-side; PDFs always 404 here — see cover.go's coverFor
+// and docs/adr/0003 for why PDF thumbnails are generated client-side
+// instead.
+func (s *Server) handleGetCover(w http.ResponseWriter, r *http.Request) {
+	book, ok := s.findBook(r.PathValue("id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	data, contentType, err := s.coverFor(book)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	// The cache key already encodes the book's mtime, so a re-download
+	// naturally produces a new URL-equivalent lookup — safe to cache long.
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	_, _ = w.Write(data)
 }
 
 func (s *Server) handleRescan(w http.ResponseWriter, r *http.Request) {
