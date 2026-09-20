@@ -1,0 +1,53 @@
+import type { BookWithProgress } from "../types";
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, init);
+  if (!res.ok) {
+    throw new Error(`${init?.method ?? "GET"} ${path} failed: ${res.status}`);
+  }
+  if (res.status === 204) {
+    return undefined as T;
+  }
+  return (await res.json()) as T;
+}
+
+// Book IDs are "{platform-slug}/{filename}" (internal/reader/catalog.go).
+// Encode each segment on its own so the "/" between them survives as a
+// literal path separator — that's what the Go server's {id...} wildcard
+// route expects — while anything unusual inside the filename itself
+// (spaces, unicode, "#", "?") is still safely percent-encoded.
+function encodeBookID(id: string): string {
+  return id.split("/").map(encodeURIComponent).join("/");
+}
+
+export function listBooks(): Promise<BookWithProgress[]> {
+  return request<BookWithProgress[]>("/api/books");
+}
+
+export function getBook(id: string): Promise<BookWithProgress> {
+  return request<BookWithProgress>(`/api/books/${encodeBookID(id)}`);
+}
+
+export function fileURL(id: string): string {
+  return `/api/books/file/${encodeBookID(id)}`;
+}
+
+export function coverURL(id: string): string {
+  return `/api/books/cover/${encodeBookID(id)}`;
+}
+
+export function saveProgress(id: string, location: string): Promise<void> {
+  return request<void>(`/api/books/progress/${encodeBookID(id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ location }),
+  });
+}
+
+export function markOpened(id: string): Promise<void> {
+  return request<void>(`/api/books/opened/${encodeBookID(id)}`, { method: "POST" });
+}
+
+export function rescanLibrary(): Promise<{ books: number }> {
+  return request<{ books: number }>("/api/rescan", { method: "POST" });
+}

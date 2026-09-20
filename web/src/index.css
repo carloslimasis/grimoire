@@ -1,0 +1,6 @@
+@import "tailwindcss";
+
+/* Class-based dark mode (toggled by useDarkMode on <html>), rather than
+   Tailwind v4's default media-query-only `dark:` variant — see
+   src/hooks/useDarkMode.ts. */
+@custom-variant dark (&:where(.dark, .dark *));
