@@ -37,7 +37,7 @@ func runReader(_ *cobra.Command, _ []string) error {
 		return err
 	}
 
-	srv, err := reader.NewServer(cfg.LibraryDir)
+	srv, err := reader.NewServer(cfg.LibraryDir, config.Dir())
 	if err != nil {
 		return fmt.Errorf("starting reader: %w", err)
 	}
