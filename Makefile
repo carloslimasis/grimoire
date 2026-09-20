@@ -35,7 +35,8 @@ require-tool = @command -v $(1) >/dev/null || { echo "$(1) not found in PATH. Ru
 
 .PHONY: help build test test-v test-race cover lint vuln deadcode secrets workflows audit fmt tidy \
 	tools install-govulncheck install-deadcode install-goreleaser install-gitleaks install-actionlint \
-	clean install run snapshot build-snapshot release-check
+	clean install run snapshot build-snapshot release-check \
+	reader-web-install reader-web-build reader docker-reader-build docker-reader-up docker-reader-down
 
 help:
 	@echo "Targets:"
@@ -59,6 +60,14 @@ help:
 	@echo "  clean     - remove build artifacts"
 	@echo "  install   - go install . into \$$GOBIN / \$$GOPATH/bin"
 	@echo "  run ARGS= - go run . with optional ARGS"
+	@echo ""
+	@echo "Web reader:"
+	@echo "  reader-web-install - npm ci in web/"
+	@echo "  reader-web-build   - build web/ into web/dist (implies reader-web-install)"
+	@echo "  reader             - native grimoire binary with the UI embedded (-tags embedweb)"
+	@echo "  docker-reader-build - build the reader Docker image"
+	@echo "  docker-reader-up    - docker compose up --build (127.0.0.1:8080)"
+	@echo "  docker-reader-down  - docker compose down"
 
 build:
 	go build $(LDFLAGS) -o $(BINARY) .
@@ -159,9 +168,46 @@ release-check:
 	$(call require-tool,goreleaser)
 	goreleaser check
 
+# --- Web reader ---------------------------------------------------------
+# The frontend (web/) is a separate Node/Vite project, deliberately outside
+# internal/ so `go build ./...`, `deadcode ./...`, and goreleaser's own
+# `go mod tidy` step never have to know it exists. These targets are the
+# only place the two toolchains meet: reader-web-build compiles web/ to
+# web/dist, then `reader` copies that into internal/reader/webdist/dist
+# (the fixed path //go:embed all:dist in that package actually reads) and
+# builds the Go binary with the "embedweb" tag. See docs/adr/0003.
+reader-web-install:
+	$(call require-tool,npm)
+	cd web && npm ci
+
+reader-web-build: reader-web-install
+	cd web && npm run build
+
+reader: reader-web-build
+	find internal/reader/webdist/dist -mindepth 1 -not -name .gitkeep -delete
+	cp -r web/dist/. internal/reader/webdist/dist/
+	go build -tags embedweb $(LDFLAGS) -o $(BINARY)-reader .
+
+docker-reader-build:
+	$(call require-tool,docker)
+	docker build -t grimoire-reader:local .
+
+# Binds 127.0.0.1:8080 only (see docker-compose.yml) — no auth, meant for a
+# single user on their own machine. See README's "Web reader" section.
+docker-reader-up:
+	$(call require-tool,docker)
+	docker compose up --build
+
+docker-reader-down:
+	$(call require-tool,docker)
+	docker compose down
+
 clean:
-	rm -f $(BINARY) coverage.out
-	rm -rf dist/
+	rm -f $(BINARY) $(BINARY)-reader coverage.out
+	rm -rf dist/ web/dist/
+	@# .gitkeep is kept — //go:embed needs the directory non-empty even
+	@# before a real build.
+	find internal/reader/webdist/dist -mindepth 1 -not -name .gitkeep -delete
 
 install:
 	go install $(LDFLAGS) .

@@ -3,6 +3,7 @@ package cmd
 import (
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/carloslimasis/grimoire/internal/config"
@@ -37,13 +38,24 @@ func runReader(_ *cobra.Command, _ []string) error {
 		return err
 	}
 
-	srv, err := reader.NewServer(cfg.LibraryDir, config.Dir())
+	// The Docker image never mounts credentials.toml/config.toml (deliberately
+	// — see docker-compose.yml and the README's "Web reader" section), so
+	// there's no config.toml for cfg.LibraryDir to come from there. This env
+	// var is how the container tells the server where its read-only library
+	// mount actually is; the native (non-Docker) path leaves it unset and
+	// just uses the configured/default library_dir as normal.
+	libraryDir := cfg.LibraryDir
+	if envDir := os.Getenv("GRIMOIRE_LIBRARY_DIR"); envDir != "" {
+		libraryDir = envDir
+	}
+
+	srv, err := reader.NewServer(libraryDir, config.Dir())
 	if err != nil {
 		return fmt.Errorf("starting reader: %w", err)
 	}
 
 	ui.Header("grimoire reader")
-	fmt.Printf("  Library dir:  %s\n", cfg.LibraryDir)
+	fmt.Printf("  Library dir:  %s\n", libraryDir)
 	fmt.Printf("  Listening on: http://%s\n", readerAddr)
 	fmt.Println()
 

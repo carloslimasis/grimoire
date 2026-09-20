@@ -215,6 +215,23 @@ jobs:
       - name: Lint workflows
         run: make workflows
 
+  # Smoke-tests the multi-stage Dockerfile (web/ build -> Go build with the
+  # UI embedded -> distroless runtime) on every PR, catching a broken
+  # frontend build or embed step before it only shows up at release time.
+  # No push, no registry — see docs/adr/0003 and .goreleaser.yaml for the
+  # separate, later decision of whether/how to publish this image.
+  docker-smoke:
+    name: docker-smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
+
+      - name: Build reader image
+        run: docker build -t grimoire-reader:ci .
+
   release-check:
     name: release-check
     runs-on: ubuntu-latest

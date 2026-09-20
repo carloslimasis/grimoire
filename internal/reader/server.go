@@ -143,6 +143,19 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/books/opened/{id...}", s.handlePostOpened)
 	mux.HandleFunc("GET /api/books/{id...}", s.handleGetBook)
 	mux.HandleFunc("POST /api/rescan", s.handleRescan)
+	// A catch-all specifically for the /api/ subtree, registered *before*
+	// the bare "/" SPA fallback below. Without it, any /api/... request
+	// that doesn't match one of the exact patterns above — including one
+	// net/http's own mux redirected here after cleaning a ".." out of the
+	// path (e.g. .../file/manning/../../../etc/passwd cleans to
+	// /api/etc/passwd, which matches none of the book routes) — would fall
+	// through to the SPA handler and get served index.html with a 200
+	// instead of a 404. Go's mux picks the most specific matching pattern,
+	// and "/api/" is more specific than "/" but less specific than any of
+	// the concrete api routes above, so this only ever catches the
+	// otherwise-unmatched case.
+	mux.HandleFunc("/api/", http.NotFound)
+	mux.Handle("/", staticHandler())
 	return mux
 }
 

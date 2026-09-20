@@ -1,0 +1,7 @@
+This directory holds a copy of web/dist (the built frontend), placed here
+by `make reader`'s build step before `go build -tags embedweb` runs — see
+../webdist.go. This placeholder file is the only thing committed here so
+that `//go:embed all:dist` has something to embed even before the
+frontend has ever been built; a real build overwrites everything else in
+this directory (but never this file, so the directory itself is never
+truly empty).

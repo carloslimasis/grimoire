@@ -26,6 +26,17 @@ import { searchPdf } from "../lib/pdfSearch";
 // identically in both dev and build.
 pdfjs.GlobalWorkerOptions.workerSrc = pdfWorkerSrc;
 
+// Points pdf.js at the cmaps/standard-fonts vite.config.ts copies into the
+// build (react-pdf's documented "Support for cMaps" recipe) — without
+// this, PDFs with non-Latin/CJK text or certain embedded fonts render
+// incorrectly or throw. Defined outside the component: react-pdf's own
+// docs warn that recreating this object every render defeats its
+// <Document> memoization and reloads the file needlessly.
+const DOCUMENT_OPTIONS = {
+  cMapUrl: "/cmaps/",
+  standardFontDataUrl: "/standard_fonts/",
+};
+
 const SAVE_DEBOUNCE_MS = 1000;
 
 export default function PdfReaderPage() {
@@ -149,6 +160,7 @@ export default function PdfReaderPage() {
         {ready && (
           <Document
             file={fileURL(id)}
+            options={DOCUMENT_OPTIONS}
             onLoadSuccess={(doc) => {
               docRef.current = doc;
               setNumPages(doc.numPages);
