@@ -15,11 +15,19 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # The four audit concerns run as independent parallel jobs rather than one
-  # serial `make audit`. Two reasons: wall-clock time (they run concurrently),
-  # and full feedback — `make audit` stops at the first failing target, so a
+  # The backend's audit concerns (test, lint, vuln, deadcode, secrets,
+  # workflows) run as independent parallel jobs rather than one serial
+  # `make audit`. Two reasons: wall-clock time (they run concurrently), and
+  # full feedback — `make audit` stops at the first failing target, so a
   # broken test would hide lint/vuln/deadcode results until the next push.
   # `make audit` stays as the one-command local convenience.
+  #
+  # The frontend (web/) mirrors the same concerns as its own parallel jobs
+  # (frontend-test, frontend-lint, frontend-vuln, frontend-deadcode,
+  # frontend-e2e) — secrets/workflows below already cover web/ too, since
+  # gitleaks scans the whole tree and actionlint only concerns the workflow
+  # files themselves. `make reader-web-audit` is the local equivalent for
+  # everything except e2e; `make reader-web-e2e` runs that separately.
   test:
     name: test
     runs-on: ubuntu-latest
@@ -144,6 +152,146 @@ jobs:
 
       - name: Dead code scan
         run: make deadcode
+
+  frontend-test:
+    name: frontend-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
+
+      - name: Install Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: cd web && npm ci
+
+      - name: Unit tests
+        run: cd web && npm run test
+
+  frontend-lint:
+    name: frontend-lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
+
+      - name: Install Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: cd web && npm ci
+
+      - name: Typecheck
+        run: cd web && npm run typecheck
+
+      - name: Lint (Biome)
+        run: cd web && npm run lint
+
+  frontend-vuln:
+    name: frontend-vuln
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
+
+      - name: Install Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: cd web && npm ci
+
+      # --omit=dev: the only current findings live in a dev-time build
+      # tool's dependency chain, not anything shipped to the browser bundle
+      # — see the Makefile's reader-web-vuln target for the full rationale.
+      - name: Vuln scan (npm audit)
+        run: cd web && npm audit --audit-level=high --omit=dev
+
+  frontend-deadcode:
+    name: frontend-deadcode
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
+
+      - name: Install Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: cd web && npm ci
+
+      - name: Dead code scan (knip)
+        run: cd web && npm run deadcode
+
+  # Builds the real `-tags embedweb` binary (needs Go too, unlike the other
+  # frontend-* jobs above) and runs Playwright against it with real
+  # programmatically-built EPUB/PDF fixtures — see docs/TESTING.md Pattern 6.
+  frontend-e2e:
+    name: frontend-e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      GOBIN: ${{ github.workspace }}/.gobin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
+
+      - name: Install Go (via mise)
+        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+
+      - name: Install Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: cd web && npm ci
+
+      - name: Install Playwright's Chromium
+        run: cd web && npm run e2e:install
+
+      - name: Build the reader binary (-tags embedweb)
+        run: make reader
+
+      - name: E2E tests
+        run: cd web && GRIMOIRE_READER_BIN=${{ github.workspace }}/grimoire-reader npm run e2e
 
   secrets:
     name: secrets

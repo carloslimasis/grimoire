@@ -36,7 +36,9 @@ require-tool = @command -v $(1) >/dev/null || { echo "$(1) not found in PATH. Ru
 .PHONY: help build test test-v test-race cover lint vuln deadcode secrets workflows audit fmt tidy \
 	tools install-govulncheck install-deadcode install-goreleaser install-gitleaks install-actionlint \
 	clean install run snapshot build-snapshot release-check \
-	reader-web-install reader-web-build reader-web-embed reader docker-reader-build docker-reader-up docker-reader-down
+	reader-web-install reader-web-build reader-web-embed reader docker-reader-build docker-reader-up docker-reader-down \
+	reader-web-test reader-web-typecheck reader-web-lint reader-web-vuln reader-web-deadcode \
+	reader-web-e2e-install reader-web-e2e reader-web-audit
 
 help:
 	@echo "Targets:"
@@ -62,12 +64,20 @@ help:
 	@echo "  run ARGS= - go run . with optional ARGS"
 	@echo ""
 	@echo "Web reader:"
-	@echo "  reader-web-install - npm ci in web/"
-	@echo "  reader-web-build   - build web/ into web/dist (implies reader-web-install)"
-	@echo "  reader             - native grimoire binary with the UI embedded (-tags embedweb)"
-	@echo "  docker-reader-build - build the reader Docker image"
-	@echo "  docker-reader-up    - docker compose up --build (127.0.0.1:8080)"
-	@echo "  docker-reader-down  - docker compose down"
+	@echo "  reader-web-install   - npm ci in web/"
+	@echo "  reader-web-build     - build web/ into web/dist (implies reader-web-install)"
+	@echo "  reader               - native grimoire binary with the UI embedded (-tags embedweb)"
+	@echo "  reader-web-test      - npm test (Vitest unit tests)"
+	@echo "  reader-web-typecheck - npm run typecheck (tsc --noEmit)"
+	@echo "  reader-web-lint      - npm run lint (Biome)"
+	@echo "  reader-web-vuln      - npm audit (CVE scan of production deps)"
+	@echo "  reader-web-deadcode  - npm run deadcode (knip)"
+	@echo "  reader-web-e2e-install - install Playwright's Chromium"
+	@echo "  reader-web-e2e       - build the reader binary + fixtures, run Playwright e2e"
+	@echo "  reader-web-audit     - typecheck + lint + vuln + deadcode + test (no e2e)"
+	@echo "  docker-reader-build  - build the reader Docker image"
+	@echo "  docker-reader-up     - docker compose up --build (127.0.0.1:8080)"
+	@echo "  docker-reader-down   - docker compose down"
 
 build:
 	go build $(LDFLAGS) -o $(BINARY) .
@@ -209,6 +219,41 @@ docker-reader-up:
 docker-reader-down:
 	$(call require-tool,docker)
 	docker compose down
+
+reader-web-test: reader-web-install
+	cd web && npm test
+
+reader-web-typecheck: reader-web-install
+	cd web && npm run typecheck
+
+reader-web-lint: reader-web-install
+	cd web && npm run lint
+
+# --omit=dev: the only current findings live in vite-plugin-static-copy's
+# dev-time dependency chain (chokidar/braces), a build tool that never ships
+# to the browser bundle or runs on untrusted input — not something a gate on
+# every PR should block on until upstream ships a fix. Production
+# dependencies (what actually reaches end users) are still fully scanned.
+reader-web-vuln: reader-web-install
+	cd web && npm audit --audit-level=high --omit=dev
+
+reader-web-deadcode: reader-web-install
+	cd web && npm run deadcode
+
+reader-web-e2e-install:
+	$(call require-tool,npm)
+	cd web && npm run e2e:install
+
+# Builds the real `-tags embedweb` binary and real EPUB/PDF fixtures, then
+# runs the Playwright suite against them — see docs/TESTING.md Pattern 6 for
+# why this exercises the actual shipped artifact rather than a dev server or
+# a mock. Needs a browser installed first (reader-web-e2e-install).
+reader-web-e2e: reader
+	cd web && GRIMOIRE_READER_BIN=$(CURDIR)/$(BINARY)-reader npm run e2e
+
+# Everything except e2e, which needs a browser install and the compiled
+# binary and is too slow/heavy for a "run everything quickly" target.
+reader-web-audit: reader-web-typecheck reader-web-lint reader-web-vuln reader-web-deadcode reader-web-test
 
 clean:
 	rm -f $(BINARY) $(BINARY)-reader coverage.out
