@@ -2,15 +2,17 @@
 
 How grimoire is tested and which rules every new test must respect. Detailed
 breakdown of the "no browser, no keychain, no network in tests" rule from
-[`CLAUDE.md`](../CLAUDE.md).
+[`CLAUDE.md`](../CLAUDE.md) — that rule governs the Go test suite; see
+[Pattern 6](#pattern-6--the-frontend-web) for where and why the frontend's
+own e2e layer deliberately departs from it.
 
 ---
 
 ## Philosophy
 
-**No test touches the network, the browser, or the OS keychain.** Tests must be
-fast, deterministic, and runnable on any machine (including headless CI, where
-there is no guaranteed Secret Service or Chromium). Instead we use:
+**No Go test touches the network, the browser, or the OS keychain.** Tests
+must be fast, deterministic, and runnable on any machine (including headless
+CI, where there is no guaranteed Secret Service or Chromium). Instead we use:
 
 | Real resource | Test substitute |
 |---|---|
@@ -114,17 +116,62 @@ Same rules apply — no network, no browser, no keychain — plus one addition:
   negative case that matters most: a malicious ID returns 404 on both
   `/file` and `/cover`, never a directory-escaping read.
 
-The `web/` frontend has no CI job in v1 — see
-[ADR-0003](adr/0003-reader-catalog-and-progress-storage.md) for why UI
-automation wasn't taken on for this feature; verify reader changes manually
-(`make reader`, open a real EPUB/PDF) before pushing.
+## Pattern 6 — the frontend (`web/`)
+
+The frontend has its own test layers, run by its own tools rather than
+`go test` — see `web/src/setupTests.ts` and `web/e2e/` for the actual setup.
+
+- **Unit tests** (`web/src/**/*.test.{ts,tsx}`, run with `npm test` →
+  Vitest + `@testing-library/react`, jsdom environment): pure logic
+  (`lib/relativeTime.test.ts`, `lib/coverPlaceholder.test.ts`,
+  `routes.test.ts`, `api/client.test.ts`), hooks (`useDarkMode.test.ts`,
+  `useFirstRun.test.ts`, `useKeyboardNav.test.ts`, `useSwipe.test.ts`),
+  and component behavior (`BookCard.test.tsx`'s three cover states —
+  real EPUB cover, PDF thumbnail, gradient placeholder — and its badges;
+  `FilterBar`/`SearchBar`/`LibraryGrid`). `setupTests.ts` stubs
+  `matchMedia`/`IntersectionObserver` (jsdom has neither) and calls
+  Testing Library's `cleanup()` after every test — without it, one test's
+  rendered DOM leaks into the next and produces "found multiple elements"
+  failures that have nothing to do with the code under test.
+- **E2E tests** (`web/e2e/*.spec.ts`, run with `npm run e2e` → Playwright):
+  the one place this project deliberately *does* use a real browser and a
+  real network call in a test — by design, not an exception to the rule
+  above, since browser/network behavior is exactly what e2e exists to
+  cover. `web/e2e/build-fixtures.ts` builds a small real EPUB (zip, same
+  `writeTestEPUB`-style approach as `cover_test.go`, just in TypeScript)
+  and a real PDF (`pdf-lib`) into `web/e2e/.fixtures/`, matching this
+  project's own "build fixtures, don't commit binary blobs" convention.
+  `playwright.config.ts`'s `webServer` then launches the **actual compiled
+  `-tags embedweb` binary** against that fixture library — not a mock
+  server, not `vite preview` fronting a separately-run backend — so a
+  passing suite means the real shipped artifact works. Tests share that one
+  running server (`workers: 1`, see the config for why: server-side
+  `reader-progress.json` state would otherwise race between tests), and
+  locators are scoped to specific regions (e.g. `getByRole("region", {
+  name: "All books" })`) where a book can legitimately also appear in the
+  "Continue reading"/"Recently opened" carousels above it.
+- **Lint/typecheck/deadcode** (`npm run lint` → Biome, `npm run typecheck`
+  → `tsc --noEmit`, `npm run deadcode` → knip): the frontend's equivalents
+  of `golangci-lint`/`deadcode`, one tool per concern rather than a single
+  combined command, mirroring how the backend's own checks are separate
+  Makefile targets.
+
+`make reader-web-audit` is the local one-command equivalent for everything
+except e2e (typecheck + lint + vuln + deadcode + test); `make reader-web-e2e`
+builds the real binary and fixtures and runs Playwright separately, since it
+needs a browser install and is slower. See the Makefile's own `help` output
+for the full list.
 
 ## Coverage in CI
 
-CI runs the audit concerns on every PR as separate parallel jobs: the tests,
-`golangci-lint` (with `gosec`), `govulncheck`, `deadcode`, `gitleaks`, and
-`actionlint`, plus a GoReleaser config check. `make audit` is the local
-equivalent. **Don't merge with CI red.**
+CI runs the audit concerns on every PR as separate parallel jobs — for the
+backend: the tests, `golangci-lint` (with `gosec`), `govulncheck`,
+`deadcode`, `gitleaks`, and `actionlint`, plus a GoReleaser config check;
+for the frontend: `frontend-test`, `frontend-lint`, `frontend-vuln`,
+`frontend-deadcode`, and `frontend-e2e` (secrets/workflows already cover
+`web/` too — gitleaks scans the whole tree, actionlint only concerns the
+workflow files themselves). `make audit` / `make reader-web-audit` are the
+local equivalents. **Don't merge with CI red.**
 
 ---
 

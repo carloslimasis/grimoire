@@ -103,6 +103,25 @@ Docker is the containerized path (`docker compose up` / `make docker-reader-up`)
 and always builds the frontend and embeds it — see `Dockerfile` and
 `docker-compose.yml`.
 
+**Testing/lint/e2e for `web/`** — see
+[`docs/TESTING.md` Pattern 6](TESTING.md#pattern-6--the-frontend-web) for
+what each layer covers and why. Day to day:
+
+```sh
+cd web
+npm test            # Vitest unit tests
+npm run typecheck    # tsc --noEmit
+npm run lint         # Biome (lint + format check)
+npm run deadcode      # knip
+npm run e2e:install   # one-time: installs Playwright's Chromium
+npm run e2e           # builds fixtures, runs Playwright against a real built binary
+```
+
+Or via the Makefile from the repo root: `make reader-web-audit` runs
+typecheck + lint + vuln + deadcode + test in one go; `make reader-web-e2e`
+builds the real `-tags embedweb` binary and runs the Playwright suite
+against it separately (needs a browser install first).
+
 **If you touch `internal/reader/id.go`** (the path-resolution function every
 handler uses to turn a book ID into a filesystem path): this is the most
 security-sensitive code in the feature. Any change needs

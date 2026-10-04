@@ -48,10 +48,19 @@ Read in order as you need more detail:
 | Release config check | `make release-check` (validate) / `make build-snapshot` (cross-build smoke) |
 | Install dev tools | `make tools` (govulncheck, deadcode, goreleaser, gitleaks, actionlint — pinned versions; golangci-lint runs via Docker) |
 | Format | `make fmt` |
+| Frontend tests | `make reader-web-test` (Vitest unit tests) |
+| Frontend lint/typecheck | `make reader-web-lint` (Biome) / `make reader-web-typecheck` (`tsc --noEmit`) |
+| Frontend vuln/dead code | `make reader-web-vuln` (`npm audit`) / `make reader-web-deadcode` (knip) |
+| Frontend all-in-one | `make reader-web-audit` (typecheck + lint + vuln + deadcode + test, no e2e) |
+| Frontend e2e | `make reader-web-e2e` (builds the real `-tags embedweb` binary + fixtures, runs Playwright) |
 
-CI runs the six audit concerns (test, lint, vuln, deadcode, secrets, workflows)
-as **separate parallel jobs** plus a `release-check` job on every PR — `make
-audit` is the local one-command equivalent. Don't merge red.
+CI runs the six backend audit concerns (test, lint, vuln, deadcode, secrets,
+workflows) as **separate parallel jobs**, plus five mirrored frontend jobs
+(`frontend-test`, `frontend-lint`, `frontend-vuln`, `frontend-deadcode`,
+`frontend-e2e` — secrets/workflows already cover `web/` too), plus a
+`release-check` job, on every PR — `make audit` / `make reader-web-audit`
+are the local one-command equivalents (reader-web-audit excludes e2e; run
+`make reader-web-e2e` separately). Don't merge red.
 
 **Security guardrails.** `gosec` runs inside `make lint` (security static
 analysis — hardcoded creds, weak crypto, subprocess, file perms), `gitleaks`
@@ -93,5 +102,8 @@ Full procedures in [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md):
   `cmd/config.go` and the docs.
 - **Work on the web reader** — backend lives in `internal/reader/`, frontend
   in `web/`. `make reader` builds the frontend and runs the native binary;
-  `docker compose up` is the containerized path. See ADR-0003 for the design
-  rationale and `docs/CONTRIBUTING.md` for the day-to-day workflow.
+  `docker compose up` is the containerized path. `make reader-web-audit` /
+  `make reader-web-e2e` run the frontend's tests (see
+  [`docs/TESTING.md` Pattern 6](docs/TESTING.md#pattern-6--the-frontend-web)).
+  See ADR-0003 for the design rationale and `docs/CONTRIBUTING.md` for the
+  day-to-day workflow.
