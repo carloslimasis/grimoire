@@ -1,0 +1,33 @@
+# One-command way to run grimoire's web reader against your existing
+# library: `docker compose up --build`. See the README's "Web reader"
+# section and docs/adr/0003 for the design behind these choices.
+services:
+  reader:
+    build: .
+    ports:
+      # 127.0.0.1 only — the reader has no authentication and is meant for
+      # a single user on their own machine. Do not change this to expose
+      # it on your network without adding your own auth/reverse-proxy
+      # layer in front of it first.
+      - "127.0.0.1:8080:8080"
+    volumes:
+      # Read-only: even a bug in the server's own path-traversal checks
+      # (internal/reader/id.go) can't turn into a write into your library.
+      # Defaults to grimoire's own default library location; if you've set
+      # a custom library_dir in your config.toml, export
+      # GRIMOIRE_LIBRARY_DIR to point here instead before running this.
+      - ${GRIMOIRE_LIBRARY_DIR:-~/Books/grimoire}:/library:ro
+      # Reading progress and the EPUB cover cache (internal/reader/progress.go,
+      # cover.go) live here — a named volume so they survive
+      # `docker compose down`/image rebuilds, not just container restarts.
+      # This directory never sees credentials.toml/config.toml: those simply
+      # aren't mounted into the container at all (see GRIMOIRE_LIBRARY_DIR
+      # above), so there's nothing secret in this volume to worry about.
+      - reader-config:/config
+    environment:
+      - GRIMOIRE_LIBRARY_DIR=/library
+      - XDG_CONFIG_HOME=/config
+    restart: unless-stopped
+
+volumes:
+  reader-config:

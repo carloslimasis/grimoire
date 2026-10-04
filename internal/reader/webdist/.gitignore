@@ -1,0 +1,5 @@
+# dist/ here is a copy of web/dist placed by `make reader`'s build step,
+# not source — everything except the placeholder that keeps go:embed
+# happy on a fresh checkout is gitignored. See webdist.go.
+dist/*
+!dist/.gitkeep

@@ -1,8 +1,10 @@
 name: Vuln scan (scheduled)
 
 # CVEs surface in dependencies with no change to our code, so the PR-time vuln
-# job in ci.yml isn't enough — this re-scans the default branch on a schedule
-# to catch newly-disclosed vulnerabilities in already-merged code.
+# jobs in ci.yml (vuln for the Go backend, frontend-vuln for web/) aren't
+# enough on their own — this re-scans the default branch on a schedule to
+# catch newly-disclosed vulnerabilities in already-merged code, for both
+# toolchains.
 on:
   schedule:
     - cron: "0 6 * * 1" # Mondays 06:00 UTC
@@ -44,3 +46,26 @@ jobs:
 
       - name: Vuln scan
         run: make vuln
+
+  frontend-vuln:
+    name: frontend-vuln
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
+
+      - name: Install Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install dependencies
+        run: cd web && npm ci
+
+      # --omit=dev: see the Makefile's reader-web-vuln target for why.
+      - name: Vuln scan (npm audit)
+        run: cd web && npm audit --audit-level=high --omit=dev

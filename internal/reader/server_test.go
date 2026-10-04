@@ -1,0 +1,264 @@
+package reader
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func newTestServer(t *testing.T) (srv *Server, libraryDir, configDir string) {
+	t.Helper()
+	libraryDir = t.TempDir()
+	configDir = t.TempDir()
+	mustWriteFile(t, filepath.Join(libraryDir, "manning", "Real_Book.epub"), "epub-bytes")
+	srv, err := NewServer(libraryDir, configDir)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	return srv, libraryDir, configDir
+}
+
+func TestHandleListBooks(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	resp, err := http.Get(ts.URL + "/api/books")
+	if err != nil {
+		t.Fatalf("GET /api/books: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+	var books []Book
+	if err := json.NewDecoder(resp.Body).Decode(&books); err != nil {
+		t.Fatalf("decoding response: %v", err)
+	}
+	if len(books) != 1 || books[0].ID != "manning/Real_Book.epub" {
+		t.Fatalf("got %+v, want exactly the one seeded book", books)
+	}
+}
+
+func TestHandleGetBook(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	resp, err := http.Get(ts.URL + "/api/books/manning/Real_Book.epub")
+	if err != nil {
+		t.Fatalf("GET: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+
+	resp2, err := http.Get(ts.URL + "/api/books/manning/Nonexistent.epub")
+	if err != nil {
+		t.Fatalf("GET: %v", err)
+	}
+	defer resp2.Body.Close()
+	if resp2.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404 for a nonexistent book", resp2.StatusCode)
+	}
+}
+
+func TestHandleGetFile(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	resp, err := http.Get(ts.URL + "/api/books/file/manning/Real_Book.epub")
+	if err != nil {
+		t.Fatalf("GET: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+}
+
+// TestHandleGetFileRejectsTraversal is the end-to-end version of id_test.go's
+// adversarial table: a crafted ID must come back as a plain 404 over HTTP,
+// never the contents of a file outside the library directory.
+func TestHandleGetFileRejectsTraversal(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	for _, path := range []string{
+		"/api/books/file/manning/../../../etc/passwd",
+		"/api/books/file/not-a-real-platform/Real_Book.epub",
+		"/api/books/file/manning/Real_Book.txt",
+	} {
+		resp, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusNotFound {
+			t.Errorf("GET %s: status = %d, want 404", path, resp.StatusCode)
+		}
+	}
+}
+
+func TestHandleRescan(t *testing.T) {
+	srv, dir, _ := newTestServer(t)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	mustWriteFile(t, filepath.Join(dir, "leanpub", "New_Book.pdf"), "pdf-bytes")
+
+	resp, err := http.Post(ts.URL+"/api/rescan", "application/json", nil)
+	if err != nil {
+		t.Fatalf("POST /api/rescan: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+
+	books := srv.booksSnapshot()
+	if len(books) != 2 {
+		t.Fatalf("after rescan, got %d books, want 2 (the newly added one should be picked up)", len(books))
+	}
+}
+
+func TestHandlePutProgress(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	req, err := http.NewRequest(http.MethodPut, ts.URL+"/api/books/progress/manning/Real_Book.epub",
+		strings.NewReader(`{"location":"epubcfi(/6/4!/4/2/1:0)"}`))
+	if err != nil {
+		t.Fatalf("building request: %v", err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("PUT progress: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", resp.StatusCode)
+	}
+
+	getResp, err := http.Get(ts.URL + "/api/books/manning/Real_Book.epub")
+	if err != nil {
+		t.Fatalf("GET book: %v", err)
+	}
+	defer getResp.Body.Close()
+	var book BookWithProgress
+	if err := json.NewDecoder(getResp.Body).Decode(&book); err != nil {
+		t.Fatalf("decoding: %v", err)
+	}
+	if book.Progress == nil || book.Progress.Location != "epubcfi(/6/4!/4/2/1:0)" {
+		t.Fatalf("got progress %+v, want the CFI just saved", book.Progress)
+	}
+	if book.Progress.UpdatedAt == "" {
+		t.Errorf("UpdatedAt was not stamped")
+	}
+}
+
+func TestHandlePutProgressRejectsMissingLocation(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	req, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/books/progress/manning/Real_Book.epub",
+		strings.NewReader(`{}`))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("PUT progress: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400 for an empty location", resp.StatusCode)
+	}
+}
+
+func TestHandlePutProgressUnknownBook404s(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	req, _ := http.NewRequest(http.MethodPut, ts.URL+"/api/books/progress/manning/Nonexistent.epub",
+		strings.NewReader(`{"location":"1"}`))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("PUT progress: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNotFound {
+		t.Fatalf("status = %d, want 404 for an unknown book", resp.StatusCode)
+	}
+}
+
+func TestHandlePostOpened(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	resp, err := http.Post(ts.URL+"/api/books/opened/manning/Real_Book.epub", "application/json", nil)
+	if err != nil {
+		t.Fatalf("POST opened: %v", err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", resp.StatusCode)
+	}
+
+	listResp, err := http.Get(ts.URL + "/api/books")
+	if err != nil {
+		t.Fatalf("GET /api/books: %v", err)
+	}
+	defer listResp.Body.Close()
+	var books []BookWithProgress
+	if err := json.NewDecoder(listResp.Body).Decode(&books); err != nil {
+		t.Fatalf("decoding: %v", err)
+	}
+	if len(books) != 1 || books[0].Progress == nil || books[0].Progress.OpenedAt == "" {
+		t.Fatalf("got %+v, want OpenedAt stamped and Location still empty", books)
+	}
+	if books[0].Progress.Location != "" {
+		t.Errorf("opening a book must not set Location — got %q", books[0].Progress.Location)
+	}
+}
+
+// TestProgressSurvivesRestart confirms progress is actually persisted to
+// disk, not just held in memory: a second Server pointed at the same
+// configDir must see what the first one saved.
+func TestProgressSurvivesRestart(t *testing.T) {
+	srv, libraryDir, configDir := newTestServer(t)
+	if err := srv.saveLocation(Book{ID: "manning/Real_Book.epub", Format: "epub"}, "epubcfi(/6/4)"); err != nil {
+		t.Fatalf("saveLocation: %v", err)
+	}
+
+	restarted, err := NewServer(libraryDir, configDir)
+	if err != nil {
+		t.Fatalf("NewServer (restart): %v", err)
+	}
+	book := restarted.withProgress(Book{ID: "manning/Real_Book.epub"})
+	if book.Progress == nil || book.Progress.Location != "epubcfi(/6/4)" {
+		t.Fatalf("progress did not survive restart: %+v", book.Progress)
+	}
+}
+
+func TestHandleHealthz(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	resp, err := http.Get(ts.URL + "/healthz")
+	if err != nil {
+		t.Fatalf("GET /healthz: %v", err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("status = %d, want 200", resp.StatusCode)
+	}
+}

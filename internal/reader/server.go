@@ -1,0 +1,268 @@
+package reader
+
+import (
+	"encoding/json"
+	"net/http"
+	"sync"
+	"time"
+)
+
+// Server holds the in-memory book catalog and reading progress, and serves
+// grimoire's reader API. The catalog is rebuilt at construction time and
+// again on demand via POST /api/rescan — see catalog.go's Scan for why
+// there is no filesystem watcher keeping it live automatically.
+type Server struct {
+	libraryDir string
+	configDir  string
+
+	mu      sync.RWMutex
+	catalog []Book
+
+	progressMu sync.Mutex
+	progress   *Progress
+}
+
+// NewServer builds a Server for the given library directory, performing an
+// initial catalog scan and loading any existing reading progress from
+// configDir before returning.
+func NewServer(libraryDir, configDir string) (*Server, error) {
+	s := &Server{libraryDir: libraryDir, configDir: configDir}
+	if err := s.rescan(); err != nil {
+		return nil, err
+	}
+	progress, err := loadProgress(configDir)
+	if err != nil {
+		return nil, err
+	}
+	s.progress = progress
+	return s, nil
+}
+
+func (s *Server) rescan() error {
+	books, err := Scan(s.libraryDir)
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	s.catalog = books
+	s.mu.Unlock()
+	return nil
+}
+
+func (s *Server) booksSnapshot() []Book {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	out := make([]Book, len(s.catalog))
+	copy(out, s.catalog)
+	return out
+}
+
+func (s *Server) findBook(id string) (Book, bool) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	for _, b := range s.catalog {
+		if b.ID == id {
+			return b, true
+		}
+	}
+	return Book{}, false
+}
+
+// BookWithProgress is what the API actually returns for a book: the
+// derived catalog entry merged with whatever reading progress has been
+// recorded for it. Progress is nil when the book has never been opened —
+// this lets the frontend build "continue reading" (Progress.Location set)
+// and "recently opened" (Progress.OpenedAt set) from a single already-
+// fetched list, no per-book follow-up request needed.
+type BookWithProgress struct {
+	Book
+	Progress *BookProgress `json:"progress,omitempty"`
+}
+
+func (s *Server) withProgress(b Book) BookWithProgress {
+	s.progressMu.Lock()
+	bp, ok := s.progress.Books[b.ID]
+	s.progressMu.Unlock()
+	out := BookWithProgress{Book: b}
+	if ok {
+		out.Progress = &bp
+	}
+	return out
+}
+
+func (s *Server) booksWithProgressSnapshot() []BookWithProgress {
+	books := s.booksSnapshot()
+	out := make([]BookWithProgress, len(books))
+	for i, b := range books {
+		out[i] = s.withProgress(b)
+	}
+	return out
+}
+
+// saveLocation records a reading-position update (debounced client-side, so
+// called at most a few times a minute) for book. Format is stamped from the
+// catalog, not trusted from the request, since the server already knows it.
+func (s *Server) saveLocation(book Book, location string) error {
+	s.progressMu.Lock()
+	defer s.progressMu.Unlock()
+	bp := s.progress.Books[book.ID]
+	bp.Format = book.Format
+	bp.Location = location
+	bp.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
+	s.progress.Books[book.ID] = bp
+	return saveProgress(s.configDir, s.progress)
+}
+
+// saveOpened records that book was opened just now, independent of whether
+// any reading position has been reported yet.
+func (s *Server) saveOpened(book Book) error {
+	s.progressMu.Lock()
+	defer s.progressMu.Unlock()
+	bp := s.progress.Books[book.ID]
+	bp.Format = book.Format
+	bp.OpenedAt = time.Now().UTC().Format(time.RFC3339)
+	s.progress.Books[book.ID] = bp
+	return saveProgress(s.configDir, s.progress)
+}
+
+// Handler builds the complete API mux. Routes that address a single book
+// (file, cover, progress, opened) put their action keyword *before* the
+// {id...} wildcard rather than after: a Go 1.22+ ServeMux wildcard must be
+// the final segment of a pattern, and book IDs themselves contain "/"
+// ("{platform-slug}/{filename}"), so "/api/books/{id...}/file" is not a
+// legal pattern. "/api/books/file/{id...}" is legal and, because it has one
+// more literal segment than the plain "/api/books/{id...}" pattern, Go's
+// mux prefers it automatically for matching requests — no ambiguity.
+func (s *Server) Handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", s.handleHealthz)
+	mux.HandleFunc("GET /api/books", s.handleListBooks)
+	mux.HandleFunc("GET /api/books/file/{id...}", s.handleGetFile)
+	mux.HandleFunc("GET /api/books/cover/{id...}", s.handleGetCover)
+	mux.HandleFunc("PUT /api/books/progress/{id...}", s.handlePutProgress)
+	mux.HandleFunc("POST /api/books/opened/{id...}", s.handlePostOpened)
+	mux.HandleFunc("GET /api/books/{id...}", s.handleGetBook)
+	mux.HandleFunc("POST /api/rescan", s.handleRescan)
+	// A catch-all specifically for the /api/ subtree, registered *before*
+	// the bare "/" SPA fallback below. Without it, any /api/... request
+	// that doesn't match one of the exact patterns above — including one
+	// net/http's own mux redirected here after cleaning a ".." out of the
+	// path (e.g. .../file/manning/../../../etc/passwd cleans to
+	// /api/etc/passwd, which matches none of the book routes) — would fall
+	// through to the SPA handler and get served index.html with a 200
+	// instead of a 404. Go's mux picks the most specific matching pattern,
+	// and "/api/" is more specific than "/" but less specific than any of
+	// the concrete api routes above, so this only ever catches the
+	// otherwise-unmatched case.
+	mux.HandleFunc("/api/", http.NotFound)
+	mux.Handle("/", staticHandler())
+	return mux
+}
+
+func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
+	_, _ = w.Write([]byte("ok"))
+}
+
+func (s *Server) handleListBooks(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, s.booksWithProgressSnapshot())
+}
+
+func (s *Server) handleGetBook(w http.ResponseWriter, r *http.Request) {
+	book, ok := s.findBook(r.PathValue("id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.withProgress(book))
+}
+
+// handlePutProgress records a reading-position update. Body: {"location": "…"}
+// — an EPUB CFI string or a stringified PDF page number, opaque to the server.
+func (s *Server) handlePutProgress(w http.ResponseWriter, r *http.Request) {
+	book, ok := s.findBook(r.PathValue("id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	var body struct {
+		Location string `json:"location"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	if body.Location == "" {
+		http.Error(w, "location is required", http.StatusBadRequest)
+		return
+	}
+	if err := s.saveLocation(book, body.Location); err != nil {
+		http.Error(w, "saving progress failed", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handlePostOpened marks a book as opened right now. Called once when a
+// reader page mounts, independent of any progress update.
+func (s *Server) handlePostOpened(w http.ResponseWriter, r *http.Request) {
+	book, ok := s.findBook(r.PathValue("id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	if err := s.saveOpened(book); err != nil {
+		http.Error(w, "saving progress failed", http.StatusInternalServerError)
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleGetFile(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	if _, ok := s.findBook(id); !ok {
+		http.NotFound(w, r)
+		return
+	}
+	path, err := resolvePath(s.libraryDir, id)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	http.ServeFile(w, r, path)
+}
+
+// handleGetCover serves a book's cover image. EPUB covers are extracted
+// (and cached) server-side; PDFs always 404 here — see cover.go's coverFor
+// and docs/adr/0003 for why PDF thumbnails are generated client-side
+// instead.
+func (s *Server) handleGetCover(w http.ResponseWriter, r *http.Request) {
+	book, ok := s.findBook(r.PathValue("id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	data, contentType, err := s.coverFor(book)
+	if err != nil {
+		http.NotFound(w, r)
+		return
+	}
+	w.Header().Set("Content-Type", contentType)
+	// The cache key already encodes the book's mtime, so a re-download
+	// naturally produces a new URL-equivalent lookup — safe to cache long.
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	_, _ = w.Write(data)
+}
+
+func (s *Server) handleRescan(w http.ResponseWriter, r *http.Request) {
+	if err := s.rescan(); err != nil {
+		http.Error(w, "rescan failed", http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"books": len(s.booksSnapshot())})
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}

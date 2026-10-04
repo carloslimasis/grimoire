@@ -79,6 +79,64 @@ commands (like `status`) must not touch the network; verification commands (like
 
 ---
 
+## Work on the web reader
+
+The reader is a Go backend (`internal/reader/`) plus a React/Tailwind
+frontend (`web/`), wired together by an optional build tag rather than a
+separate binary — see [ADR-0003](adr/0003-reader-catalog-and-progress-storage.md)
+for the design rationale.
+
+```sh
+make reader-web-install   # npm ci in web/
+make reader-web-build     # builds web/ → web/dist
+make reader                # builds the frontend, then `go build -tags embedweb`
+./grimoire reader          # serves the UI + API at http://127.0.0.1:8080
+```
+
+For backend-only iteration (no UI), just `go run . reader` without the
+`embedweb` tag — the API serves fine on its own, useful for `curl`-ing
+endpoints while working on `internal/reader/`. For frontend-only iteration,
+`cd web && npm run dev` runs Vite's dev server proxied to a separately
+running backend.
+
+Docker is the containerized path (`docker compose up` / `make docker-reader-up`)
+and always builds the frontend and embeds it — see `Dockerfile` and
+`docker-compose.yml`.
+
+**Testing/lint/e2e for `web/`** — see
+[`docs/TESTING.md` Pattern 6](TESTING.md#pattern-6--the-frontend-web) for
+what each layer covers and why. Day to day:
+
+```sh
+cd web
+npm test            # Vitest unit tests
+npm run typecheck    # tsc --noEmit
+npm run lint         # Biome (lint + format check)
+npm run deadcode      # knip
+npm run e2e:install   # one-time: installs Playwright's Chromium
+npm run e2e           # builds fixtures, runs Playwright against a real built binary
+```
+
+Or via the Makefile from the repo root: `make reader-web-audit` runs
+typecheck + lint + vuln + deadcode + test in one go; `make reader-web-e2e`
+builds the real `-tags embedweb` binary and runs the Playwright suite
+against it separately (needs a browser install first).
+
+**If you touch `internal/reader/id.go`** (the path-resolution function every
+handler uses to turn a book ID into a filesystem path): this is the most
+security-sensitive code in the feature. Any change needs
+`id_test.go` extended with the new case, not just the happy path — see the
+existing traversal/symlink/unknown-slug tests for the pattern to follow.
+
+**If you touch `cmd/sync.go`'s `sanitize()` or the platform slug list**: the
+reader's catalog (`internal/reader/catalog.go`) and ID resolution
+(`internal/reader/id.go`) both depend on that exact layout and need updating
+in lockstep — the slug allow-list in `id.go` is intentionally hardcoded, not
+derived, so a new platform doesn't silently become readable before its
+security implications are considered.
+
+---
+
 ## When to write an ADR
 
 Record a decision in [`docs/adr/`](adr/) when the approach isn't obvious, has

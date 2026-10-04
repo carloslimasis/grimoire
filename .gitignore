@@ -1,5 +1,6 @@
 # Build artifacts
 /grimoire
+/grimoire-reader
 *.exe
 *.exe~
 *.dll

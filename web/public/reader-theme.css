@@ -1,0 +1,45 @@
+/* Injected into the EPUB rendition's iframe (see EpubReaderPage's
+   rendition.themes.register/select) — an iframe is its own document, so the
+   parent page's @font-face rules don't apply inside it without being
+   redeclared here, pointing at the same self-hosted files (see
+   src/index.css for why they're self-hosted rather than loaded from
+   Google Fonts). Colors are intentionally left out of body here — they're
+   set per light/dark theme via rendition.themes.override() instead, so
+   this stylesheet doesn't need to be swapped when the app's theme toggles. */
+
+@font-face {
+  font-family: "Fraunces";
+  font-style: normal;
+  font-weight: 300 700;
+  src: url("/fonts/fraunces-variable.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Fraunces";
+  font-style: italic;
+  font-weight: 300 700;
+  src: url("/fonts/fraunces-italic-variable.woff2") format("woff2");
+}
+
+/* !important is necessary here, not just convenient: this overrides
+   arbitrary CSS baked into whatever EPUB the reader happens to open (every
+   publisher ships its own body font/line-height/margin rules), and a
+   normal cascade would lose to the book's own more-specific selectors. */
+body {
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  font-family: "Fraunces", Georgia, serif !important;
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  line-height: 1.8 !important;
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  padding: 0 8px !important;
+}
+
+p:first-of-type::first-letter {
+  font-family: "Fraunces", Georgia, serif;
+  font-weight: 600;
+  font-size: 3.4em;
+  line-height: 0.78;
+  float: left;
+  padding-right: 8px;
+  padding-top: 4px;
+  color: #5b3a8e;
+}
