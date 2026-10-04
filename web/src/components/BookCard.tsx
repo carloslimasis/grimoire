@@ -3,8 +3,8 @@ import { Link } from "react-router-dom";
 import { coverURL } from "../api/client";
 import { useInView } from "../hooks/useInView";
 import { gradientForTitle } from "../lib/coverPlaceholder";
-import { formatRelativeTime } from "../lib/relativeTime";
 import { getOrGenerateThumbnail } from "../lib/pdfThumbnail";
+import { formatRelativeTime } from "../lib/relativeTime";
 import { readerPath } from "../routes";
 import type { BookWithProgress } from "../types";
 
@@ -60,7 +60,10 @@ export default function BookCard({
       to={readerPath(book)}
       className="group flex flex-col overflow-hidden rounded-2xl border border-parchment-200 bg-white/80 shadow-sm transition duration-200 hover:-translate-y-1 hover:border-arcane-500 hover:shadow-[0_16px_30px_-14px_rgba(36,28,20,.38)] dark:border-midnight-600 dark:bg-midnight-700 dark:hover:border-arcane-300 dark:hover:shadow-[0_16px_30px_-14px_rgba(0,0,0,.55)]"
     >
-      <div ref={containerRef} className="relative aspect-[2/3] w-full overflow-hidden bg-parchment-200 dark:bg-midnight-600">
+      <div
+        ref={containerRef}
+        className="relative aspect-[2/3] w-full overflow-hidden bg-parchment-200 dark:bg-midnight-600"
+      >
         {showEpubCover ? (
           <img
             src={coverURL(book.id)}

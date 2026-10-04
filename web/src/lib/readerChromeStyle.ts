@@ -1,4 +1,4 @@
-import { ReactReaderStyle, type IReactReaderStyle } from "react-reader";
+import { type IReactReaderStyle, ReactReaderStyle } from "react-reader";
 import { READING_COLORS } from "./readingColors";
 
 // react-reader ships its own inline-styled chrome (a white inset "reader

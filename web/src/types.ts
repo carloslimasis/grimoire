@@ -2,6 +2,7 @@
 // progress.go's BookProgress, server.go's BookWithProgress) — keep these two
 // in sync by hand when either side changes.
 
+/** @public mirrors catalog.go's Book.Format — kept exported as part of this module's public shape even though only used structurally today. */
 export type BookFormat = "epub" | "pdf";
 
 export interface Book {
@@ -14,6 +15,7 @@ export interface Book {
   downloaded_at?: string;
 }
 
+/** @public mirrors progress.go's BookProgress — kept exported as part of this module's public shape even though only used structurally today. */
 export interface BookProgress {
   format: BookFormat;
   location?: string;

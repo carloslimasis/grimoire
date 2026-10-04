@@ -1,4 +1,4 @@
-import { BookIcon, MoonIcon, SunIcon, ArrowRightIcon } from "../components/icons";
+import { ArrowRightIcon, BookIcon, MoonIcon, SunIcon } from "../components/icons";
 
 // The one-time "cold open" screen (see useFirstRun): a deliberately
 // theme-independent, atmospheric splash — the book artwork reads the same
@@ -39,6 +39,7 @@ export default function WelcomePage({
         <div className="absolute h-80 w-[32rem] rounded-full bg-[radial-gradient(circle,rgba(155,127,212,.35)_0%,rgba(180,132,42,.12)_45%,transparent_72%)] blur-[6px]" />
 
         <svg
+          aria-hidden="true"
           className="absolute left-[29%] top-0 h-3.5 w-3.5 animate-[drift_4.5s_ease-in-out_infinite] text-gold-400"
           viewBox="0 0 24 24"
           fill="currentColor"
@@ -47,6 +48,7 @@ export default function WelcomePage({
           <path d="M12 2 L14 10 L22 12 L14 14 L12 22 L10 14 L2 12 L10 10 Z" />
         </svg>
         <svg
+          aria-hidden="true"
           className="absolute right-[26%] top-4 h-2.5 w-2.5 animate-[drift_4.5s_ease-in-out_infinite] text-arcane-200 [animation-delay:1.1s]"
           viewBox="0 0 24 24"
           fill="currentColor"
@@ -57,7 +59,12 @@ export default function WelcomePage({
         <span className="absolute left-[41%] top-10 h-1.5 w-1.5 animate-[drift_4.5s_ease-in-out_infinite] rounded-full bg-parchment-dark-100 opacity-70 [animation-delay:2.2s]" />
         <span className="absolute right-[37%] top-7 h-1.5 w-1.5 animate-[drift_4.5s_ease-in-out_infinite] rounded-full bg-parchment-dark-100 opacity-60 [animation-delay:.6s]" />
 
-        <svg className="absolute left-[46%] -top-6 h-16 w-6" viewBox="0 0 26 70" fill="none">
+        <svg
+          aria-hidden="true"
+          className="absolute left-[46%] -top-6 h-16 w-6"
+          viewBox="0 0 26 70"
+          fill="none"
+        >
           <path
             d="M13 68 C 6 54, 20 46, 13 34 C 7 24, 19 16, 13 2"
             stroke="#e3b45a"
@@ -67,7 +74,14 @@ export default function WelcomePage({
           />
         </svg>
 
-        <svg width="360" height="207" viewBox="0 0 400 230" className="relative">
+        <svg
+          role="img"
+          aria-label="An open, glowing grimoire"
+          width="360"
+          height="207"
+          viewBox="0 0 400 230"
+          className="relative"
+        >
           <path
             d="M200,20 C210,14 230,10 255,10 C300,10 350,18 380,42 L378,190 C348,168 300,158 255,158 C230,158 210,162 200,168 Z"
             fill="#f6efdd"
@@ -81,19 +95,68 @@ export default function WelcomePage({
             strokeWidth={1.6}
           />
           <path d="M200,20 L200,168" stroke="#8a6642" strokeWidth={1.6} />
-          <path d="M235,44 C260,40 290,42 312,52" stroke="#b4842a" strokeWidth={1.3} strokeLinecap="round" opacity={0.55} fill="none" />
-          <path d="M235,66 C262,62 294,64 316,74" stroke="#b4842a" strokeWidth={1.3} strokeLinecap="round" opacity={0.4} fill="none" />
-          <path d="M235,88 C258,85 284,87 304,96" stroke="#b4842a" strokeWidth={1.3} strokeLinecap="round" opacity={0.4} fill="none" />
-          <path d="M165,44 C140,40 110,42 88,52" stroke="#5b3a8e" strokeWidth={1.3} strokeLinecap="round" opacity={0.5} fill="none" />
-          <path d="M165,66 C138,62 106,64 84,74" stroke="#5b3a8e" strokeWidth={1.3} strokeLinecap="round" opacity={0.38} fill="none" />
-          <path d="M165,88 C142,85 116,87 96,96" stroke="#5b3a8e" strokeWidth={1.3} strokeLinecap="round" opacity={0.38} fill="none" />
+          <path
+            d="M235,44 C260,40 290,42 312,52"
+            stroke="#b4842a"
+            strokeWidth={1.3}
+            strokeLinecap="round"
+            opacity={0.55}
+            fill="none"
+          />
+          <path
+            d="M235,66 C262,62 294,64 316,74"
+            stroke="#b4842a"
+            strokeWidth={1.3}
+            strokeLinecap="round"
+            opacity={0.4}
+            fill="none"
+          />
+          <path
+            d="M235,88 C258,85 284,87 304,96"
+            stroke="#b4842a"
+            strokeWidth={1.3}
+            strokeLinecap="round"
+            opacity={0.4}
+            fill="none"
+          />
+          <path
+            d="M165,44 C140,40 110,42 88,52"
+            stroke="#5b3a8e"
+            strokeWidth={1.3}
+            strokeLinecap="round"
+            opacity={0.5}
+            fill="none"
+          />
+          <path
+            d="M165,66 C138,62 106,64 84,74"
+            stroke="#5b3a8e"
+            strokeWidth={1.3}
+            strokeLinecap="round"
+            opacity={0.38}
+            fill="none"
+          />
+          <path
+            d="M165,88 C142,85 116,87 96,96"
+            stroke="#5b3a8e"
+            strokeWidth={1.3}
+            strokeLinecap="round"
+            opacity={0.38}
+            fill="none"
+          />
           <circle cx="200" cy="94" r="10" fill="none" stroke="#e3b45a" strokeWidth={1.4} />
-          <path d="M200,86 L200,102 M192,94 L208,94" stroke="#e3b45a" strokeWidth={1.4} strokeLinecap="round" />
+          <path
+            d="M200,86 L200,102 M192,94 L208,94"
+            stroke="#e3b45a"
+            strokeWidth={1.4}
+            strokeLinecap="round"
+          />
         </svg>
       </div>
 
       <div className="mt-2 flex flex-col items-center gap-1.5">
-        <h1 className="font-display text-6xl font-semibold italic tracking-tight text-parchment-100">grimoire</h1>
+        <h1 className="font-display text-6xl font-semibold italic tracking-tight text-parchment-100">
+          grimoire
+        </h1>
         <span className="text-[13px] tracking-[0.3em] text-parchment-dark-500">READER</span>
       </div>
 

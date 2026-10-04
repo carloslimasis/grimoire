@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 
 // useInView reports once an element has scrolled near the viewport, and
 // then stops observing — used to defer PDF thumbnail generation (real

@@ -51,7 +51,10 @@ export default function App() {
       <Suspense fallback={null}>
         <Routes>
           <Route path="/" element={<Home theme={theme} onToggleTheme={toggleTheme} />} />
-          <Route path="/welcome" element={<WelcomeRoute theme={theme} onToggleTheme={toggleTheme} />} />
+          <Route
+            path="/welcome"
+            element={<WelcomeRoute theme={theme} onToggleTheme={toggleTheme} />}
+          />
           <Route path="/read/epub/:platform/:filename" element={<EpubReaderPage />} />
           <Route path="/read/pdf/:platform/:filename" element={<PdfReaderPage />} />
         </Routes>

@@ -20,9 +20,16 @@
   src: url("/fonts/fraunces-italic-variable.woff2") format("woff2");
 }
 
+/* !important is necessary here, not just convenient: this overrides
+   arbitrary CSS baked into whatever EPUB the reader happens to open (every
+   publisher ships its own body font/line-height/margin rules), and a
+   normal cascade would lose to the book's own more-specific selectors. */
 body {
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
   font-family: "Fraunces", Georgia, serif !important;
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
   line-height: 1.8 !important;
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
   padding: 0 8px !important;
 }
 

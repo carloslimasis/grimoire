@@ -1,9 +1,9 @@
 import "../lib/mapPolyfill"; // must run before any pdf.js code — see that file
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { Document, Page, pdfjs } from "react-pdf";
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import pdfWorkerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Document, Page, pdfjs } from "react-pdf";
+import { useNavigate, useParams } from "react-router-dom";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 import { fileURL, getBook, markOpened, saveProgress } from "../api/client";
@@ -168,7 +168,11 @@ export default function PdfReaderPage() {
           aria-label="Toggle dark mode"
           className="flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full border border-parchment-200 bg-white text-ink-700 transition hover:bg-parchment-200/60 dark:border-midnight-600 dark:bg-midnight-700 dark:text-parchment-dark-300 dark:hover:bg-midnight-800"
         >
-          {theme === "dark" ? <SunIcon className="h-[15px] w-[15px]" /> : <MoonIcon className="h-[15px] w-[15px]" />}
+          {theme === "dark" ? (
+            <SunIcon className="h-[15px] w-[15px]" />
+          ) : (
+            <MoonIcon className="h-[15px] w-[15px]" />
+          )}
         </button>
       </header>
 
@@ -184,7 +188,11 @@ export default function PdfReaderPage() {
               docRef.current = doc;
               setNumPages(doc.numPages);
             }}
-            loading={<p className="font-display text-sm italic text-ink-500 dark:text-parchment-dark-500">Loading PDF…</p>}
+            loading={
+              <p className="font-display text-sm italic text-ink-500 dark:text-parchment-dark-500">
+                Loading PDF…
+              </p>
+            }
             error={
               <p className="text-sm text-red-600 dark:text-red-400">Couldn't load this PDF.</p>
             }

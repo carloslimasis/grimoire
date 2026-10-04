@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from "react";
+import { type FormEvent, useState } from "react";
 import { SearchIcon } from "./icons";
 
 // "target" is opaque to this component — an EPUB CFI for EpubReaderPage, a
@@ -66,8 +66,13 @@ export default function InBookSearch({
               Close
             </button>
           </div>
+          {/* results is always replaced wholesale on a new search, never
+              reordered in place, and two matches can share the same
+              page/CFI target (e.g. several hits on one PDF page) — an
+              index-based tiebreaker in the key is safe here. */}
           <ul className="flex flex-col gap-1">
             {results.map((r, i) => (
+              // biome-ignore lint/suspicious/noArrayIndexKey: see comment above the list
               <li key={`${r.target}-${i}`}>
                 <button
                   type="button"

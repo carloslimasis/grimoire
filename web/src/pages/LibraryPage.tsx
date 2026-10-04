@@ -107,7 +107,11 @@ export default function LibraryPage({
             aria-label="Toggle dark mode"
             className="flex h-9 w-9 items-center justify-center rounded-full border border-parchment-200 bg-white text-ink-700 transition hover:bg-parchment-200/60 dark:border-midnight-600 dark:bg-midnight-700 dark:text-parchment-dark-300 dark:hover:bg-midnight-800"
           >
-            {theme === "dark" ? <SunIcon className="h-[15px] w-[15px]" /> : <MoonIcon className="h-[15px] w-[15px]" />}
+            {theme === "dark" ? (
+              <SunIcon className="h-[15px] w-[15px]" />
+            ) : (
+              <MoonIcon className="h-[15px] w-[15px]" />
+            )}
           </button>
         </div>
       </header>
@@ -119,13 +123,15 @@ export default function LibraryPage({
       )}
 
       {books === null && !error ? (
-        <p className="font-display text-sm italic text-ink-500 dark:text-parchment-dark-500">Loading your library…</p>
+        <p className="font-display text-sm italic text-ink-500 dark:text-parchment-dark-500">
+          Loading your library…
+        </p>
       ) : (
         <div className="flex flex-col gap-9">
           <BookCarousel title="Continue reading" books={continueReading} badge="continue" />
           <BookCarousel title="Recently opened" books={recentlyOpened} badge="opened" />
 
-          <section className="flex flex-col gap-4">
+          <section className="flex flex-col gap-4" aria-label="All books">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
               <SearchBar value={search} onChange={setSearch} />
               <FilterBar

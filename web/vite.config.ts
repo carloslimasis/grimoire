@@ -1,8 +1,8 @@
-import path from "node:path";
 import { createRequire } from "node:module";
-import { defineConfig, normalizePath } from "vite";
-import react from "@vitejs/plugin-react";
+import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
+import react from "@vitejs/plugin-react";
+import { defineConfig, normalizePath } from "vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 
 // The Go reader server (internal/reader) is the only backend this frontend

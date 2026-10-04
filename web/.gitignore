@@ -1,3 +1,7 @@
 node_modules/
 dist/
 *.local
+coverage/
+e2e/.fixtures/
+playwright-report/
+test-results/

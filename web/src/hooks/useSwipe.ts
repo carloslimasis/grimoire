@@ -1,4 +1,4 @@
-import { useRef, type TouchEventHandler } from "react";
+import { type TouchEventHandler, useRef } from "react";
 
 const SWIPE_THRESHOLD_PX = 50;
 

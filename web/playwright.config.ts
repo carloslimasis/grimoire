@@ -1,0 +1,45 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { defineConfig, devices } from "@playwright/test";
+import { CONFIG_DIR, LIBRARY_DIR } from "./e2e/build-fixtures";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PORT = 4173;
+const BASE_URL = `http://127.0.0.1:${PORT}`;
+const readerBin = process.env.GRIMOIRE_READER_BIN ?? path.join(__dirname, "..", "grimoire-reader");
+
+export default defineConfig({
+  testDir: "./e2e",
+  testMatch: /.*\.spec\.ts/,
+  // Tests share one running server process and its on-disk
+  // reader-progress.json state (markOpened/saveProgress), so parallel
+  // workers would race each other.
+  fullyParallel: false,
+  workers: 1,
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 2 : 0,
+  reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
+  use: {
+    baseURL: BASE_URL,
+    trace: "on-first-retry",
+    screenshot: "only-on-failure",
+    // This sandbox can't download its own browser (npx playwright install
+    // is network-blocked), so local runs point at the pre-installed
+    // Chromium via this env var. Real CI installs its own browser and
+    // leaves this unset.
+    launchOptions: process.env.PLAYWRIGHT_CHROMIUM_PATH
+      ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH }
+      : {},
+  },
+  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  webServer: {
+    // The actual compiled `-tags embedweb` binary, not a dev server or a
+    // mock — this is the one place the suite deliberately exercises the
+    // real shipped artifact end to end.
+    command: `${readerBin} reader --addr 127.0.0.1:${PORT}`,
+    url: `${BASE_URL}/healthz`,
+    reuseExistingServer: !process.env.CI,
+    timeout: 15_000,
+    env: { GRIMOIRE_LIBRARY_DIR: LIBRARY_DIR, XDG_CONFIG_HOME: CONFIG_DIR },
+  },
+});

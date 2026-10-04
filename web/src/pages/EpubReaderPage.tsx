@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { ReactReader } from "react-reader";
 import type { Rendition } from "epubjs";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { ReactReader } from "react-reader";
+import { useNavigate, useParams } from "react-router-dom";
 import { fileURL, getBook, markOpened, saveProgress } from "../api/client";
 import InBookSearch, { type InBookSearchResult } from "../components/InBookSearch";
 import { ChevronLeftIcon, ChevronRightIcon, MoonIcon, SunIcon } from "../components/icons";
@@ -63,7 +63,7 @@ export default function EpubReaderPage() {
     const colors = READING_COLORS[theme];
     rendition.themes.override("color", colors.color);
     rendition.themes.override("background", colors.background);
-  }, [theme, ready]);
+  }, [theme]);
 
   const handleLocationChanged = useCallback(
     (epubcfi: string) => {
@@ -117,7 +117,11 @@ export default function EpubReaderPage() {
           aria-label="Toggle dark mode"
           className="flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full border border-parchment-200 bg-white text-ink-700 transition hover:bg-parchment-200/60 dark:border-midnight-600 dark:bg-midnight-700 dark:text-parchment-dark-300 dark:hover:bg-midnight-800"
         >
-          {theme === "dark" ? <SunIcon className="h-[15px] w-[15px]" /> : <MoonIcon className="h-[15px] w-[15px]" />}
+          {theme === "dark" ? (
+            <SunIcon className="h-[15px] w-[15px]" />
+          ) : (
+            <MoonIcon className="h-[15px] w-[15px]" />
+          )}
         </button>
       </header>
       <div className="relative flex-1">

@@ -1,5 +1,6 @@
-import BookCard from "./BookCard";
+import { useId } from "react";
 import type { BookWithProgress } from "../types";
+import BookCard from "./BookCard";
 
 export default function BookCarousel({
   title,
@@ -10,14 +11,21 @@ export default function BookCarousel({
   books: BookWithProgress[];
   badge?: "continue" | "opened";
 }) {
+  const headingId = useId();
+
   if (books.length === 0) {
     return null;
   }
 
   return (
-    <section>
+    <section aria-labelledby={headingId}>
       <div className="mb-3 flex items-baseline gap-3">
-        <h2 className="font-display text-lg font-semibold text-ink-900 dark:text-parchment-dark-100">{title}</h2>
+        <h2
+          id={headingId}
+          className="font-display text-lg font-semibold text-ink-900 dark:text-parchment-dark-100"
+        >
+          {title}
+        </h2>
         <span className="h-px flex-1 bg-parchment-200 dark:bg-midnight-600" aria-hidden="true" />
       </div>
       <div className="flex gap-5 overflow-x-auto pb-2">

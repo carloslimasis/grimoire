@@ -1,5 +1,5 @@
-import BookCard from "./BookCard";
 import type { BookWithProgress } from "../types";
+import BookCard from "./BookCard";
 
 export default function LibraryGrid({ books }: { books: BookWithProgress[] }) {
   if (books.length === 0) {

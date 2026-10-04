@@ -5,10 +5,7 @@ const STORAGE_KEY = "grimoire-reader-theme";
 type Theme = "light" | "dark";
 
 function systemPrefersDark(): boolean {
-  return (
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-color-scheme: dark)").matches
-  );
+  return typeof window !== "undefined" && window.matchMedia("(prefers-color-scheme: dark)").matches;
 }
 
 function readStoredTheme(): Theme | null {
