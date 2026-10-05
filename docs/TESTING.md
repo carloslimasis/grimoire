@@ -156,6 +156,13 @@ The frontend has its own test layers, run by its own tools rather than
   combined command, mirroring how the backend's own checks are separate
   Makefile targets.
 
+![Frontend test flow](diagrams/frontend-tests.png)
+
+[Interactive version](diagrams/frontend-tests.html). The diagrams in
+`docs/diagrams/` are generated with
+[archify](https://github.com/tt-a1i/archify); regenerate them rather than
+editing the HTML by hand.
+
 `make reader-web-audit` is the local one-command equivalent for everything
 except e2e (typecheck + lint + vuln + deadcode + test); `make reader-web-e2e`
 builds the real binary and fixtures and runs Playwright separately, since it
@@ -163,6 +170,10 @@ needs a browser install and is slower. See the Makefile's own `help` output
 for the full list.
 
 ## Coverage in CI
+
+![CI pipeline](diagrams/ci-pipeline.png)
+
+[Interactive version](diagrams/ci-pipeline.html).
 
 CI runs the audit concerns on every PR as separate parallel jobs — for the
 backend: the tests, `golangci-lint` (with `gosec`), `govulncheck`,

@@ -799,6 +799,15 @@ are readable without a third-party app. See
 rationale (including the explicit Calibre-Web comparison) behind every
 decision below.
 
+![Web reader architecture](diagrams/web-reader.png)
+
+[Interactive version](diagrams/web-reader.html) · the end-to-end book flow
+from the stores to the reader is in
+[`diagrams/book-sync.html`](diagrams/book-sync.html)
+([preview](diagrams/book-sync.png)). These diagrams are generated with
+[archify](https://github.com/tt-a1i/archify); regenerate them rather than
+editing the HTML by hand.
+
 ### 15.1 Catalog: on-demand scan, not a persisted index
 
 ```mermaid
