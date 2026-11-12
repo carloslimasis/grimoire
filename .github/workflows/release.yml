@@ -19,7 +19,7 @@ jobs:
           persist-credentials: false # read-only verify job — don't leave the token in .git/config
 
       - name: Install Go (via mise)
-        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+        uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
 
       - name: Cache Go modules
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
@@ -52,7 +52,7 @@ jobs:
           fetch-depth: 0
 
       - name: Install Go (via mise)
-        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+        uses: jdx/mise-action@b44d12e7d0d8ee7461bb893e1b1993500433185b # v5.2.7
 
       # Not in mise.toml: only this one job needs it (before.hooks runs `make
       # reader-web-embed`, which builds web/), and every other job would pay
