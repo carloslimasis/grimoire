@@ -54,14 +54,22 @@ func withStore(t *testing.T, s secret.Store) {
 	t.Cleanup(func() { secretStore = original })
 }
 
-// withConfigDir redirects Dir() to a temp directory by overriding
-// $XDG_CONFIG_HOME (Linux) and $HOME so os.UserConfigDir() resolves into it.
+// withConfigDir redirects Dir() into a temp directory and returns it. It
+// overrides every variable os.UserConfigDir() consults — $XDG_CONFIG_HOME
+// (Linux), $HOME (macOS: ~/Library/Application Support) and %APPDATA%
+// (Windows) — and returns Dir() itself rather than assuming the Linux layout,
+// so the tests never read or write the developer's real config on any OS.
 func withConfigDir(t *testing.T) string {
 	t.Helper()
 	tmp := t.TempDir()
 	t.Setenv("XDG_CONFIG_HOME", tmp)
 	t.Setenv("HOME", tmp)
-	return filepath.Join(tmp, "grimoire")
+	t.Setenv("APPDATA", tmp)
+	dir := Dir()
+	if !strings.HasPrefix(dir, tmp) {
+		t.Fatalf("Dir() = %q escaped the temp dir %q", dir, tmp)
+	}
+	return dir
 }
 
 func TestSaveCredentials_secretsGoToKeychainNotFile(t *testing.T) {

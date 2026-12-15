@@ -122,8 +122,25 @@ func TestCheckHumbleBundle_sendsCookie(t *testing.T) {
 	}
 }
 
+// isolateConfigDir points config.Dir() at a fresh temp directory and returns
+// it. It overrides every variable os.UserConfigDir() consults —
+// $XDG_CONFIG_HOME (Linux), $HOME (macOS) and %APPDATA% (Windows) — so the
+// doctor checks never see the developer's real credentials file.
+func isolateConfigDir(t *testing.T) string {
+	t.Helper()
+	tmp := t.TempDir()
+	t.Setenv("XDG_CONFIG_HOME", tmp)
+	t.Setenv("HOME", tmp)
+	t.Setenv("APPDATA", tmp)
+	dir := config.Dir()
+	if !strings.HasPrefix(dir, tmp) {
+		t.Fatalf("config.Dir() = %q escaped the temp dir %q", dir, tmp)
+	}
+	return dir
+}
+
 func TestCheckCredentialsFileMode_missing(t *testing.T) {
-	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	isolateConfigDir(t)
 	got := checkCredentialsFileMode()
 	if runtime.GOOS == "windows" {
 		if got.Status != statusSkip {
@@ -140,9 +157,7 @@ func TestCheckCredentialsFileMode_correctPerm(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX modes are not meaningful on Windows")
 	}
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
-	subdir := filepath.Join(dir, "grimoire")
+	subdir := isolateConfigDir(t)
 	if err := os.MkdirAll(subdir, 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -160,9 +175,7 @@ func TestCheckCredentialsFileMode_loosePermWarns(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX modes are not meaningful on Windows")
 	}
-	dir := t.TempDir()
-	t.Setenv("XDG_CONFIG_HOME", dir)
-	subdir := filepath.Join(dir, "grimoire")
+	subdir := isolateConfigDir(t)
 	if err := os.MkdirAll(subdir, 0o700); err != nil {
 		t.Fatal(err)
 	}
