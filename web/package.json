@@ -23,7 +23,7 @@
     "react-dom": "^19.3.0",
     "react-pdf": "^11.0.0",
     "react-reader": "^2.0.15",
-    "react-router-dom": "^7.18.4"
+    "react-router-dom": "^7.18.7"
   },
   "overrides": {
     "@xmldom/xmldom": "^0.9.12"
