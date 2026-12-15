@@ -38,6 +38,7 @@ Read in order as you need more detail:
 | Task | Command |
 |---|---|
 | Build | `make build` |
+| Install locally | `GOBIN=~/.local/bin make install` — keep `GOBIN` set: a bare `make install` lands in the mise-managed Go's `bin/`, so the binary is only reachable while that exact Go version is active (mise errors "grimoire is not provided by the active go@…" elsewhere) |
 | Tests | `make test` (fast), `make test-race` (race detector), or `make cover` (with coverage) |
 | Lint | `make lint` (golangci-lint v2 via Docker, configured in `.golangci.yml`; includes `gosec`; requires Docker) |
 | Vulnerability scan | `make vuln` (govulncheck) |
