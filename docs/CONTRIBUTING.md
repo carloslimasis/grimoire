@@ -28,7 +28,7 @@ A platform is a package implementing the three-method
 
 ```mermaid
 flowchart LR
-    A["1. Implement Name, Books, Download<br/>in internal/platform/name/"] --> B["2. Wire into cmd/sync.go<br/>buildPlatforms"] --> C["3. Tests via<br/>httptest.NewServer"] --> D["4. Document in<br/>CONTEXT.md + ADR"]
+    A["1. Implement Name, Books, Download<br/>in internal/platform/name/"] --> B["2. Wire into cmd/sync.go<br/>platformSpecs"] --> C["3. Tests via<br/>httptest.NewServer"] --> D["4. Document in<br/>CONTEXT.md + ADR"]
 ```
 
 1. **Create `internal/platform/<name>/<name>.go`** implementing `Name()`,
@@ -36,8 +36,11 @@ flowchart LR
    the store (plain HTTP vs. Rod browser — see
    [ADR-0001](adr/0001-hybrid-scraping-strategy.md)) and follow the appropriate
    pattern (live client or snapshot in `New()`).
-2. **Wire it into [`cmd/sync.go`](../cmd/sync.go)** in `buildPlatforms`,
-   respecting the `want(name)` filter and the credentials-present check.
+2. **Wire it into [`cmd/sync.go`](../cmd/sync.go)** by adding a
+   `platformSpec` to `platformSpecs`: its `name` (what `grimoire sync <name>`
+   matches), a `configured` credentials-present check, and a `build` func that
+   calls your `New()`. `initPlatforms` handles the filter and isolates
+   failures — a `New()` error is reported and the other platforms still sync.
 3. **Add `<name>_test.go`** exercising `Books()` and `Download()` via
    `httptest.NewServer` (see [TESTING.md](TESTING.md)).
 4. **Document** the scraping strategy in [`CONTEXT.md`](../CONTEXT.md) and write

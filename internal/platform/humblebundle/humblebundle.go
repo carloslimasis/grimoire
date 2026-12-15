@@ -27,7 +27,7 @@ type HumbleBundle struct {
 
 func New(orderKeys []string, sessionCookie string) (*HumbleBundle, error) {
 	if sessionCookie == "" {
-		return nil, fmt.Errorf("session_cookie is empty — log into humblebundle.com in your browser, copy the value of the `_simpleauth_sess` cookie (DevTools → Application → Cookies), and set it under [humble_bundle] session_cookie in ~/.config/grimoire/credentials.toml")
+		return nil, fmt.Errorf("session_cookie is empty — log into humblebundle.com in your browser, copy the value of the `_simpleauth_sess` cookie (DevTools → Application → Cookies), and save it with `grimoire config set-credentials`")
 	}
 
 	jar, _ := cookiejar.New(nil)

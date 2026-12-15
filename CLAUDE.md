@@ -96,7 +96,7 @@ The full breakdown is in [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md). In short:
 Full procedures in [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md):
 
 - **Add a new platform** — implement `platform.Platform`, wire it into
-  `cmd/sync.go` `buildPlatforms`, add `httptest`-based tests, document it.
+  `cmd/sync.go` `platformSpecs`, add `httptest`-based tests, document it.
 - **Add a new secret field** — add it to the struct in
   `internal/config/config.go`, append to `secretFields`, update the wizard in
   `cmd/config.go` and the docs.
