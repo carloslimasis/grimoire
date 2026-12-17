@@ -184,7 +184,7 @@ flowchart TD
 - **`internal/platform/platform.go`** defines the contract. No platform package
   knows about the others — coupling is only to the interface.
 - **`cmd/` is the orchestration layer.** It's where `sync.go` assembles the
-  platform list (`buildPlatforms`), applies the Edition policy, and writes the
+  platform list (`platformSpecs` → `initPlatforms`, which reports a platform that fails to start and keeps going with the rest), applies the Edition policy, and writes the
   sidecars. Platforms only *discover* and *download*; the sync policy lives in
   the `cmd` layer.
 - **`internal/config` depends on `internal/secret`**, but not the reverse —
@@ -291,7 +291,7 @@ sequenceDiagram
     U->>Sync: grimoire sync [platform] [--force]
     Sync->>Cfg: Load() + LoadCredentials()
     Cfg-->>Sync: Config + Credentials
-    Sync->>Sync: buildPlatforms(ctx, creds, filter)
+    Sync->>Sync: initPlatforms(platformSpecs(ctx, creds), filter)
     Note over Sync,P: New() does the login<br/>(and the snapshot, for browser platforms)
 
     loop for each platform
@@ -785,7 +785,7 @@ mindmap
 
 ```mermaid
 flowchart LR
-    A["1. Create internal/platform/&lt;name&gt;<br/>implementing Platform"] --> B["2. Wire into<br/>cmd/sync.go buildPlatforms"] --> C["3. Add &lt;name&gt;_test.go<br/>via httptest.NewServer"] --> D["4. Document in CONTEXT.md<br/>+ ADR if non-obvious"]
+    A["1. Create internal/platform/&lt;name&gt;<br/>implementing Platform"] --> B["2. Wire into<br/>cmd/sync.go platformSpecs"] --> C["3. Add &lt;name&gt;_test.go<br/>via httptest.NewServer"] --> D["4. Document in CONTEXT.md<br/>+ ADR if non-obvious"]
 ```
 
 ---

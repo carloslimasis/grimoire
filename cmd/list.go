@@ -31,12 +31,19 @@ func runList(cmd *cobra.Command, args []string) error {
 
 	ctx := context.Background()
 
-	platforms, err := buildPlatforms(ctx, creds, args)
+	results, err := initPlatforms(platformSpecs(ctx, creds), args)
 	if err != nil {
 		return err
 	}
 
-	for _, p := range platforms {
+	initialized := 0
+	for _, r := range results {
+		if r.err != nil {
+			ui.Failure(fmt.Sprintf("%s: initialization failed: %v", r.name, r.err))
+			continue
+		}
+		initialized++
+		p := r.platform
 		books, err := p.Books(ctx)
 		if err != nil {
 			ui.Failure(fmt.Sprintf("%s: %v", p.Name(), err))
@@ -49,6 +56,9 @@ func runList(cmd *cobra.Command, args []string) error {
 			fmt.Printf("  %s %s\n", book.Title, formats)
 		}
 		fmt.Println()
+	}
+	if initialized == 0 {
+		return fmt.Errorf("no platform could be initialized")
 	}
 	return nil
 }

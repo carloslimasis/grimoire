@@ -52,7 +52,7 @@ type Leanpub struct {
 
 func New(cookieHeader string) (*Leanpub, error) {
 	if cookieHeader == "" {
-		return nil, fmt.Errorf("leanpub cookie is empty — log in to leanpub.com in your browser, copy the cookies from DevTools → Application → Cookies → leanpub.com, and set them under [leanpub] cookie in ~/.config/grimoire/credentials.toml")
+		return nil, fmt.Errorf("leanpub cookie is empty — log in to leanpub.com in your browser, copy the cookies from DevTools → Application → Cookies → leanpub.com, and save them with `grimoire config set-credentials`")
 	}
 	cookies := parseCookieHeader(cookieHeader)
 	if len(cookies) == 0 {

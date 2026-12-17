@@ -487,3 +487,123 @@ func equalStrings(a, b []string) bool {
 	}
 	return true
 }
+
+func TestInitPlatforms(t *testing.T) {
+	okSpec := func(name string, built *[]string) platformSpec {
+		return platformSpec{name: name, configured: true, build: func() (platform.Platform, error) {
+			*built = append(*built, name)
+			return &fakePlatform{name: name}, nil
+		}}
+	}
+	failSpec := func(name string, built *[]string) platformSpec {
+		return platformSpec{name: name, configured: true, build: func() (platform.Platform, error) {
+			*built = append(*built, name)
+			return nil, errors.New("login rejected")
+		}}
+	}
+	unconfigured := func(name string, built *[]string) platformSpec {
+		return platformSpec{name: name, build: func() (platform.Platform, error) {
+			*built = append(*built, name)
+			return &fakePlatform{name: name}, nil
+		}}
+	}
+
+	t.Run("a failing platform does not abort the others", func(t *testing.T) {
+		var built []string
+		specs := []platformSpec{okSpec("manning", &built), failSpec("pragprog", &built), okSpec("casa-do-codigo", &built)}
+		results, err := initPlatforms(specs, nil)
+		if err != nil {
+			t.Fatalf("initPlatforms: %v", err)
+		}
+		if len(results) != 3 {
+			t.Fatalf("got %d results, want 3", len(results))
+		}
+		for i, want := range []string{"manning", "pragprog", "casa-do-codigo"} {
+			if results[i].name != want {
+				t.Errorf("results[%d].name = %q, want %q (spec order)", i, results[i].name, want)
+			}
+		}
+		if results[1].err == nil || results[1].platform != nil {
+			t.Errorf("pragprog result = %+v, want err and no platform", results[1])
+		}
+		if results[0].err != nil || results[2].err != nil {
+			t.Errorf("healthy platforms reported errors: %v / %v", results[0].err, results[2].err)
+		}
+	})
+
+	t.Run("unconfigured platforms are never built", func(t *testing.T) {
+		var built []string
+		specs := []platformSpec{unconfigured("manning", &built), okSpec("leanpub", &built)}
+		results, err := initPlatforms(specs, nil)
+		if err != nil {
+			t.Fatalf("initPlatforms: %v", err)
+		}
+		if len(results) != 1 || results[0].name != "leanpub" {
+			t.Errorf("results = %+v, want only leanpub", results)
+		}
+		if len(built) != 1 || built[0] != "leanpub" {
+			t.Errorf("built = %v, want only leanpub", built)
+		}
+	})
+
+	t.Run("filter selects one platform case-insensitively", func(t *testing.T) {
+		var built []string
+		specs := []platformSpec{okSpec("manning", &built), okSpec("pragprog", &built)}
+		results, err := initPlatforms(specs, []string{"PragProg"})
+		if err != nil {
+			t.Fatalf("initPlatforms: %v", err)
+		}
+		if len(results) != 1 || results[0].name != "pragprog" {
+			t.Errorf("results = %+v, want only pragprog", results)
+		}
+		if len(built) != 1 {
+			t.Errorf("built = %v, want only the filtered platform constructed", built)
+		}
+	})
+
+	t.Run("a failing filtered platform is still a result, not an error", func(t *testing.T) {
+		var built []string
+		results, err := initPlatforms([]platformSpec{failSpec("pragprog", &built)}, []string{"pragprog"})
+		if err != nil {
+			t.Fatalf("initPlatforms: %v", err)
+		}
+		if len(results) != 1 || results[0].err == nil {
+			t.Errorf("results = %+v, want one failed result", results)
+		}
+	})
+
+	t.Run("nothing configured is an error", func(t *testing.T) {
+		var built []string
+		_, err := initPlatforms([]platformSpec{unconfigured("manning", &built)}, nil)
+		if err == nil {
+			t.Fatal("want error when no platform is configured")
+		}
+	})
+
+	t.Run("unknown filter is an error", func(t *testing.T) {
+		var built []string
+		_, err := initPlatforms([]platformSpec{okSpec("manning", &built)}, []string{"kindle"})
+		if err == nil {
+			t.Fatal("want error for a filter matching no platform")
+		}
+		if len(built) != 0 {
+			t.Errorf("built = %v, want nothing constructed", built)
+		}
+	})
+}
+
+func TestPlatformSpecs_coversEveryPlatformInOrder(t *testing.T) {
+	specs := platformSpecs(context.Background(), &config.Credentials{})
+	want := []string{"manning", "pragprog", "casa-do-codigo", "humble-bundle", "leanpub"}
+	if len(specs) != len(want) {
+		t.Fatalf("got %d specs, want %d", len(specs), len(want))
+	}
+	for i, spec := range specs {
+		if spec.name != want[i] {
+			t.Errorf("specs[%d].name = %q, want %q", i, spec.name, want[i])
+		}
+		if spec.configured {
+			t.Errorf("%s: configured with empty credentials", spec.name)
+		}
+	}
+}

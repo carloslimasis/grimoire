@@ -56,14 +56,25 @@ func runSync(cmd *cobra.Command, args []string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Minute)
 	defer cancel()
 
-	platforms, err := buildPlatforms(ctx, creds, args)
+	results, err := initPlatforms(platformSpecs(ctx, creds), args)
 	if err != nil {
 		return err
 	}
 	delay := time.Duration(cfg.DelayBetweenRequests) * time.Second
 
-	stats := make([]platformStats, 0, len(platforms))
-	for _, p := range platforms {
+	stats := make([]platformStats, 0, len(results))
+	initialized := 0
+	for _, r := range results {
+		if r.err != nil {
+			// One platform failing to start (expired session, rejected login,
+			// site change) must not cost the user every other platform's sync:
+			// report it, record it for the summary, and move on.
+			ui.Failure(fmt.Sprintf("%s: initialization failed: %v", r.name, r.err))
+			stats = append(stats, platformStats{Name: r.name, FetchError: true})
+			continue
+		}
+		initialized++
+		p := r.platform
 		s, err := syncPlatform(ctx, p, cfg, delay)
 		if err != nil {
 			ui.Failure(fmt.Sprintf("%s: %v", p.Name(), err))
@@ -77,6 +88,9 @@ func runSync(cmd *cobra.Command, args []string) error {
 	}
 
 	sendNotification(ctx, cfg.Notifications.Channel, stats)
+	if initialized == 0 {
+		return fmt.Errorf("no platform could be initialized")
+	}
 	return nil
 }
 
@@ -336,7 +350,70 @@ func joinPlatformNames(stats []platformStats) string {
 	return strings.Join(names, ", ")
 }
 
-func buildPlatforms(ctx context.Context, creds *config.Credentials, filter []string) ([]platform.Platform, error) {
+// platformSpec describes one store: whether the user configured it and how
+// to construct it. Construction is deferred so initPlatforms only pays for
+// (and only risks failing on) the platforms actually selected.
+type platformSpec struct {
+	name       string
+	configured bool
+	build      func() (platform.Platform, error)
+}
+
+// initResult is the outcome of constructing one selected platform: exactly
+// one of platform and err is set.
+type initResult struct {
+	name     string
+	platform platform.Platform
+	err      error
+}
+
+// platformSpecs lists every supported store in sync order.
+func platformSpecs(ctx context.Context, creds *config.Credentials) []platformSpec {
+	return []platformSpec{
+		{
+			name:       "manning",
+			configured: creds.Manning.Email != "",
+			build: func() (platform.Platform, error) {
+				return manning.New(creds.Manning.Email, creds.Manning.Password)
+			},
+		},
+		{
+			name:       "pragprog",
+			configured: creds.Pragprog.Email != "",
+			build: func() (platform.Platform, error) {
+				return pragprog.New(ctx, creds.Pragprog.Email, creds.Pragprog.Password)
+			},
+		},
+		{
+			name:       "casa-do-codigo",
+			configured: creds.CasaDoCodigo.Email != "",
+			build: func() (platform.Platform, error) {
+				return casadocodigo.New(creds.CasaDoCodigo.Email, creds.CasaDoCodigo.OrderNumber)
+			},
+		},
+		{
+			name:       "humble-bundle",
+			configured: len(creds.HumbleBundle.OrderKeys) > 0,
+			build: func() (platform.Platform, error) {
+				return humblebundle.New(creds.HumbleBundle.OrderKeys, creds.HumbleBundle.SessionCookie)
+			},
+		},
+		{
+			name:       "leanpub",
+			configured: creds.Leanpub.Cookie != "",
+			build: func() (platform.Platform, error) {
+				return leanpub.New(creds.Leanpub.Cookie)
+			},
+		},
+	}
+}
+
+// initPlatforms constructs every configured platform matching filter (all of
+// them when filter is empty), in spec order. A platform that fails to
+// construct is returned as a result with err set rather than aborting the
+// rest. The only error returned is "nothing to sync": no configured platform
+// matched the filter.
+func initPlatforms(specs []platformSpec, filter []string) ([]initResult, error) {
 	want := func(name string) bool {
 		if len(filter) == 0 {
 			return true
@@ -344,52 +421,23 @@ func buildPlatforms(ctx context.Context, creds *config.Credentials, filter []str
 		return strings.EqualFold(filter[0], name)
 	}
 
-	var platforms []platform.Platform
-
-	if want("manning") && creds.Manning.Email != "" {
-		p, err := manning.New(creds.Manning.Email, creds.Manning.Password)
-		if err != nil {
-			return nil, fmt.Errorf("initializing Manning: %w", err)
+	var results []initResult
+	for _, spec := range specs {
+		if !want(spec.name) || !spec.configured {
+			continue
 		}
-		platforms = append(platforms, p)
+		p, err := spec.build()
+		if err != nil {
+			results = append(results, initResult{name: spec.name, err: err})
+			continue
+		}
+		results = append(results, initResult{name: spec.name, platform: p})
 	}
 
-	if want("pragprog") && creds.Pragprog.Email != "" {
-		p, err := pragprog.New(ctx, creds.Pragprog.Email, creds.Pragprog.Password)
-		if err != nil {
-			return nil, fmt.Errorf("initializing Pragprog: %w", err)
-		}
-		platforms = append(platforms, p)
-	}
-
-	if want("casa-do-codigo") && creds.CasaDoCodigo.Email != "" {
-		p, err := casadocodigo.New(creds.CasaDoCodigo.Email, creds.CasaDoCodigo.OrderNumber)
-		if err != nil {
-			return nil, fmt.Errorf("initializing Casa do Código: %w", err)
-		}
-		platforms = append(platforms, p)
-	}
-
-	if want("humble-bundle") && len(creds.HumbleBundle.OrderKeys) > 0 {
-		p, err := humblebundle.New(creds.HumbleBundle.OrderKeys, creds.HumbleBundle.SessionCookie)
-		if err != nil {
-			return nil, fmt.Errorf("initializing Humble Bundle: %w", err)
-		}
-		platforms = append(platforms, p)
-	}
-
-	if want("leanpub") && creds.Leanpub.Cookie != "" {
-		p, err := leanpub.New(creds.Leanpub.Cookie)
-		if err != nil {
-			return nil, fmt.Errorf("initializing Leanpub: %w", err)
-		}
-		platforms = append(platforms, p)
-	}
-
-	if len(platforms) == 0 {
+	if len(results) == 0 {
 		return nil, fmt.Errorf("no configured platforms found — run `grimoire config set-credentials` first")
 	}
-	return platforms, nil
+	return results, nil
 }
 
 // pickFormats returns every preferred format the book offers, in preference

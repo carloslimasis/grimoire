@@ -14,6 +14,13 @@ var rootCmd = &cobra.Command{
 	Use:     "grimoire",
 	Short:   "Download your purchased ebooks from Manning, Pragprog, Casa do Código, and Humble Bundle",
 	Version: Version,
+	// Cobra parses flags and validates args before this hook runs, so real
+	// usage mistakes (unknown flag, too many args) still print the usage
+	// text. Anything failing after this point is a runtime failure (rejected
+	// login, unreachable store) — don't bury it under the full flag listing.
+	PersistentPreRun: func(cmd *cobra.Command, _ []string) {
+		cmd.SilenceUsage = true
+	},
 }
 
 func Execute() {

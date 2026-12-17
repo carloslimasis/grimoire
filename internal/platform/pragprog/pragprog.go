@@ -92,8 +92,8 @@ func scrapeLibrary(ctx context.Context, browser *rod.Browser) ([]platform.Book, 
 		return nil, fmt.Errorf("waiting for library page: %w", err)
 	}
 
-	if info, err := page.Info(); err == nil && strings.Contains(info.URL, "/login") {
-		return nil, fmt.Errorf("not authenticated — check pragprog credentials in ~/.config/grimoire/credentials.toml")
+	if info, err := page.Info(); err == nil && isLoginURL(info.URL) {
+		return nil, fmt.Errorf("session not authenticated after login (SendOwl redirected back to its login page) — %s", loginHint)
 	}
 
 	ordersEl, err := page.Context(ctx).Element("#ordersjson")
@@ -234,5 +234,66 @@ func loginOn(ctx context.Context, browser *rod.Browser, email, password string) 
 		return fmt.Errorf("clicking submit: %w", err)
 	}
 	waitNav()
-	return ctx.Err()
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	// Submitting the form doesn't mean the login worked: SendOwl re-renders
+	// its login page on bad credentials, CAPTCHAs, or rate-limiting after
+	// repeated logins. Check where we landed so the failure is reported here,
+	// with the site's own message, instead of surfacing later as a confusing
+	// "not authenticated" from the library page.
+	info, err := page.Info()
+	if err != nil {
+		return fmt.Errorf("reading page after login: %w", err)
+	}
+	return checkLoginResult(info.URL, visibleAlerts(page))
+}
+
+// loginHint is the shared remediation advice for every Pragprog
+// authentication failure.
+var loginHint = "verify the credentials with `grimoire config set-credentials`, and sign in at " +
+	loginURL + " in your browser to rule out a CAPTCHA or a temporary block after repeated logins"
+
+func isLoginURL(u string) bool {
+	return strings.Contains(u, "/login")
+}
+
+// checkLoginResult decides whether a submitted login succeeded from the URL
+// the browser landed on and the text of any alert boxes on that page.
+func checkLoginResult(landedURL string, alerts []string) error {
+	if !isLoginURL(landedURL) {
+		return nil
+	}
+	if len(alerts) > 0 {
+		return fmt.Errorf("SendOwl rejected the login: %q — %s", strings.Join(alerts, " / "), loginHint)
+	}
+	return fmt.Errorf("SendOwl rejected the login (still on the login page, no error message shown) — %s", loginHint)
+}
+
+// visibleAlerts returns the trimmed text of the page's Bootstrap alert boxes,
+// best-effort: it never waits for them and ignores lookup errors, since an
+// alert is only extra context for an already-detected failure. The
+// <noscript> "turn on Javascript" alert is never rendered by a JS-enabled
+// browser, so it produces no text here.
+func visibleAlerts(page *rod.Page) []string {
+	els, err := page.Elements(".alert")
+	if err != nil {
+		return nil
+	}
+	var out []string
+	for _, el := range els {
+		visible, err := el.Visible()
+		if err != nil || !visible {
+			continue
+		}
+		text, err := el.Text()
+		if err != nil {
+			continue
+		}
+		if t := strings.Join(strings.Fields(text), " "); t != "" {
+			out = append(out, t)
+		}
+	}
+	return out
 }
