@@ -1,7 +1,7 @@
 import { renderHook } from "@testing-library/react";
 import type { TouchEvent as ReactTouchEvent } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { useSwipe } from "./useSwipe";
+import { classifySwipe, useSwipe } from "./useSwipe";
 
 function touchEvent(clientX: number, key: "touches" | "changedTouches"): ReactTouchEvent {
   return { [key]: [{ clientX }] } as unknown as ReactTouchEvent;
@@ -53,5 +53,17 @@ describe("useSwipe", () => {
 
     expect(onSwipeLeft).not.toHaveBeenCalled();
     expect(onSwipeRight).not.toHaveBeenCalled();
+  });
+});
+
+describe("classifySwipe", () => {
+  it("ignores movements shorter than the threshold", () => {
+    expect(classifySwipe(100, 140)).toBeNull();
+    expect(classifySwipe(140, 100)).toBeNull();
+  });
+
+  it("reports the direction the finger travelled", () => {
+    expect(classifySwipe(200, 100)).toBe("left");
+    expect(classifySwipe(100, 200)).toBe("right");
   });
 });

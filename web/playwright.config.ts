@@ -40,6 +40,15 @@ export default defineConfig({
     url: `${BASE_URL}/healthz`,
     reuseExistingServer: !process.env.CI,
     timeout: 15_000,
-    env: { GRIMOIRE_LIBRARY_DIR: LIBRARY_DIR, XDG_CONFIG_HOME: CONFIG_DIR },
+    // XDG_CONFIG_HOME only redirects os.UserConfigDir() on Linux; macOS
+    // resolves it from HOME and Windows from APPDATA. Without all three, a
+    // local run on macOS read and wrote the developer's real
+    // reader-progress.json.
+    env: {
+      GRIMOIRE_LIBRARY_DIR: LIBRARY_DIR,
+      XDG_CONFIG_HOME: CONFIG_DIR,
+      HOME: CONFIG_DIR,
+      APPDATA: CONFIG_DIR,
+    },
   },
 });

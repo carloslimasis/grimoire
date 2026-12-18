@@ -29,6 +29,14 @@ const PDF_FILENAME = "The_Midnight_Ledger.pdf";
 export const PDF_TITLE = "The Midnight Ledger";
 export const PDF_ID = `${PDF_PLATFORM}/${PDF_FILENAME}`;
 
+// Chapter two is long enough to span several pages, so the resize test can
+// sit mid-chapter, where epub.js's re-layout drift is actually observable.
+const STAIRWAY_PARAGRAPHS = Array.from(
+  { length: 40 },
+  (_, i) =>
+    `  <p>Step ${i + 1}: the stairway kept turning downward, each stone worn smooth in the middle by feet that had passed long before hers, and the lantern threw her shadow ahead of her onto the curving wall.</p>`,
+).join("\n");
+
 function buildEPUB(destPath: string) {
   const staging = path.join(FIXTURES_ROOT, "epub-staging");
   rmSync(staging, { recursive: true, force: true });
@@ -85,6 +93,11 @@ function buildEPUB(destPath: string) {
 </html>`,
   );
 
+  // The cross-chapter link and the code listing exercise what programming
+  // books need: links must be clickable (nothing may cover the iframe), and a
+  // long code line with publisher-style inline colours must wrap inside the
+  // column and pick up the reader's own code colours.
+  //
   // The phrase "hidden passage" deliberately appears twice — once in the
   // heading, once in the body — so the in-book search e2e test exercises a
   // real multi-match result list rather than a single lucky hit.
@@ -97,6 +110,8 @@ function buildEPUB(destPath: string) {
   <h1>The Hidden Passage</h1>
   <p>Mira had walked these library halls a hundred times before she noticed the gap in the shelving.</p>
   <p>Deep behind the old bookshelf, she found a hidden passage that led down into the cellar, dust swirling in the lantern light.</p>
+  <p>Read on in <a href="chapter2.xhtml">the next chapter</a>.</p>
+  <pre style="background:#eeeeee;color:#333333;line-height:2">const lantern = { fuel: 0.75, wick: "braided-cotton", lit: true, owner: "Mira", lastRefilledAt: "the-night-before-the-cellar-was-found" };</pre>
 </body>
 </html>`,
   );
@@ -109,6 +124,7 @@ function buildEPUB(destPath: string) {
 <body>
   <h1>What Waited Below</h1>
   <p>The cellar air was cold and smelled of old paper, and somewhere further down a lantern still burned.</p>
+${STAIRWAY_PARAGRAPHS}
 </body>
 </html>`,
   );
