@@ -42,6 +42,18 @@ A list of desired ebook formats (e.g., `["epub", "pdf"]`) configured globally in
 ## Local Library
 The on-disk directory at `~/Books/grimoire/{platform}/{title}.{ext}` where synced books are stored. Organized by Platform, flat within each Platform directory.
 
+## Reader
+The grimoire app for reading the books in the Local Library. It only reads what Sync already downloaded — it never Syncs, logs into a Platform, or handles Credentials. See ADR-0004.
+_Avoid_: viewer, web reader, reader app
+
+## Book
+One title from one Platform as it exists in the Local Library: one or more files, at most one per format (e.g. `Kubernetes in Action.epub` and `.pdf`). Reading progress belongs to each file, not to the Book; the Book shows the progress of the file read last.
+_Avoid_: file, title, edition (an **Edition** is a revision over time, not a format)
+
+## Shelf
+The Reader's home screen: one entry per **Book** in the Local Library, with the ones in progress first. Not to be confused with a Platform's **Library** (what the user bought there).
+_Avoid_: library page, home, bookshelf
+
 ## Download Retry
 On failure, grimoire retries a book download up to 3 times with exponential backoff before skipping it. Failed books are collected and printed as a summary at the end of Sync. Does not abort the Sync.
 
