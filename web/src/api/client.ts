@@ -36,11 +36,19 @@ export function coverURL(id: string): string {
   return `/api/books/cover/${encodeBookID(id)}`;
 }
 
-export function saveProgress(id: string, location: string): Promise<void> {
+// keepalive lets the request outlive the page that sent it — used when the
+// reader is leaving (navigating back to the Shelf, closing the tab) so the
+// last page turns aren't lost.
+export function saveProgress(
+  id: string,
+  location: string,
+  { keepalive = false }: { keepalive?: boolean } = {},
+): Promise<void> {
   return request<void>(`/api/books/progress/${encodeBookID(id)}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ location }),
+    keepalive,
   });
 }
 

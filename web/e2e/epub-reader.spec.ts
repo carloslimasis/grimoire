@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { EPUB_TITLE } from "./build-fixtures";
+import { EPUB_ID, EPUB_TITLE } from "./build-fixtures";
 import { gotoLibrary } from "./helpers";
+
+const PROGRESS_URL = `/api/books/progress/${EPUB_ID}`;
+const BOOK_URL = `/api/books/${EPUB_ID}`;
+// Start of chapter one (spine item 1 → /6/2; <body> → /4; <h1> → /2).
+const CHAPTER_ONE_START = "epubcfi(/6/2!/4/2/1:0)";
 
 async function openEpub(page: import("@playwright/test").Page) {
   await gotoLibrary(page);
@@ -12,6 +17,14 @@ async function openEpub(page: import("@playwright/test").Page) {
 }
 
 test.describe("EPUB reader", () => {
+  // Every test shares one server and its reader-progress.json, and leaving
+  // the reader now reliably saves the position — so a test that ends in
+  // chapter two would otherwise open the book there for the next one.
+  test.beforeEach(async ({ request }) => {
+    const res = await request.put(PROGRESS_URL, { data: { location: CHAPTER_ONE_START } });
+    expect(res.ok()).toBeTruthy();
+  });
+
   test("renders the real chapter content inside the book iframe", async ({ page }) => {
     await openEpub(page);
     const frame = page.frameLocator("iframe").first();
@@ -78,5 +91,87 @@ test.describe("EPUB reader", () => {
     await openEpub(page);
     await page.getByRole("button", { name: "Library" }).click();
     await expect(page.getByRole("region", { name: "All books" })).toBeVisible();
+  });
+
+  test("links inside the book are clickable", async ({ page }) => {
+    await openEpub(page);
+    const frame = page.frameLocator("iframe").first();
+    // Playwright refuses to click an element covered by another one, so this
+    // fails if anything (like react-reader's old swipe overlay) sits on top.
+    await frame.getByRole("link", { name: "the next chapter" }).click({ timeout: 15_000 });
+    await expect(frame.getByText("What Waited Below", { exact: false }).first()).toBeVisible({
+      timeout: 5_000,
+    });
+  });
+
+  test("code listings wrap inside the column with a tight line height", async ({ page }) => {
+    await openEpub(page);
+    const pre = page.frameLocator("iframe").first().locator("pre");
+    await expect(pre).toBeVisible({ timeout: 15_000 });
+    const metrics = await pre.evaluate((el) => {
+      const style = getComputedStyle(el);
+      return {
+        overflow: el.scrollWidth - el.clientWidth,
+        lineHeight: Number.parseFloat(style.lineHeight),
+        fontSize: Number.parseFloat(style.fontSize),
+      };
+    });
+    expect(metrics.overflow).toBeLessThanOrEqual(1);
+    expect(metrics.lineHeight / metrics.fontSize).toBeLessThan(1.6);
+  });
+
+  test("dark mode replaces the publisher's light code background", async ({ page }) => {
+    await openEpub(page);
+    const pre = page.frameLocator("iframe").first().locator("pre");
+    await expect(pre).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Toggle dark mode" }).click();
+    // #241b13 — READING_COLORS.dark.codeBackground.
+    await expect(pre).toHaveCSS("background-color", "rgb(36, 27, 19)");
+  });
+
+  test("leaving right after a page turn keeps the new position", async ({ page, request }) => {
+    await openEpub(page);
+    const frame = page.frameLocator("iframe").first();
+    await frame.getByRole("link", { name: "the next chapter" }).click({ timeout: 15_000 });
+    await expect(frame.getByText("What Waited Below", { exact: false }).first()).toBeVisible({
+      timeout: 5_000,
+    });
+    // Well inside the 1 s save debounce, which used to be cancelled on leave.
+    await page.getByRole("button", { name: "Library" }).click();
+
+    await expect
+      .poll(async () => (await (await request.get(BOOK_URL)).json()).progress?.location ?? "", {
+        timeout: 5_000,
+      })
+      .toMatch(/^epubcfi\(\/6\/4/);
+  });
+
+  test("resizing the window does not move the saved position", async ({ page, request }) => {
+    const savedLocation = async () =>
+      (await (await request.get(BOOK_URL)).json()).progress?.location ?? "";
+
+    await openEpub(page);
+    const frame = page.frameLocator("iframe").first();
+    await frame.getByRole("link", { name: "the next chapter" }).click({ timeout: 15_000 });
+    await expect(frame.getByText("What Waited Below", { exact: false }).first()).toBeVisible({
+      timeout: 5_000,
+    });
+    // Go a few pages into chapter two, so a drifting re-layout has somewhere
+    // earlier to drift to.
+    for (let i = 0; i < 3; i++) {
+      await page.getByRole("button", { name: "Next page" }).click();
+      await page.waitForTimeout(300);
+    }
+    await expect.poll(savedLocation, { timeout: 5_000 }).toMatch(/^epubcfi\(\/6\/4!\/4\/(?!2\b)/);
+    await page.waitForTimeout(1_500); // let the last page turn's save land
+    const before = await savedLocation();
+
+    for (const width of [1100, 900, 760, 1280]) {
+      await page.setViewportSize({ width, height: 720 });
+      await page.waitForTimeout(150);
+    }
+    await page.waitForTimeout(2_500); // settle + re-display + any (wrong) save
+
+    expect(await savedLocation()).toBe(before);
   });
 });

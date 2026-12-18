@@ -33,13 +33,81 @@ body {
   padding: 0 8px !important;
 }
 
-p:first-of-type::first-letter {
-  font-family: "Fraunces", Georgia, serif;
-  font-weight: 600;
-  font-size: 3.4em;
-  line-height: 0.78;
-  float: left;
-  padding-right: 8px;
-  padding-top: 4px;
-  color: #5b3a8e;
+/* Code listings — the content programming books are read for. The body's
+   line-height above is inherited by <pre>, which double-spaces code; long
+   lines overflowed the column and printed over the neighbouring one; and the
+   publisher's light-grey code boxes became unreadable on the dark canvas. So
+   code gets a monospace stack, a tight line-height, soft-wrapping inside the
+   column, and per-theme colours from the custom properties EpubReaderPage
+   sets (see readingThemeOverrides in src/lib/readingColors.ts). */
+pre,
+code,
+kbd,
+samp,
+tt {
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  font-family: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace !important;
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  line-height: 1.45 !important;
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  color: inherit !important;
+}
+
+pre {
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  white-space: pre-wrap !important;
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  overflow-wrap: anywhere !important;
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  max-width: 100% !important;
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  box-sizing: border-box !important;
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  background: var(--grimoire-code-bg) !important;
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  border-color: var(--grimoire-rule) !important;
+  padding: 0.6em 0.8em;
+  border-radius: 4px;
+}
+
+:not(pre) > code {
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  background: var(--grimoire-code-bg) !important;
+  padding: 0.1em 0.3em;
+  border-radius: 3px;
+}
+
+pre code {
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  background: transparent !important;
+}
+
+a {
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  color: var(--grimoire-link) !important;
+}
+
+/* Publisher heading colours are chosen for a white page; follow the canvas. */
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  color: inherit !important;
+}
+
+/* Tables and sidebars ship with light backgrounds baked in. */
+table,
+th,
+td,
+aside,
+blockquote {
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  background: transparent !important;
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  color: inherit !important;
+  /* biome-ignore lint/complexity/noImportantStyles: overrides arbitrary EPUB author CSS, see comment above */
+  border-color: var(--grimoire-rule) !important;
 }

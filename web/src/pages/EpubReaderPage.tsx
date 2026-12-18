@@ -2,14 +2,21 @@ import type { Rendition } from "epubjs";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ReactReader } from "react-reader";
 import { useNavigate, useParams } from "react-router-dom";
-import { fileURL, getBook, markOpened, saveProgress } from "../api/client";
+import { fileURL, getBook, markOpened } from "../api/client";
 import InBookSearch, { type InBookSearchResult } from "../components/InBookSearch";
 import { ChevronLeftIcon, ChevronRightIcon, MoonIcon, SunIcon } from "../components/icons";
 import { useDarkMode } from "../hooks/useDarkMode";
+import { useProgressSaver } from "../hooks/useProgressSaver";
+import { classifySwipe } from "../hooks/useSwipe";
 import { readerChromeStyle } from "../lib/readerChromeStyle";
-import { READING_COLORS } from "../lib/readingColors";
+import { readingThemeOverrides } from "../lib/readingColors";
+import { createWheelPager } from "../lib/wheelPager";
 
-const SAVE_DEBOUNCE_MS = 1000;
+function applyReadingColors(rendition: Rendition, theme: "light" | "dark") {
+  for (const [property, value] of readingThemeOverrides(theme)) {
+    rendition.themes.override(property, value);
+  }
+}
 
 export default function EpubReaderPage() {
   const { platform = "", filename = "" } = useParams();
@@ -20,12 +27,15 @@ export default function EpubReaderPage() {
   const [ready, setReady] = useState(false);
   const [title, setTitle] = useState("");
   const [location, setLocation] = useState<string | number | null>(null);
+  // The position saved last time, fixed once loaded — the progress saver's
+  // starting anchor (location above keeps changing as the reader turns pages).
+  const [savedLocation, setSavedLocation] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [searchResults, setSearchResults] = useState<InBookSearchResult[]>([]);
   const [searching, setSearching] = useState(false);
 
   const renditionRef = useRef<Rendition | null>(null);
-  const saveTimer = useRef<number | undefined>(undefined);
+  const progress = useProgressSaver(id, savedLocation, ready);
 
   // Load the book's title and any saved reading position before rendering
   // ReactReader at all, so it opens directly at the right place instead of
@@ -37,6 +47,7 @@ export default function EpubReaderPage() {
         if (cancelled) return;
         setTitle(book.title);
         setLocation(book.progress?.location ?? null);
+        setSavedLocation(book.progress?.location ?? null);
       })
       .finally(() => {
         if (!cancelled) setReady(true);
@@ -47,9 +58,20 @@ export default function EpubReaderPage() {
     });
     return () => {
       cancelled = true;
-      window.clearTimeout(saveTimer.current);
     };
   }, [id]);
+
+  // A resize re-paginates the book and makes epub.js report a drifting,
+  // earlier location; the saver ignores those and hands back the last real
+  // position once the layout settles, which is re-displayed here.
+  useEffect(() => {
+    const onResize = () =>
+      progress.current?.onResize((anchor) => {
+        if (anchor) renditionRef.current?.display(anchor);
+      });
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [progress]);
 
   // Colors alone are re-applied whenever the app's light/dark theme changes
   // (the initial application happens in getRendition below, once the
@@ -60,24 +82,45 @@ export default function EpubReaderPage() {
   useEffect(() => {
     const rendition = renditionRef.current;
     if (!rendition) return;
-    const colors = READING_COLORS[theme];
-    rendition.themes.override("color", colors.color);
-    rendition.themes.override("background", colors.background);
+    applyReadingColors(rendition, theme);
   }, [theme]);
 
   const handleLocationChanged = useCallback(
     (epubcfi: string) => {
       setLocation(epubcfi);
-      window.clearTimeout(saveTimer.current);
-      saveTimer.current = window.setTimeout(() => {
-        saveProgress(id, epubcfi).catch(() => {
-          // Best-effort — a transient save failure isn't worth interrupting
-          // reading; the next page-turn will just try again.
-        });
-      }, SAVE_DEBOUNCE_MS);
+      progress.current?.onLocation(epubcfi);
     },
-    [id],
+    [progress],
   );
+
+  // Page turns from inside the book's iframe: touch swipes and the mouse
+  // wheel / trackpad. These used to come from react-reader's `swipeable`
+  // prop, but that lays a transparent full-size <div> over the iframe which
+  // swallowed every click and drag — footnote and cross-chapter links didn't
+  // work and text (code samples!) couldn't be selected or copied. epub.js
+  // already forwards the iframe's touch events through the rendition, so the
+  // swipe is detected there instead, with nothing covering the text.
+  const attachGestures = useCallback((rendition: Rendition) => {
+    let touchStartX: number | null = null;
+    rendition.on("touchstart", (e: TouchEvent) => {
+      touchStartX = e.touches[0]?.clientX ?? null;
+    });
+    rendition.on("touchend", (e: TouchEvent) => {
+      if (touchStartX === null) return;
+      const direction = classifySwipe(touchStartX, e.changedTouches[0]?.clientX ?? touchStartX);
+      touchStartX = null;
+      if (direction === "left") rendition.next();
+      else if (direction === "right") rendition.prev();
+    });
+
+    const onWheel = createWheelPager({
+      onNext: () => rendition.next(),
+      onPrev: () => rendition.prev(),
+    });
+    rendition.hooks.content.register((contents: { document: Document }) => {
+      contents.document.addEventListener("wheel", onWheel, { passive: true });
+    });
+  }, []);
 
   // ReactReader runs the actual search itself (spine iteration + epub.js
   // Section.find under the hood) whenever its searchQuery prop changes,
@@ -130,13 +173,10 @@ export default function EpubReaderPage() {
             url={fileURL(id)}
             location={location}
             locationChanged={handleLocationChanged}
-            // Built into react-reader via react-swipeable, already a
-            // transitive dependency — no new package needed for touch
-            // page-turning. Keyboard ArrowLeft/ArrowRight navigation is also
-            // built in by default (registered on both the document and the
-            // rendition's iframe content, so it works regardless of where
-            // focus is) as long as no custom handleKeyPress prop is passed.
-            swipeable
+            // No `swipeable`: see attachGestures. Keyboard ArrowLeft/
+            // ArrowRight navigation is built into react-reader (registered
+            // on both the document and the rendition's iframe content) as
+            // long as no custom handleKeyPress prop is passed.
             readerStyles={readerChromeStyle(theme)}
             searchQuery={searchQuery}
             contextLength={40}
@@ -148,9 +188,8 @@ export default function EpubReaderPage() {
               renditionRef.current = rendition;
               rendition.themes.register("grimoire", "/reader-theme.css");
               rendition.themes.select("grimoire");
-              const colors = READING_COLORS[theme];
-              rendition.themes.override("color", colors.color);
-              rendition.themes.override("background", colors.background);
+              applyReadingColors(rendition, theme);
+              attachGestures(rendition);
             }}
           />
         )}

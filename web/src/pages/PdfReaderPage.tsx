@@ -6,11 +6,12 @@ import { Document, Page, pdfjs } from "react-pdf";
 import { useNavigate, useParams } from "react-router-dom";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
-import { fileURL, getBook, markOpened, saveProgress } from "../api/client";
+import { fileURL, getBook, markOpened } from "../api/client";
 import InBookSearch, { type InBookSearchResult } from "../components/InBookSearch";
 import { ChevronLeftIcon, ChevronRightIcon, MoonIcon, SunIcon } from "../components/icons";
 import { useDarkMode } from "../hooks/useDarkMode";
 import { useKeyboardNav } from "../hooks/useKeyboardNav";
+import { useProgressSaver } from "../hooks/useProgressSaver";
 import { useSwipe } from "../hooks/useSwipe";
 import { searchPdf } from "../lib/pdfSearch";
 
@@ -39,8 +40,6 @@ const DOCUMENT_OPTIONS = {
   standardFontDataUrl: "/standard_fonts/",
 };
 
-const SAVE_DEBOUNCE_MS = 1000;
-
 export default function PdfReaderPage() {
   const { platform = "", filename = "" } = useParams();
   const id = `${platform}/${decodeURIComponent(filename)}`;
@@ -50,6 +49,8 @@ export default function PdfReaderPage() {
   const [ready, setReady] = useState(false);
   const [title, setTitle] = useState("");
   const [pageNumber, setPageNumber] = useState(1);
+  // The page saved last time, fixed once loaded (the progress saver's anchor).
+  const [savedPage, setSavedPage] = useState<string | null>(null);
   const [numPages, setNumPages] = useState<number | null>(null);
   const [searchResults, setSearchResults] = useState<InBookSearchResult[]>([]);
   const [searching, setSearching] = useState(false);
@@ -67,6 +68,7 @@ export default function PdfReaderPage() {
         const saved = Number(book.progress?.location);
         if (Number.isFinite(saved) && saved >= 1) {
           setPageNumber(saved);
+          setSavedPage(String(saved));
         }
       })
       .finally(() => {
@@ -81,26 +83,15 @@ export default function PdfReaderPage() {
     };
   }, [id]);
 
-  // Debounced save, driven by pageNumber changing rather than living inside
-  // the setPageNumber updater itself: an updater with a side effect (like
-  // scheduling a timer) is exactly what React StrictMode's dev-only double-
-  // invocation is designed to catch, and it did — goToPage below used to
-  // schedule/clear the save timer from inside the updater, which behaved
-  // correctly in production but flickered under StrictMode's double-call.
-  // A plain effect keyed on the value itself sidesteps the whole class of
-  // bug: the updater is now pure, and React's own dependency-array/cleanup
-  // machinery gives the debounce for free (a new effect run cancels the
-  // previous timer via the cleanup function before scheduling a new one).
+  // Reported on every page change, driven by pageNumber itself rather than
+  // from inside the setPageNumber updater (an updater with side effects is
+  // exactly what React StrictMode's double invocation flags). The saver
+  // debounces, skips the page the book was opened at, and flushes on leave.
+  const progress = useProgressSaver(id, savedPage, ready);
   useEffect(() => {
     if (!ready) return;
-    const timer = window.setTimeout(() => {
-      saveProgress(id, String(pageNumber)).catch(() => {
-        // Best-effort — a transient save failure isn't worth interrupting
-        // reading; the next page-turn will just try again.
-      });
-    }, SAVE_DEBOUNCE_MS);
-    return () => window.clearTimeout(timer);
-  }, [id, pageNumber, ready]);
+    progress.current?.onLocation(String(pageNumber));
+  }, [progress, pageNumber, ready]);
 
   const goToPage = useCallback(
     (updater: (current: number) => number) => {

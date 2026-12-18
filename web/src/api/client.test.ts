@@ -52,7 +52,17 @@ describe("api/client", () => {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ location: "42" }),
+      keepalive: false,
     });
+  });
+
+  it("saveProgress can keep the request alive past page unload", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    await saveProgress("manning/book.epub", "42", { keepalive: true });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/books/progress/manning/book.epub",
+      expect.objectContaining({ keepalive: true }),
+    );
   });
 
   it("markOpened POSTs with no body", async () => {
