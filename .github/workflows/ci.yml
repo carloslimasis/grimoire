@@ -318,7 +318,18 @@ jobs:
           persist-credentials: false # read-only job — don't leave the token in .git/config
 
       - name: Install Go (via mise)
+        if: runner.os != 'Windows'
         uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+
+      # mise-action can't install Go on the Windows runner (it needs an
+      # `unzip` binary the image doesn't have). desktop/go.mod's go directive
+      # pins the same version as mise.toml.
+      - name: Install Go (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: desktop/go.mod
+          cache: false # the Cache Go modules step below handles it
 
       - name: Cache Go modules
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
