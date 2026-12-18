@@ -2,7 +2,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
-import { defineConfig, normalizePath } from "vite";
+import { defineConfig, normalizePath, type Plugin } from "vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 
 // The Go reader server (internal/reader) is the only backend this frontend
@@ -28,8 +28,35 @@ const pdfjsDistPath = path.dirname(require.resolve("pdfjs-dist/package.json"));
 const cMapsDir = normalizePath(path.join(pdfjsDistPath, "cmaps"));
 const standardFontsDir = normalizePath(path.join(pdfjsDistPath, "standard_fonts"));
 
+// foliate-js's view.js lazily imports its own PDF adapter (and, through it,
+// the ~13 MB pdf.js copy vendored in foliate-js/vendor/pdfjs) from inside
+// makeBook(). The Reader never takes that path — it hands view.open() a book
+// it built itself, and PDFs go to react-pdf (ADR-0005) — but a bundler still
+// follows every dynamic import() it can see. Swap that one module for an
+// empty stub so the unused copy of pdf.js never ends up in dist/.
+function stubFoliatePdf(): Plugin {
+  const STUB_ID = "\0foliate-pdf-stub";
+  return {
+    name: "grimoire:stub-foliate-pdf",
+    enforce: "pre",
+    resolveId(source, importer) {
+      if (source === "./pdf.js" && importer?.replaceAll("\\", "/").includes("/foliate-js/")) {
+        return STUB_ID;
+      }
+      return null;
+    },
+    load(id) {
+      if (id === STUB_ID) {
+        return 'export const makePDF = () => { throw new Error("PDFs are rendered by react-pdf, not foliate-js"); };';
+      }
+      return null;
+    },
+  };
+}
+
 export default defineConfig({
   plugins: [
+    stubFoliatePdf(),
     react(),
     tailwindcss(),
     viteStaticCopy({

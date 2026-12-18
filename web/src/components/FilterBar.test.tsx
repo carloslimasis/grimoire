@@ -7,6 +7,7 @@ describe("FilterBar", () => {
     render(
       <FilterBar
         platforms={["manning", "leanpub"]}
+        formats={["epub", "pdf"]}
         activePlatform={null}
         onPlatformChange={vi.fn()}
         activeFormat={null}
@@ -26,6 +27,7 @@ describe("FilterBar", () => {
     render(
       <FilterBar
         platforms={["manning"]}
+        formats={["epub", "pdf"]}
         activePlatform={null}
         onPlatformChange={onPlatformChange}
         activeFormat={null}
@@ -42,6 +44,7 @@ describe("FilterBar", () => {
     render(
       <FilterBar
         platforms={["manning"]}
+        formats={["epub", "pdf"]}
         activePlatform="manning"
         onPlatformChange={onPlatformChange}
         activeFormat={null}
@@ -58,6 +61,7 @@ describe("FilterBar", () => {
     render(
       <FilterBar
         platforms={["manning"]}
+        formats={["epub", "pdf"]}
         activePlatform="manning"
         onPlatformChange={onPlatformChange}
         activeFormat={null}
@@ -74,6 +78,7 @@ describe("FilterBar", () => {
     render(
       <FilterBar
         platforms={[]}
+        formats={["epub", "pdf"]}
         activePlatform={null}
         onPlatformChange={vi.fn()}
         activeFormat="epub"

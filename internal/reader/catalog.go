@@ -21,12 +21,14 @@ import (
 // duplicating five strings is cheaper than a shared package for this.
 var platformSlugs = []string{"manning", "pragprog", "casa-do-codigo", "humble-bundle", "leanpub"}
 
-// readableExtensions are the formats the reader can render in a browser.
-// .mobi is intentionally excluded even though grimoire downloads it: there is
-// no good in-browser renderer for it, so it never appears in the catalog.
+// readableExtensions are the formats the reader can render. EPUB and the
+// Kindle formats (.mobi, .azw3) render through foliate-js, PDF through pdf.js
+// (ADR-0005).
 var readableExtensions = map[string]string{
 	".epub": "epub",
 	".pdf":  "pdf",
+	".mobi": "mobi",
+	".azw3": "azw3",
 }
 
 // Book is one entry in the derived catalog. The filesystem is the only
@@ -42,7 +44,7 @@ type Book struct {
 	// the directory a book was found in — the filesystem layout is
 	// authoritative, a sidecar can never override it.
 	Platform  string    `json:"platform"`
-	Format    string    `json:"format"` // "epub" | "pdf"
+	Format    string    `json:"format"` // "epub" | "pdf" | "mobi" | "azw3"
 	SizeBytes int64     `json:"size_bytes"`
 	ModTime   time.Time `json:"mod_time"`
 	// DownloadedAt is populated from the book's sidecar when one exists

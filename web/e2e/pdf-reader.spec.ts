@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { PDF_TITLE } from "./build-fixtures";
-import { gotoLibrary } from "./helpers";
+import { collectCspViolations, gotoLibrary } from "./helpers";
 
 async function openPdf(page: import("@playwright/test").Page) {
   await gotoLibrary(page);
@@ -57,5 +57,16 @@ test.describe("PDF reader", () => {
     await openPdf(page);
     await page.getByRole("button", { name: "Library" }).click();
     await expect(page.getByRole("region", { name: "All books" })).toBeVisible();
+  });
+
+  test("renders under the server's Content-Security-Policy without violations", async ({
+    page,
+  }) => {
+    const violations = collectCspViolations(page);
+    await openPdf(page);
+    await expect(page.getByText("Page 1 / 2")).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Next page" }).click();
+    await expect(page.getByText("Page 2 / 2")).toBeVisible();
+    expect(violations).toEqual([]);
   });
 });

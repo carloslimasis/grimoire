@@ -3,7 +3,7 @@
 // in sync by hand when either side changes.
 
 /** @public mirrors catalog.go's Book.Format — kept exported as part of this module's public shape even though only used structurally today. */
-export type BookFormat = "epub" | "pdf";
+export type BookFormat = "epub" | "pdf" | "mobi" | "azw3";
 
 export interface Book {
   id: string;

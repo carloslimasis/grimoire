@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { EPUB_TITLE, PDF_TITLE } from "./build-fixtures";
-import { gotoLibrary } from "./helpers";
+import { collectCspViolations, gotoLibrary } from "./helpers";
 
 function allBooks(page: Page) {
   return page.getByRole("region", { name: "All books" });
@@ -79,5 +79,16 @@ test.describe("library", () => {
         name: new RegExp(`^${EPUB_TITLE}`),
       }),
     ).toBeVisible();
+  });
+
+  test("renders covers and fonts under the Content-Security-Policy", async ({ page }) => {
+    const violations = collectCspViolations(page);
+    await gotoLibrary(page);
+    await expect(
+      allBooks(page).getByRole("link", { name: `${PDF_TITLE} Leanpub pdf` }),
+    ).toBeVisible();
+    // The PDF thumbnail is rendered client-side with pdf.js (ADR-0003).
+    await page.waitForLoadState("networkidle");
+    expect(violations).toEqual([]);
   });
 });

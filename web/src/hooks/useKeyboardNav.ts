@@ -1,7 +1,9 @@
 import { useEffect } from "react";
 
-// react-reader (EPUB, M5) already has ArrowLeft/ArrowRight built in —
-// react-pdf has no equivalent, so PdfReaderPage wires this up by hand.
+// ArrowLeft/ArrowRight page turns for the reader pages. Neither react-pdf nor
+// foliate-js handles the keyboard itself. (Keys pressed while focus is inside
+// an EPUB's iframe never reach this window listener; EpubReaderPage also
+// listens on each loaded section document for that case.)
 export function useKeyboardNav({ onPrev, onNext }: { onPrev: () => void; onNext: () => void }) {
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {

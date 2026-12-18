@@ -4,7 +4,7 @@ import { useDarkMode } from "./hooks/useDarkMode";
 import { useFirstRun } from "./hooks/useFirstRun";
 import LibraryPage from "./pages/LibraryPage";
 
-// The EPUB (epub.js) and PDF (pdf.js) readers are each a meaningful chunk of
+// The reflowable (foliate-js) and PDF (pdf.js) readers are each a meaningful chunk of
 // bytes a visitor never pays for just to browse the library — split them out
 // so the initial load stays light. The welcome screen is equally skippable
 // once useFirstRun says it's been seen.
@@ -56,6 +56,8 @@ export default function App() {
             element={<WelcomeRoute theme={theme} onToggleTheme={toggleTheme} />}
           />
           <Route path="/read/epub/:platform/:filename" element={<EpubReaderPage />} />
+          <Route path="/read/mobi/:platform/:filename" element={<EpubReaderPage />} />
+          <Route path="/read/azw3/:platform/:filename" element={<EpubReaderPage />} />
           <Route path="/read/pdf/:platform/:filename" element={<PdfReaderPage />} />
         </Routes>
       </Suspense>

@@ -1,0 +1,120 @@
+// Hand-written types for the parts of foliate-js the Reader uses. foliate-js
+// ships plain ES modules with no TypeScript declarations; these mirror its
+// README ("The Main Interface for Books", "The Renderers") at the pinned
+// commit in package.json. Keep them narrow — only what we call.
+
+declare module "foliate-js/view.js" {
+  export interface TOCItem {
+    label: string;
+    href: string;
+    subitems?: TOCItem[] | null;
+  }
+
+  type LanguageMap = string | Record<string, string>;
+  type Contributor = string | { name?: LanguageMap } | Array<string | { name?: LanguageMap }>;
+
+  export interface FoliateBook {
+    sections: unknown[];
+    toc?: TOCItem[];
+    dir?: string;
+    metadata?: {
+      title?: LanguageMap;
+      author?: Contributor;
+      publisher?: Contributor;
+      language?: string | string[];
+    };
+  }
+
+  export interface RelocateDetail {
+    cfi: string;
+    /** Reading progress through the whole book, 0–1. */
+    fraction?: number;
+    tocItem?: { label?: string; href?: string } | null;
+  }
+
+  export interface SearchExcerpt {
+    pre: string;
+    match: string;
+    post: string;
+  }
+
+  export type SearchYield =
+    | "done"
+    | { progress: number }
+    | { label: string; subitems: { cfi: string; excerpt: SearchExcerpt }[] };
+
+  export interface Renderer extends HTMLElement {
+    setStyles(styles: string | [string, string]): void;
+    next(): Promise<void>;
+    prev(): Promise<void>;
+  }
+
+  export class View extends HTMLElement {
+    book: FoliateBook;
+    renderer: Renderer;
+    lastLocation: RelocateDetail | null;
+    open(book: FoliateBook): Promise<void>;
+    init(opts: { lastLocation?: string | null; showTextStart?: boolean }): Promise<void>;
+    close(): void;
+    goTo(target: string | number): Promise<void>;
+    goLeft(): Promise<void>;
+    goRight(): Promise<void>;
+    prev(distance?: number): Promise<void>;
+    next(distance?: number): Promise<void>;
+    search(opts: { query: string }): AsyncGenerator<SearchYield>;
+    clearSearch(): void;
+  }
+}
+
+declare module "foliate-js/epub.js" {
+  import type { FoliateBook } from "foliate-js/view.js";
+
+  export interface ZipLoader {
+    entries: { filename: string }[];
+    loadText(name: string): Promise<string | null> | string | null;
+    loadBlob(name: string, type?: string): Promise<Blob | null> | Blob | null;
+    getSize(name: string): number;
+  }
+
+  export class EPUB {
+    constructor(loader: ZipLoader);
+    init(): Promise<FoliateBook>;
+  }
+}
+
+declare module "foliate-js/mobi.js" {
+  import type { FoliateBook } from "foliate-js/view.js";
+
+  export function isMOBI(file: Blob): Promise<boolean>;
+  export class MOBI {
+    constructor(opts: { unzlib: (data: Uint8Array) => Uint8Array });
+    open(file: Blob): Promise<FoliateBook>;
+  }
+}
+
+declare module "foliate-js/vendor/zip.js" {
+  interface Entry {
+    filename: string;
+    uncompressedSize: number;
+    getData<T>(writer: Writer<T>): Promise<T>;
+  }
+  interface Writer<T> {
+    readonly __result?: T;
+  }
+  export function configure(opts: { useWebWorkers: boolean }): void;
+  export class BlobReader {
+    constructor(blob: Blob);
+  }
+  export class TextWriter implements Writer<string> {}
+  export class BlobWriter implements Writer<Blob> {
+    constructor(type?: string);
+  }
+  export class ZipReader {
+    constructor(reader: BlobReader);
+    getEntries(): Promise<Entry[]>;
+  }
+}
+
+declare module "foliate-js/vendor/fflate.js" {
+  export function unzlibSync(data: Uint8Array): Uint8Array;
+}

@@ -14,6 +14,8 @@ func TestScan(t *testing.T) {
 	mustWriteFile(t, filepath.Join(dir, "manning", "Designing_Data-Intensive_Applications.epub"), "epub-bytes")
 	mustWriteFile(t, filepath.Join(dir, "manning", "Some_Book.pdf"), "pdf-bytes")
 	mustWriteFile(t, filepath.Join(dir, "manning", "Old_Format.mobi"), "mobi-bytes")
+	mustWriteFile(t, filepath.Join(dir, "manning", "Kindle_Book.azw3"), "azw3-bytes")
+	mustWriteFile(t, filepath.Join(dir, "manning", "notes.txt"), "not a book")
 	mustWriteFile(t, filepath.Join(dir, "leanpub", "Another_One.epub"), "epub-bytes-2")
 	// casa-do-codigo, pragprog, humble-bundle directories intentionally absent
 	// (never synced) — Scan must not error on that.
@@ -33,8 +35,8 @@ func TestScan(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Scan: %v", err)
 	}
-	if len(books) != 3 {
-		t.Fatalf("got %d books, want 3 (mobi must be excluded): %+v", len(books), books)
+	if len(books) != 5 {
+		t.Fatalf("got %d books, want 5 (epub, pdf, mobi, azw3; not .txt): %+v", len(books), books)
 	}
 
 	byID := make(map[string]Book, len(books))
@@ -64,8 +66,18 @@ func TestScan(t *testing.T) {
 		t.Errorf("DownloadedAt = %q, want empty (no sidecar)", someBook.DownloadedAt)
 	}
 
-	if _, ok := byID["manning/Old_Format.mobi"]; ok {
-		t.Errorf(".mobi book must not appear in the reader catalog")
+	for id, format := range map[string]string{
+		"manning/Old_Format.mobi":  "mobi",
+		"manning/Kindle_Book.azw3": "azw3",
+	} {
+		b, ok := byID[id]
+		if !ok {
+			t.Errorf("missing %s in catalog: %+v", id, books)
+			continue
+		}
+		if b.Format != format {
+			t.Errorf("%s format = %q, want %q", id, b.Format, format)
+		}
 	}
 }
 

@@ -44,6 +44,10 @@ export default function LibraryPage({
     () => Array.from(new Set((books ?? []).map((b) => b.platform))).sort(),
     [books],
   );
+  const formats = useMemo(
+    () => Array.from(new Set((books ?? []).map((b) => b.format))).sort(),
+    [books],
+  );
 
   // "Continue reading" (has a saved position) and "recently opened" (was
   // ever opened) are independently derived from the same fetched list — see
@@ -136,6 +140,7 @@ export default function LibraryPage({
               <SearchBar value={search} onChange={setSearch} />
               <FilterBar
                 platforms={platforms}
+                formats={formats}
                 activePlatform={platform}
                 onPlatformChange={setPlatform}
                 activeFormat={format}
