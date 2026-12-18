@@ -144,7 +144,13 @@ The frontend has its own test layers, run by its own tools rather than
   `playwright.config.ts`'s `webServer` then launches the **actual compiled
   `-tags embedweb` binary** against that fixture library — not a mock
   server, not `vite preview` fronting a separately-run backend — so a
-  passing suite means the real shipped artifact works. Tests share that one
+  passing suite means the real shipped artifact works. Every spec runs in
+  both **Chromium and WebKit** (WebKit is the engine of the desktop app on
+  macOS and Linux, and of Safari, and it enforces rules Chromium doesn't —
+  an inherited CSP `frame-ancestors` once broke every EPUB there while
+  Chromium passed). Book sections render in iframes inside closed shadow
+  roots, so EPUB tests reach them through `e2e/helpers.ts`'s `blob:`-frame
+  helpers rather than `frameLocator()`. Tests share that one
   running server (`workers: 1`, see the config for why: server-side
   `reader-progress.json` state would otherwise race between tests), and
   locators are scoped to specific regions (e.g. `getByRole("region", {

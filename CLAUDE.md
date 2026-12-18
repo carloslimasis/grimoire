@@ -32,6 +32,7 @@ Read in order as you need more detail:
 | `internal/reader/` | `grimoire reader` backend — catalog scan, progress store, cover cache, HTTP API (see ADR-0003) |
 | `internal/ui/` | Lipgloss output helpers |
 | `web/` | React + Tailwind frontend for the web reader, built separately (`make reader-web-build`) and optionally embedded via the `embedweb` build tag |
+| `desktop/` | The desktop Reader (Wails v3) — a **separate Go module** (cgo) that serves `internal/reader` in a native window; see ADR-0004 |
 
 ## Common commands
 
@@ -53,7 +54,8 @@ Read in order as you need more detail:
 | Frontend lint/typecheck | `make reader-web-lint` (Biome) / `make reader-web-typecheck` (`tsc --noEmit`) |
 | Frontend vuln/dead code | `make reader-web-vuln` (`npm audit`) / `make reader-web-deadcode` (knip) |
 | Frontend all-in-one | `make reader-web-audit` (typecheck + lint + vuln + deadcode + test, no e2e) |
-| Frontend e2e | `make reader-web-e2e` (builds the real `-tags embedweb` binary + fixtures, runs Playwright) |
+| Frontend e2e | `make reader-web-e2e` (builds the real `-tags embedweb` binary + fixtures, runs Playwright on Chromium and WebKit) |
+| Desktop app | `make desktop` / `make desktop-run` (cgo; Linux needs GTK4 + WebKitGTK 6.0 dev packages), `make desktop-vet`, `make desktop-vuln` |
 
 CI runs the six backend audit concerns (test, lint, vuln, deadcode, secrets,
 workflows) as **separate parallel jobs**, plus five mirrored frontend jobs

@@ -49,3 +49,7 @@ Scope boundaries that follow from that:
   documented Gatekeeper steps).
 - The desktop app needs no TCP listener at all, which removes ADR-0003's
   "bind to 127.0.0.1, no auth" concern for that distribution path.
+- `desktop/` is its own Go module, so the CLI module's `./...` checks never
+  need cgo or webview libraries; CI builds the app natively per OS.
+- On macOS and Linux the UI runs in WebKit, not Chromium, so the e2e suite
+  runs on both engines.

@@ -849,7 +849,11 @@ can't stop JavaScript a book embeds. Every response therefore carries a
 `Content-Security-Policy` (`withSecurityHeaders` in `server.go`) whose
 `script-src` admits only the Reader's own bundle; `blob:` documents inherit it.
 The e2e suite plants an inline `<script>` in its fixture EPUB and asserts it
-never runs.
+never runs. The policy deliberately has no `frame-ancestors`: the section
+documents inherit it, and WebKit enforces an inherited `frame-ancestors`, so
+`'none'` made every section refuse to load in the reader's own iframe;
+`X-Frame-Options: DENY` (not inherited by `blob:` documents) covers
+clickjacking instead.
 
 ### 15.3 HTTP API
 

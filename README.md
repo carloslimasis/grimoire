@@ -480,6 +480,19 @@ Pre-built multi-arch images are published to
 `ghcr.io/carloslimasis/grimoire-reader` on each release; `docker-compose.yml`
 uses a local build by default.
 
+### Desktop app (preview)
+
+The same reader is becoming a native desktop app, **Grimoire Reader**, for
+macOS, Linux and Windows ([ADR-0004](docs/adr/0004-desktop-reader-app.md)).
+It opens in its own window, uses the same `config.toml`/library and reading
+progress as the CLI, and opens no network port. Installers aren't published
+yet; to try it from a checkout (Go, Node and a C toolchain; on Linux also
+`libgtk-4-dev` and `libwebkitgtk-6.0-dev`):
+
+```sh
+make desktop-run       # builds build/desktop/grimoire-reader and launches it
+```
+
 ---
 
 ## Platform notes

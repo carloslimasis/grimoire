@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { PDF_TITLE } from "./build-fixtures";
+import { PDF_ID, PDF_TITLE } from "./build-fixtures";
 import { collectCspViolations, gotoLibrary } from "./helpers";
 
 async function openPdf(page: import("@playwright/test").Page) {
@@ -12,6 +12,14 @@ async function openPdf(page: import("@playwright/test").Page) {
 }
 
 test.describe("PDF reader", () => {
+  // Every test (in every browser project) shares one server and its
+  // reader-progress.json; a test that ends on page 2 would otherwise open
+  // the book there for the next one.
+  test.beforeEach(async ({ request }) => {
+    const res = await request.put(`/api/books/progress/${PDF_ID}`, { data: { location: "1" } });
+    expect(res.ok()).toBeTruthy();
+  });
+
   test("renders the first page and reports the page count", async ({ page }) => {
     await openPdf(page);
     await expect(page.getByText("Page 1 / 2")).toBeVisible({ timeout: 15_000 });

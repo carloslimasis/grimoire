@@ -31,7 +31,14 @@ export default defineConfig({
       ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_PATH }
       : {},
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  // WebKit is the engine the desktop Reader runs on (WKWebView on macOS,
+  // WebKitGTK on Linux) and Safari's; it enforces web-platform rules Chromium
+  // doesn't (an inherited CSP frame-ancestors once broke every EPUB there
+  // while Chromium passed), so the suite runs on both.
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    { name: "webkit", use: { ...devices["Desktop Safari"] } },
+  ],
   webServer: {
     // The actual compiled `-tags embedweb` binary, not a dev server or a
     // mock — this is the one place the suite deliberately exercises the

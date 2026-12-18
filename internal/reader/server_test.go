@@ -281,6 +281,14 @@ func TestHandlerSetsContentSecurityPolicy(t *testing.T) {
 		if strings.Contains(csp, "'unsafe-eval'") || strings.Contains(csp, "script-src 'self' 'unsafe-inline'") {
 			t.Errorf("GET %s: CSP must not allow eval or inline scripts: %q", path, csp)
 		}
+		// Inherited by the blob: section documents, where WebKit enforces it
+		// and the reader's own iframe would refuse every section.
+		if strings.Contains(csp, "frame-ancestors") {
+			t.Errorf("GET %s: CSP must not set frame-ancestors (breaks EPUBs in WebKit): %q", path, csp)
+		}
+		if got := resp.Header.Get("X-Frame-Options"); got != "DENY" {
+			t.Errorf("GET %s: X-Frame-Options = %q, want DENY", path, got)
+		}
 		if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
 			t.Errorf("GET %s: X-Content-Type-Options = %q, want nosniff", path, got)
 		}
