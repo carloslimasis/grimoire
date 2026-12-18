@@ -18,15 +18,11 @@
     "e2e": "npm run e2e:fixtures && playwright test"
   },
   "dependencies": {
-    "epubjs": "^0.3.93",
+    "foliate-js": "github:johnfactotum/foliate-js#78914aef4466eb960965702401634c2cb348e9b1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
     "react-pdf": "^11.0.0",
-    "react-reader": "^2.0.15",
     "react-router-dom": "^7.18.7"
-  },
-  "overrides": {
-    "@xmldom/xmldom": "^0.9.12"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.5.15",

@@ -156,7 +156,42 @@ func (s *Server) Handler() http.Handler {
 	// otherwise-unmatched case.
 	mux.HandleFunc("/api/", http.NotFound)
 	mux.Handle("/", staticHandler())
-	return mux
+	return withSecurityHeaders(mux)
+}
+
+// contentSecurityPolicy blocks every script that isn't the Reader's own
+// bundle. foliate-js (ADR-0005) renders each EPUB section from a same-origin
+// blob: URL in an iframe that must carry `allow-scripts` (a WebKit bug makes
+// its events depend on it), so the iframe sandbox can't stop JavaScript
+// embedded in a book — this policy is what does. Documents loaded from blob:
+// inherit it. foliate-js's own docs make CSP a hard requirement.
+//
+//   - script-src: our bundle only; 'wasm-unsafe-eval' lets pdf.js compile
+//     its WebAssembly image decoders without allowing JS eval.
+//   - style-src 'unsafe-inline': books ship <style> blocks and foliate-js
+//     injects its own; styles can't execute code.
+//   - blob:/data: for the book's own images, fonts and section documents.
+const contentSecurityPolicy = "default-src 'self'; " +
+	"script-src 'self' 'wasm-unsafe-eval'; " +
+	"style-src 'self' 'unsafe-inline' blob:; " +
+	"img-src 'self' blob: data:; " +
+	"font-src 'self' blob: data:; " +
+	"connect-src 'self' blob: data:; " +
+	"media-src 'self' blob: data:; " +
+	"worker-src 'self' blob:; " +
+	"frame-src 'self' blob:; " +
+	"object-src 'none'; " +
+	"base-uri 'none'; " +
+	"form-action 'none'; " +
+	"frame-ancestors 'none'"
+
+func withSecurityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		h := w.Header()
+		h.Set("Content-Security-Policy", contentSecurityPolicy)
+		h.Set("X-Content-Type-Options", "nosniff")
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {

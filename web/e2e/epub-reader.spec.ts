@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { EPUB_ID, EPUB_TITLE } from "./build-fixtures";
-import { gotoLibrary } from "./helpers";
+import { bookFrameWith, collectCspViolations, expectBookText, gotoLibrary } from "./helpers";
 
 const PROGRESS_URL = `/api/books/progress/${EPUB_ID}`;
 const BOOK_URL = `/api/books/${EPUB_ID}`;
@@ -27,29 +27,20 @@ test.describe("EPUB reader", () => {
 
   test("renders the real chapter content inside the book iframe", async ({ page }) => {
     await openEpub(page);
-    const frame = page.frameLocator("iframe").first();
-    await expect(frame.getByText("hidden passage", { exact: false }).first()).toBeVisible({
-      timeout: 15_000,
-    });
+    await expectBookText(page, "hidden passage");
   });
 
   test("navigates to the next chapter and back", async ({ page }) => {
     await openEpub(page);
-    const frame = page.frameLocator("iframe").first();
-    await expect(frame.getByText("hidden passage", { exact: false }).first()).toBeVisible({
-      timeout: 15_000,
-    });
+    await expectBookText(page, "hidden passage");
 
-    // Both chapters are short, but how many physical "pages" chapter one
-    // reflows into depends on epub.js's own pagination of the viewport, so
-    // this clicks forward until chapter two's heading actually appears
-    // rather than assuming a single next() lands on it.
+    // How many physical "pages" chapter one reflows into depends on the
+    // viewport, so this clicks forward until chapter two's heading actually
+    // appears rather than assuming a single next() lands on it.
     const nextButton = page.getByRole("button", { name: "Next page" });
     await expect(async () => {
       await nextButton.click();
-      await expect(frame.getByText("What Waited Below", { exact: false }).first()).toBeVisible({
-        timeout: 2_000,
-      });
+      await expectBookText(page, "What Waited Below", 2_000);
     }).toPass({ timeout: 15_000 });
 
     await page.getByRole("button", { name: "Previous page" }).click();
@@ -95,19 +86,16 @@ test.describe("EPUB reader", () => {
 
   test("links inside the book are clickable", async ({ page }) => {
     await openEpub(page);
-    const frame = page.frameLocator("iframe").first();
+    const frame = await bookFrameWith(page, "the next chapter");
     // Playwright refuses to click an element covered by another one, so this
     // fails if anything (like react-reader's old swipe overlay) sits on top.
-    await frame.getByRole("link", { name: "the next chapter" }).click({ timeout: 15_000 });
-    await expect(frame.getByText("What Waited Below", { exact: false }).first()).toBeVisible({
-      timeout: 5_000,
-    });
+    await frame.getByRole("link", { name: "the next chapter" }).click();
+    await expectBookText(page, "What Waited Below", 5_000);
   });
 
   test("code listings wrap inside the column with a tight line height", async ({ page }) => {
     await openEpub(page);
-    const pre = page.frameLocator("iframe").first().locator("pre");
-    await expect(pre).toBeVisible({ timeout: 15_000 });
+    const pre = (await bookFrameWith(page, "const lantern")).locator("pre");
     const metrics = await pre.evaluate((el) => {
       const style = getComputedStyle(el);
       return {
@@ -122,8 +110,7 @@ test.describe("EPUB reader", () => {
 
   test("dark mode replaces the publisher's light code background", async ({ page }) => {
     await openEpub(page);
-    const pre = page.frameLocator("iframe").first().locator("pre");
-    await expect(pre).toBeVisible({ timeout: 15_000 });
+    const pre = (await bookFrameWith(page, "const lantern")).locator("pre");
     await page.getByRole("button", { name: "Toggle dark mode" }).click();
     // #241b13 — READING_COLORS.dark.codeBackground.
     await expect(pre).toHaveCSS("background-color", "rgb(36, 27, 19)");
@@ -131,11 +118,9 @@ test.describe("EPUB reader", () => {
 
   test("leaving right after a page turn keeps the new position", async ({ page, request }) => {
     await openEpub(page);
-    const frame = page.frameLocator("iframe").first();
-    await frame.getByRole("link", { name: "the next chapter" }).click({ timeout: 15_000 });
-    await expect(frame.getByText("What Waited Below", { exact: false }).first()).toBeVisible({
-      timeout: 5_000,
-    });
+    const frame = await bookFrameWith(page, "the next chapter");
+    await frame.getByRole("link", { name: "the next chapter" }).click();
+    await expectBookText(page, "What Waited Below", 5_000);
     // Well inside the 1 s save debounce, which used to be cancelled on leave.
     await page.getByRole("button", { name: "Library" }).click();
 
@@ -151,27 +136,44 @@ test.describe("EPUB reader", () => {
       (await (await request.get(BOOK_URL)).json()).progress?.location ?? "";
 
     await openEpub(page);
-    const frame = page.frameLocator("iframe").first();
-    await frame.getByRole("link", { name: "the next chapter" }).click({ timeout: 15_000 });
-    await expect(frame.getByText("What Waited Below", { exact: false }).first()).toBeVisible({
-      timeout: 5_000,
-    });
+    const frame = await bookFrameWith(page, "the next chapter");
+    await frame.getByRole("link", { name: "the next chapter" }).click();
+    await expectBookText(page, "What Waited Below", 5_000);
+    await expect.poll(savedLocation, { timeout: 5_000 }).toMatch(/^epubcfi\(\/6\/4/);
+    const chapterStart = await savedLocation();
+
     // Go a few pages into chapter two, so a drifting re-layout has somewhere
     // earlier to drift to.
     for (let i = 0; i < 3; i++) {
       await page.getByRole("button", { name: "Next page" }).click();
       await page.waitForTimeout(300);
     }
-    await expect.poll(savedLocation, { timeout: 5_000 }).toMatch(/^epubcfi\(\/6\/4!\/4\/(?!2\b)/);
+    await expect.poll(savedLocation, { timeout: 5_000 }).not.toBe(chapterStart);
     await page.waitForTimeout(1_500); // let the last page turn's save land
     const before = await savedLocation();
+    expect(before).toMatch(/^epubcfi\(\/6\/4/);
 
     for (const width of [1100, 900, 760, 1280]) {
       await page.setViewportSize({ width, height: 720 });
       await page.waitForTimeout(150);
     }
-    await page.waitForTimeout(2_500); // settle + re-display + any (wrong) save
+    await page.waitForTimeout(2_500); // re-layout + any (wrong) save
 
     expect(await savedLocation()).toBe(before);
+  });
+
+  test("JavaScript embedded in a book never runs", async ({ page }) => {
+    const violations = collectCspViolations(page);
+    await openEpub(page);
+    await expectBookText(page, "hidden passage");
+
+    const ran = await page.evaluate(
+      () => (window as unknown as { __grimoireBookScriptRan?: boolean }).__grimoireBookScriptRan,
+    );
+    expect(ran).toBeUndefined();
+    // Blocked by the policy (not by luck), and the policy blocked nothing
+    // else the reader needs (fonts, styles, images, the section documents).
+    expect(violations.length).toBeGreaterThan(0);
+    for (const v of violations) expect(v).toContain("script-src");
   });
 });

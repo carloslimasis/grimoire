@@ -457,10 +457,12 @@ expose the port beyond localhost without adding real authentication first.
 
 **What it does:**
 
-- Renders your EPUB and PDF library as a grid with real cover thumbnails
+- Renders your EPUB, MOBI/AZW3 and PDF library as a grid with real cover thumbnails
   (extracted from the EPUB itself; PDFs get a client-side thumbnail).
-- Reads EPUB (`react-reader`/epub.js) and PDF (`react-pdf`/pdf.js) in the
-  browser, with keyboard and swipe navigation.
+- Reads EPUB and Kindle MOBI/AZW3 ([foliate-js](https://github.com/johnfactotum/foliate-js))
+  and PDF (`react-pdf`/pdf.js) in the browser, with a table of contents,
+  keyboard, wheel and swipe navigation. JavaScript embedded in a book never
+  runs (blocked by the server's Content-Security-Policy).
 - Remembers your reading position per book and shows "Continue reading" and
   "Recently opened" rails on the library page.
 - Full-text search inside a book, and a search/filter bar across the library.

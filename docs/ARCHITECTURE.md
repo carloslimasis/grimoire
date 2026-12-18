@@ -793,8 +793,8 @@ flowchart LR
 ## 15. The web reader
 
 An optional, localhost-only web UI (`grimoire reader` / `docker compose up`)
-that reads the same `library_dir` `sync` already populates, so EPUB/PDF books
-are readable without a third-party app. See
+that reads the same `library_dir` `sync` already populates, so EPUB, MOBI/AZW3
+and PDF books are readable without a third-party app. See
 [ADR-0003](adr/0003-reader-catalog-and-progress-storage.md) for the design
 rationale (including the explicit Calibre-Web comparison) behind every
 decision below.
@@ -806,7 +806,7 @@ flowchart TD
     Start(["Server start, or POST /api/rescan"]) --> Scan["Scan(libraryDir)"]
     Scan --> Loop{for each of the<br/>5 known platform slugs}
     Loop --> RD["os.ReadDir(libraryDir/slug)"]
-    RD --> Filter["keep .epub / .pdf only<br/>(skip dirs incl. .grimoire/, skip .mobi)"]
+    RD --> Filter["keep .epub / .pdf / .mobi / .azw3 only<br/>(skip dirs incl. .grimoire/)"]
     Filter --> Title["recover title from filename<br/>(_ → space, best effort)"]
     Title --> ID["Book.ID = slug/filename"]
     ID --> Cache["cache []Book in memory<br/>behind sync.RWMutex"]
@@ -827,7 +827,7 @@ flowchart TD
     In(["id = 'slug/filename' from the URL"]) --> Split["split on first /"]
     Split --> SlugCheck{slug in the fixed<br/>5-platform allow-list?}
     SlugCheck -->|No| NF["404"]
-    SlugCheck -->|Yes| NameCheck{filename has no extra '/'<br/>AND ext in .epub/.pdf?}
+    SlugCheck -->|Yes| NameCheck{filename has no extra '/'<br/>AND ext readable?}
     NameCheck -->|No| NF
     NameCheck -->|Yes| Join["filepath.Join(libraryDir, slug, filename)"]
     Join --> Resolve["filepath.Abs + EvalSymlinks<br/>on both the candidate and libraryDir"]
@@ -841,6 +841,15 @@ or denies that a path *would* exist outside the library, it just behaves as
 if nothing is there. `id_test.go` drives this with adversarial cases
 (`../` traversal, unknown slugs, disallowed extensions, a symlink planted to
 escape `t.TempDir()`) — see [`docs/TESTING.md`](TESTING.md).
+
+**Scripts inside books.** EPUB and MOBI sections are rendered by foliate-js
+(ADR-0005) from same-origin `blob:` URLs, in iframes that must carry
+`allow-scripts` (a WebKit bug ties their events to it), so the iframe sandbox
+can't stop JavaScript a book embeds. Every response therefore carries a
+`Content-Security-Policy` (`withSecurityHeaders` in `server.go`) whose
+`script-src` admits only the Reader's own bundle; `blob:` documents inherit it.
+The e2e suite plants an inline `<script>` in its fixture EPUB and asserts it
+never runs.
 
 ### 15.3 HTTP API
 

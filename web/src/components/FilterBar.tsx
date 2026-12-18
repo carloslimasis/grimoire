@@ -1,5 +1,3 @@
-const formats = ["epub", "pdf"] as const;
-
 const platformLabels: Record<string, string> = {
   manning: "Manning",
   pragprog: "Pragprog",
@@ -15,14 +13,18 @@ function chipClass(active: boolean): string {
     : `${base} border-parchment-200 bg-transparent text-ink-700 hover:bg-parchment-200/60 dark:border-midnight-600 dark:text-parchment-dark-300 dark:hover:bg-midnight-700`;
 }
 
+// Platforms and formats are both derived from the books actually present, so
+// a chip never offers a filter that would match nothing.
 export default function FilterBar({
   platforms,
+  formats,
   activePlatform,
   onPlatformChange,
   activeFormat,
   onFormatChange,
 }: {
   platforms: string[];
+  formats: string[];
   activePlatform: string | null;
   onPlatformChange: (platform: string | null) => void;
   activeFormat: string | null;

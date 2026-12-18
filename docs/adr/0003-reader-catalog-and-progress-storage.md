@@ -36,7 +36,8 @@ single source of truth this way.
 
 `internal/reader/catalog.go`'s `Scan(libraryDir)` walks the same five
 platform subdirectories `grimoire sync` writes to, filters to `.epub`/`.pdf`
-(no `.mobi` — the reader can't render it), and recovers an approximate title
+(no `.mobi` — the reader can't render it; superseded by
+[ADR-0005](0005-foliate-js-epub-engine.md), which adds `.mobi`/`.azw3`), and recovers an approximate title
 from the sanitized filename. It runs once at server start and again on
 `POST /api/rescan` (a manual "Rescan library" action in the UI) — no
 filesystem watcher. `fsnotify` would be a new dependency and cross-platform

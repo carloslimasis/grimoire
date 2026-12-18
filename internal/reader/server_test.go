@@ -262,3 +262,27 @@ func TestHandleHealthz(t *testing.T) {
 		t.Fatalf("status = %d, want 200", resp.StatusCode)
 	}
 }
+
+func TestHandlerSetsContentSecurityPolicy(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+	for _, path := range []string{"/", "/healthz", "/api/books"} {
+		resp, err := http.Get(ts.URL + path)
+		if err != nil {
+			t.Fatalf("GET %s: %v", path, err)
+		}
+		_ = resp.Body.Close()
+		csp := resp.Header.Get("Content-Security-Policy")
+		// Books can embed JavaScript; only the Reader's own bundle may run.
+		if !strings.Contains(csp, "script-src 'self' 'wasm-unsafe-eval';") {
+			t.Errorf("GET %s: CSP script-src = %q, want only 'self' (+ wasm)", path, csp)
+		}
+		if strings.Contains(csp, "'unsafe-eval'") || strings.Contains(csp, "script-src 'self' 'unsafe-inline'") {
+			t.Errorf("GET %s: CSP must not allow eval or inline scripts: %q", path, csp)
+		}
+		if got := resp.Header.Get("X-Content-Type-Options"); got != "nosniff" {
+			t.Errorf("GET %s: X-Content-Type-Options = %q, want nosniff", path, got)
+		}
+	}
+}

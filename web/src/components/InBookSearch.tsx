@@ -7,6 +7,8 @@ import { SearchIcon } from "./icons";
 export interface InBookSearchResult {
   target: string;
   excerpt: string;
+  /** Where the match is (chapter title), when the reader knows it. */
+  label?: string;
 }
 
 export default function InBookSearch({
@@ -82,6 +84,11 @@ export default function InBookSearch({
                   }}
                   className="w-full rounded-lg px-2 py-1.5 text-left text-xs text-ink-700 hover:bg-parchment-200/60 dark:text-parchment-dark-300 dark:hover:bg-midnight-800"
                 >
+                  {r.label && (
+                    <span className="mb-0.5 block truncate text-[11px] font-medium text-ink-500 dark:text-parchment-dark-500">
+                      {r.label}
+                    </span>
+                  )}
                   …{r.excerpt}…
                 </button>
               </li>

@@ -45,6 +45,11 @@ local one-command equivalent is `make audit`:
   errors and security smells (e.g. script injection via untrusted input).
 - **Dead code** — `deadcode` keeps unreachable code from accumulating.
 
+Reader content isolation: books are untrusted input. The reader server sends a
+`Content-Security-Policy` that only allows its own scripts, so JavaScript
+embedded in an EPUB or MOBI file never runs (see `docs/ARCHITECTURE.md` §15.2);
+the e2e suite verifies it with a fixture book that tries.
+
 Supply-chain hygiene: GitHub Actions are pinned by commit SHA, workflows run
 with least-privilege `permissions`, read-only jobs check out with
 `persist-credentials: false` so the `GITHUB_TOKEN` isn't left on disk, and

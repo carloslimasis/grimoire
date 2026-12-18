@@ -93,6 +93,10 @@ function buildEPUB(destPath: string) {
 </html>`,
   );
 
+  // The inline <script> stands in for a malicious book: the server's CSP must
+  // stop it from running (foliate-js renders sections in a same-origin iframe
+  // that has to allow scripts, so nothing else would).
+  //
   // The cross-chapter link and the code listing exercise what programming
   // books need: links must be clickable (nothing may cover the iframe), and a
   // long code line with publisher-style inline colours must wrap inside the
@@ -111,6 +115,7 @@ function buildEPUB(destPath: string) {
   <p>Mira had walked these library halls a hundred times before she noticed the gap in the shelving.</p>
   <p>Deep behind the old bookshelf, she found a hidden passage that led down into the cellar, dust swirling in the lantern light.</p>
   <p>Read on in <a href="chapter2.xhtml">the next chapter</a>.</p>
+  <script>top.__grimoireBookScriptRan = true;</script>
   <pre style="background:#eeeeee;color:#333333;line-height:2">const lantern = { fuel: 0.75, wick: "braided-cotton", lit: true, owner: "Mira", lastRefilledAt: "the-night-before-the-cellar-was-found" };</pre>
 </body>
 </html>`,
