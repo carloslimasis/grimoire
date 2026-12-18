@@ -76,7 +76,21 @@ A localhost-only web UI (React + Tailwind) for browsing and reading the EPUB/PDF
 - **Access:** binds `127.0.0.1` only, **no authentication** — a deliberate v1 boundary (see ADR-0003), not an oversight. Exposing it beyond localhost is a real security-posture change, not a config flag.
 - **Distribution:** `grimoire reader` (native, requires building the frontend first — `make reader`) or `docker compose up` (self-contained, embeds the built UI into the binary via `-tags embedweb`). A second goreleaser build id + a published `ghcr.io/carloslimasis/grimoire-reader` multi-arch image ship it without requiring a local Go/Node toolchain.
 
-**Status:** complete. See [ADR-0003](adr/0003-reader-catalog-and-progress-storage.md) for the catalog/progress-storage/localhost-only design rationale, and the README's ["Web reader"](../README.md#web-reader) section for setup.
+**Status:** complete. See [ADR-0003](adr/0003-reader-catalog-and-progress-storage.md) for the catalog/progress-storage/localhost-only design rationale, and the README's ["Web reader"](../README.md#web-reader) section for setup. Superseded by item 10 once the desktop Reader reaches parity.
+
+### 10. Desktop Reader ("Grimoire Reader") 🛠
+
+Output of the grill-with-docs session on 2026-12-17, prompted by a hands-on usability review of item 9 (EPUB links/selection blocked by react-reader's swipe overlay, broken code blocks, lost reading positions, filename-derived titles, a weak welcome screen). The Reader becomes a professional, cross-platform **desktop app**, still scoped to reading the Local Library — Sync stays in the CLI. See [ADR-0004](adr/0004-desktop-reader-app.md) and [ADR-0005](adr/0005-foliate-js-epub-engine.md).
+
+- **Shell:** Wails v3, separate `grimoire-reader` binary (the CLI keeps `CGO_ENABLED=0`); reuses `web/` and `internal/reader/`; shares the CLI's `config.toml` and `reader-progress.json`. GitHub Releases only (macOS, Linux, Windows); signing/notarization and package managers later.
+- **Engine:** foliate-js (pinned commit) for EPUB and MOBI/AZW3, under a Reader-owned UI; pdf.js stays for PDF.
+- **Shelf:** one card per **Book** (formats grouped; progress per file, card shows the last-read one); neutral chrome so covers carry the colour; no card boxes or cropping; a single "Continue reading" row with %; sort/group; real title/author/publisher from the book's own metadata (not external enrichment); accent-insensitive search over title/author/platform. The one-time welcome screen is removed.
+- **Reading (v1):** settings panel (font, size, line height, margins, justification, paginated/scroll, single/spread, light/sepia/dark — code legible in every theme); progress bar with chapter/%/time left; own TOC highlighting the current chapter; PDF zoom/fit-width/continuous scroll/outline/highlighted search hits; shortcuts overlay (`?`), fullscreen with auto-hiding controls, footnote popups, image zoom, error states. Typography settings are global; PDF zoom/fit is per book; both persist in `{config.Dir()}/reader-settings.json`.
+- **v1.1:** bookmarks, highlights, notes, Markdown export.
+- **Art:** sober UI in the Apple Books/Kindle mould, not a themed skin; identity lives in AI-generated, original painterly epic-fantasy illustrations (genre-only prompts — no Magic: The Gathering references, artists, card frames or symbols) shown only in the Shelf's empty state, the About window, the loading screen and README/release pages — never behind covers or while reading. MIT like the code; AI provenance recorded in `docs/ASSETS.md`. The app icon is a hand-made SVG derived from the illustration's main motif, legible at 16–1024 px.
+- **Retires:** `grimoire reader` web mode and `docker compose` once the desktop app reaches parity.
+
+**Execution order:** (1) stabilization PR on the current engine (swipe overlay, code/drop-cap CSS, progress saving) → (2) foliate-js + Reader-owned UI, still in the web build with the existing Playwright e2e → (3) Wails v3 shell + per-OS CI builds → (4) v1 features → (5) retire web/Docker. Art runs in parallel.
 
 ---
 
