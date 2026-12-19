@@ -393,9 +393,9 @@ func platformSpecs(ctx context.Context, creds *config.Credentials) []platformSpe
 		},
 		{
 			name:       "humble-bundle",
-			configured: len(creds.HumbleBundle.OrderKeys) > 0,
+			configured: creds.HumbleBundle.SessionCookie != "",
 			build: func() (platform.Platform, error) {
-				return humblebundle.New(creds.HumbleBundle.OrderKeys, creds.HumbleBundle.SessionCookie)
+				return humblebundle.New(creds.HumbleBundle.SessionCookie)
 			},
 		},
 		{

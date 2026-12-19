@@ -13,7 +13,7 @@ Use a different Scraping Strategy per Platform, picking whichever is the cheapes
 - **Manning** — HTTP client + HTML fragment parsing. CAS form login at `login.manning.com/cas/login`; the dashboard exposes purchased books via `getLicensesAjax`, which returns bare `<tr>` rows that we wrap in a `<table>` and parse with `golang.org/x/net/html`.
 - **Pragprog** — Rod headless browser. After Pragprog's 2020 migration to SendOwl, the customer portal is JS-rendered and there is no public JSON API; the order list is embedded in `#ordersjson[data-orders]` and each order's download links live on a separate per-order page.
 - **Casa do Código** — Rod headless browser. Site is JS-rendered with no public API; login uses email + order number, and the library page is reached only after the Java EE server rewrites URLs with a `;jsessionid=` path parameter.
-- **Humble Bundle** — HTTP client against the JSON API at `humblebundle.com/api/v1/order/{key}`. Requires a Session Cookie (`_simpleauth_sess`) supplied by the user via `credentials.toml`; scripted login is unreliable because of Humble's anti-bot stack.
+- **Humble Bundle** — HTTP client against the JSON API at `humblebundle.com/api/v1/order/{key}`. Requires a Session Cookie (`_simpleauth_sess`) supplied by the user via `credentials.toml`; scripted login is unreliable because of Humble's anti-bot stack. *Superseded for Humble by ADR-0006 (November 2026): the API is gone; still plain HTTP with a pasted cookie, now reading the site's Next.js payloads.*
 
 ## Alternatives considered
 

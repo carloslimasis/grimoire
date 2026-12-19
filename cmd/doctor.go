@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/cookiejar"
 	"net/url"
@@ -161,62 +162,69 @@ func checkCasaDoCodigoDeep(c config.CasaDoCodigoCredentials) check {
 	return check{Category: "casa-do-codigo", Status: statusOK, Message: "browser login ok"}
 }
 
-// hbHost / hbAPIPath are inlined here rather than reused from the humblebundle
-// package because doctor pings only the first order key (not the full Library)
-// and exporting a Ping helper would widen that package's API for one caller.
-// vars (not consts) so tests can repoint them at an httptest server.
-var (
-	hbHostDoctor    = "https://www.humblebundle.com"
-	hbAPIPathDoctor = "/api/v1/order/%s?all_tpkds=true"
-)
+// hbLibraryURLDoctor is inlined here rather than reused from the humblebundle
+// package because doctor only needs one request (the library listing) and
+// exporting a Ping helper would widen that package's API for one caller. A
+// var (not a const) so tests can repoint it at an httptest server.
+var hbLibraryURLDoctor = "https://www.humblebundle.com/home/library"
 
+// errHBLogin marks a redirect to Humble's login host: the session is gone.
+var errHBLogin = errors.New("redirected to login")
+
+// checkHumbleBundle asks /home/library for its flight payload (`RSC: 1`) with
+// the session cookie. Humble never answers 401 for a dead session: it serves
+// a guest page (no "bundleItems") or redirects to auth.humblebundle.com.
 func checkHumbleBundle(ctx context.Context, c config.HumbleCredentials) check {
+	const category = "humble-bundle"
+	expired := check{Category: category, Status: statusFail, Message: "session cookie expired or invalid (refresh: see README → Humble Bundle)"}
 	switch {
-	case len(c.OrderKeys) == 0 && c.SessionCookie == "":
-		return check{Category: "humble-bundle", Status: statusSkip, Message: "not configured"}
-	case len(c.OrderKeys) == 0:
-		return check{Category: "humble-bundle", Status: statusFail, Message: "session cookie set but no order keys configured"}
 	case c.SessionCookie == "":
-		return check{Category: "humble-bundle", Status: statusFail, Message: "order keys present but no session cookie — see README"}
+		return check{Category: category, Status: statusSkip, Message: "not configured"}
+	case !strings.Contains(c.SessionCookie, "="):
+		return check{Category: category, Status: statusFail, Message: "old-style session cookie — since Humble's Nov 2026 redesign, paste the ory_session_… cookie as name=value (see README)"}
 	}
 
-	jar, _ := cookiejar.New(nil)
-	u, _ := url.Parse(hbHostDoctor)
-	jar.SetCookies(u, []*http.Cookie{{Name: "_simpleauth_sess", Value: c.SessionCookie}})
-	client := &http.Client{Jar: jar, Timeout: 10 * time.Second}
-
-	pingURL := hbHostDoctor + fmt.Sprintf(hbAPIPathDoctor, c.OrderKeys[0])
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, pingURL, http.NoBody)
+	client := &http.Client{
+		Timeout: 10 * time.Second,
+		CheckRedirect: func(req *http.Request, _ []*http.Request) error {
+			if strings.HasPrefix(req.URL.Host, "auth.") || strings.Contains(req.URL.Path, "/login") {
+				return errHBLogin
+			}
+			return nil
+		},
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, hbLibraryURLDoctor, http.NoBody)
 	if err != nil {
-		return check{Category: "humble-bundle", Status: statusFail, Message: "building request: " + err.Error()}
+		return check{Category: category, Status: statusFail, Message: "building request: " + err.Error()}
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36")
+	req.Header.Set("RSC", "1")
+	req.Header.Set("Accept", "text/x-component")
+	req.Header.Set("Cookie", c.SessionCookie)
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return check{Category: "humble-bundle", Status: statusFail, Message: "network error: " + err.Error()}
+		if errors.Is(err, errHBLogin) {
+			return expired
+		}
+		return check{Category: category, Status: statusFail, Message: "network error: " + err.Error()}
 	}
 	defer resp.Body.Close()
 
 	switch resp.StatusCode {
 	case http.StatusOK:
-		return check{
-			Category: "humble-bundle",
-			Status:   statusOK,
-			Message:  fmt.Sprintf("%d order key(s), session cookie ok (200)", len(c.OrderKeys)),
+		body, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+		if err != nil {
+			return check{Category: category, Status: statusFail, Message: "reading library: " + err.Error()}
 		}
-	case http.StatusUnauthorized:
-		return check{
-			Category: "humble-bundle",
-			Status:   statusFail,
-			Message:  "session cookie expired (refresh: see README → Humble Bundle)",
+		if !strings.Contains(string(body), `"bundleItems"`) {
+			return expired
 		}
+		return check{Category: category, Status: statusOK, Message: "session cookie ok (library listed)"}
+	case http.StatusUnauthorized, http.StatusForbidden:
+		return expired
 	default:
-		return check{
-			Category: "humble-bundle",
-			Status:   statusFail,
-			Message:  fmt.Sprintf("unexpected status %d from order API", resp.StatusCode),
-		}
+		return check{Category: category, Status: statusFail, Message: fmt.Sprintf("unexpected status %d from library page", resp.StatusCode)}
 	}
 }
 

@@ -96,7 +96,7 @@ in [`internal/config/config.go`](../internal/config/config.go). To add one:
 3. **Update the wizard** in [`cmd/config.go`](../cmd/config.go) to prompt for it.
 4. **Update** the `README.md` example and `CONTEXT.md`.
 
-**Non-**sensitive fields (emails, order keys) stay out of `secretFields` and are
+**Non-**sensitive fields (e.g. emails) stay out of `secretFields` and are
 written to `credentials.toml`.
 
 ---

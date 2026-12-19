@@ -1,184 +1,339 @@
+// Package humblebundle reads a Humble Bundle library over plain HTTP.
+//
+// Humble rebuilt its site on Next.js in November 2026 and removed the JSON
+// API (/api/v1/order/<key>) grimoire used before. The library now lives in
+// React Server Components payloads embedded in the /home/library pages, and
+// download links are signed on demand. This package reads those pages with
+// the Ory session cookie the user copies from their browser. It depends on
+// internals of Humble's site, not on a public API: when Humble redesigns
+// again, expect it to break with a "site changed" error. See ADR-0006.
 package humblebundle
 
 import (
 	"context"
-	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
-	"net/http/cookiejar"
-	"net/url"
 	"strings"
+	"time"
 
 	"github.com/carloslimasis/grimoire/internal/download"
 	"github.com/carloslimasis/grimoire/internal/platform"
 )
 
-// URLs are vars (not consts) so tests can repoint them at an httptest server.
-// Production code never mutates them.
-var (
-	orderAPIURL = "https://www.humblebundle.com/api/v1/order/%s?all_tpkds=true"
-	hbHost      = "https://www.humblebundle.com"
+// hbHost is a var (not a const) so tests can repoint it at an httptest
+// server. Production code never mutates it.
+var hbHost = "https://www.humblebundle.com"
+
+// pageDelay spaces out the per-purchase page fetches in Books so a large
+// library doesn't hammer the site. A var so tests can zero it.
+var pageDelay = 200 * time.Millisecond
+
+const (
+	libraryPath = "/home/library"
+	// Humble's edge rejects obvious bots; a regular desktop Chrome UA is what
+	// the browser the cookie came from sends anyway.
+	userAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36"
 )
 
+// errSessionExpired is returned when Humble answers as if nobody is logged
+// in. The site never sends a 401 for that: the library page comes back 200
+// with a guest payload, or the request is redirected to the login host.
+var errSessionExpired = errors.New("humble bundle session expired or invalid — log into humblebundle.com again, copy the `ory_session_…` cookie as name=value (DevTools → Application → Cookies), and save it with `grimoire config set-credentials`")
+
 type HumbleBundle struct {
-	client    *http.Client
-	orderKeys []string
+	site   *http.Client // humblebundle.com pages; the cookie is added per request
+	cdn    *http.Client // signed CDN downloads; never sees the cookie
+	cookie string
+	host   string
+
+	products map[string]*product          // Book.ID → product, filled by Books
+	signed   map[string]map[string]string // Book.ID → file path → signed URL
+	action   actionCache
 }
 
-func New(orderKeys []string, sessionCookie string) (*HumbleBundle, error) {
-	if sessionCookie == "" {
-		return nil, fmt.Errorf("session_cookie is empty — log into humblebundle.com in your browser, copy the value of the `_simpleauth_sess` cookie (DevTools → Application → Cookies), and save it with `grimoire config set-credentials`")
+// product is one downloadable title inside a purchase.
+type product struct {
+	bundleID string
+	id       string
+	title    string
+	files    map[string]string // format ("epub", "pdf", "mobi") → relative file path
+	signed   map[string]string // file path → signed URL, when the page carries them
+}
+
+// New validates the cookie's shape; it does not touch the network. The
+// cookie is sent verbatim, so a single `ory_session_<suffix>=<value>` pair
+// and a full `a=b; c=d` header both work.
+func New(sessionCookie string) (*HumbleBundle, error) {
+	cookie := strings.TrimSpace(sessionCookie)
+	if cookie == "" {
+		return nil, errors.New("humble bundle session_cookie is empty — log into humblebundle.com in your browser, copy the `ory_session_…` cookie as name=value (DevTools → Application → Cookies), and save it with `grimoire config set-credentials`")
+	}
+	if !strings.Contains(cookie, "=") {
+		return nil, errors.New("humble bundle session_cookie has no name — since Humble's November 2026 redesign the cookie is `ory_session_<suffix>` and the suffix varies per account, so paste it as `ory_session_…=<value>` (an old `_simpleauth_sess` value no longer works)")
 	}
 
-	jar, _ := cookiejar.New(nil)
-	u, _ := url.Parse(hbHost)
-	jar.SetCookies(u, []*http.Cookie{{Name: "_simpleauth_sess", Value: sessionCookie}})
+	host := hbHost
+	site := &http.Client{
+		Timeout: 60 * time.Second,
+		CheckRedirect: func(req *http.Request, _ []*http.Request) error {
+			if strings.HasPrefix(req.URL.Host, "auth.") || strings.Contains(req.URL.Path, "/login") {
+				return errSessionExpired
+			}
+			return nil
+		},
+	}
 	return &HumbleBundle{
-		client:    &http.Client{Jar: jar},
-		orderKeys: orderKeys,
+		site:     site,
+		cdn:      &http.Client{},
+		cookie:   cookie,
+		host:     host,
+		products: map[string]*product{},
+		signed:   map[string]map[string]string{},
 	}, nil
 }
 
 func (h *HumbleBundle) Name() string { return "humble-bundle" }
 
+// Books lists every purchase on /home/library, then opens each purchase page
+// and keeps its DRM-free ebook products.
 func (h *HumbleBundle) Books(ctx context.Context) ([]platform.Book, error) {
-	var all []platform.Book
-	for _, key := range h.orderKeys {
-		books, err := h.booksForOrder(ctx, key)
-		if err != nil {
-			return nil, fmt.Errorf("order key %q: %w", key, err)
-		}
-		all = append(all, books...)
+	payload, err := h.get(ctx, h.host+libraryPath, true)
+	if err != nil {
+		return nil, fmt.Errorf("library: %w", err)
 	}
-	return all, nil
+	ids, err := purchaseIDs(payload)
+	if err != nil {
+		return nil, err
+	}
+
+	var books []platform.Book
+	unreadable := 0
+	for i, id := range ids {
+		if i > 0 {
+			if err := sleep(ctx, pageDelay); err != nil {
+				return nil, err
+			}
+		}
+		products, err := h.loadPurchase(ctx, id)
+		if err != nil && (errors.Is(err, errSessionExpired) || ctx.Err() != nil) {
+			return nil, err
+		}
+		if err != nil {
+			// One odd purchase (a subscription month, a gift) must not hide
+			// the rest of the library.
+			unreadable++
+			continue
+		}
+		for _, p := range products {
+			books = append(books, p.book())
+		}
+	}
+	if unreadable > 0 && unreadable == len(ids) {
+		return nil, fmt.Errorf("none of the %d purchase pages could be read — Humble's site may have changed", len(ids))
+	}
+	return books, nil
 }
 
 func (h *HumbleBundle) Download(ctx context.Context, book platform.Book, format, destPath string) error {
-	// book.ID encodes "orderKey:machineName" so we can fetch the right order.
-	parts := strings.SplitN(book.ID, ":", 2)
-	if len(parts) != 2 {
+	bundleID, _, ok := strings.Cut(book.ID, ":")
+	if !ok || bundleID == "" {
 		return fmt.Errorf("invalid book ID: %q", book.ID)
 	}
-	orderKey, machineName := parts[0], parts[1]
+	p := h.products[book.ID]
+	if p == nil {
+		// Download without a prior Books in this process: read the purchase.
+		if _, err := h.loadPurchase(ctx, bundleID); err != nil {
+			return err
+		}
+		if p = h.products[book.ID]; p == nil {
+			return fmt.Errorf("%q is no longer in purchase %s", book.Title, bundleID)
+		}
+	}
 
-	order, err := h.fetchOrder(ctx, orderKey)
+	path, ok := p.files[strings.ToLower(format)]
+	if !ok {
+		return fmt.Errorf("no %s download found for %q", format, book.Title)
+	}
+	signedURL, err := h.signedURL(ctx, book.ID, p, path)
 	if err != nil {
 		return err
 	}
-
-	for _, sub := range order.Subproducts {
-		if sub.MachineName != machineName {
-			continue
-		}
-		for _, dl := range sub.Downloads {
-			if dl.Platform != "ebook" {
-				continue
-			}
-			for _, ds := range dl.DownloadStruct {
-				if strings.EqualFold(ds.Name, format) {
-					return download.File(ctx, ds.URL.Web, destPath, h.client)
-				}
-			}
-		}
+	if err := download.File(ctx, signedURL, destPath, h.cdn); err != nil {
+		// Signed links expire; drop the cache so a retry signs again.
+		delete(h.signed, book.ID)
+		return err
 	}
-	return fmt.Errorf("no %s download found for %q", format, book.Title)
+	return nil
 }
 
-func (h *HumbleBundle) booksForOrder(ctx context.Context, key string) ([]platform.Book, error) {
-	order, err := h.fetchOrder(ctx, key)
+// loadPurchase reads one purchase page and records its ebook products.
+func (h *HumbleBundle) loadPurchase(ctx context.Context, bundleID string) ([]*product, error) {
+	html, err := h.get(ctx, h.purchaseURL(bundleID), false)
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("purchase %s: %w", bundleID, err)
 	}
-	return parseOrder(key, order), nil
+	item := findMap(parseFlight(extractNextPayload(html)), "userLibraryItem")
+	if item == nil {
+		return nil, fmt.Errorf("purchase %s: page has no userLibraryItem — Humble's site may have changed", bundleID)
+	}
+	products := parsePurchase(bundleID, asMap(item["userLibraryItem"]))
+	for _, p := range products {
+		h.products[p.bookID()] = p
+	}
+	return products, nil
 }
 
-// parseOrder turns a decoded Humble order into the canonical Book list,
-// keeping only ebook subproducts. Extracted so it can be unit-tested without
-// hitting the API.
-func parseOrder(key string, order *humbleOrder) []platform.Book {
-	var books []platform.Book
-	for _, sub := range order.Subproducts {
-		var formats []string
-		seen := map[string]bool{}
-		for _, dl := range sub.Downloads {
-			if dl.Platform != "ebook" {
-				continue
-			}
-			for _, ds := range dl.DownloadStruct {
-				f := strings.ToLower(ds.Name)
-				// Normalize "pdf (hd)" → "pdf"
-				if strings.HasPrefix(f, "pdf") {
-					f = "pdf"
-				}
-				if f != "" && !seen[f] {
-					seen[f] = true
-					formats = append(formats, f)
-				}
-			}
-		}
-		if len(formats) == 0 {
-			continue // not an ebook product
-		}
-		books = append(books, platform.Book{
-			Title:    sub.HumanName,
-			Formats:  formats,
-			Platform: "humble-bundle",
-			ID:       key + ":" + sub.MachineName,
-		})
-	}
-	return books
+func (h *HumbleBundle) purchaseURL(bundleID string) string {
+	return h.host + libraryPath + "/" + bundleID
 }
 
-func (h *HumbleBundle) fetchOrder(ctx context.Context, key string) (*humbleOrder, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, fmt.Sprintf(orderAPIURL, key), http.NoBody)
+// get fetches a humblebundle.com page with the session cookie. rsc asks
+// Next.js for the bare flight payload instead of HTML.
+func (h *HumbleBundle) get(ctx context.Context, rawURL string, rsc bool) (string, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, http.NoBody)
 	if err != nil {
-		return nil, err
+		return "", err
 	}
-	req.Header.Set("User-Agent", "Mozilla/5.0")
+	h.setHeaders(req)
+	if rsc {
+		req.Header.Set("RSC", "1")
+		req.Header.Set("Accept", "text/x-component")
+	} else {
+		req.Header.Set("Accept", "text/html")
+	}
+	return h.do(req)
+}
 
-	resp, err := h.client.Do(req)
+func (h *HumbleBundle) setHeaders(req *http.Request) {
+	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("Cookie", h.cookie)
+}
+
+func (h *HumbleBundle) do(req *http.Request) (string, error) {
+	resp, err := h.site.Do(req)
 	if err != nil {
-		return nil, fmt.Errorf("fetching order: %w", err)
+		if errors.Is(err, errSessionExpired) {
+			return "", errSessionExpired
+		}
+		return "", err
 	}
 	defer resp.Body.Close()
-
-	if resp.StatusCode == http.StatusUnauthorized {
-		return nil, fmt.Errorf("order API returned 401 — your session_cookie is expired or invalid; log into humblebundle.com again and update [humble_bundle] session_cookie in credentials.toml")
+	switch {
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		return "", errSessionExpired
+	case resp.StatusCode != http.StatusOK:
+		return "", fmt.Errorf("unexpected status %d from %s", resp.StatusCode, req.URL.Path)
 	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, fmt.Errorf("order API returned status %d", resp.StatusCode)
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return "", fmt.Errorf("reading %s: %w", req.URL.Path, err)
 	}
+	return string(body), nil
+}
 
-	var order humbleOrder
-	if err := json.NewDecoder(resp.Body).Decode(&order); err != nil {
-		return nil, fmt.Errorf("decoding order: %w", err)
+// purchaseIDs extracts the purchase IDs from the /home/library flight
+// payload. A payload without bundleItems is what a guest sees, so it reads
+// as an expired session.
+func purchaseIDs(payload string) ([]string, error) {
+	container := findMap(parseFlight(payload), "bundleItems")
+	if container == nil {
+		return nil, errSessionExpired
 	}
-	return &order, nil
+	var ids []string
+	for _, raw := range asSlice(container["bundleItems"]) {
+		if id := asString(asMap(raw)["id"]); id != "" {
+			ids = append(ids, id)
+		}
+	}
+	return ids, nil
 }
 
-type humbleOrder struct {
-	GameKey     string             `json:"gamekey"`
-	Subproducts []humbleSubproduct `json:"subproducts"`
+// parsePurchase turns a purchase page's userLibraryItem into its ebook
+// products: DRM-free entitlements with at least one file under the "ebook"
+// download key. Games, audio and video are skipped.
+func parsePurchase(bundleID string, item map[string]any) []*product {
+	var out []*product
+	for _, raw := range asSlice(asMap(item["entitlements"])["downloads"]) {
+		ent := asMap(raw)
+		if asString(ent["type"]) != "download_drm_free" {
+			continue
+		}
+		p := &product{
+			bundleID: bundleID,
+			id:       asString(ent["id"]),
+			title:    asString(ent["title"]),
+			files:    map[string]string{},
+			signed:   signedURLsFor(ent["signedUrls"], asString(ent["id"])),
+		}
+		exact := map[string]bool{}
+		for _, dl := range asSlice(ent["downloads"]) {
+			dlm := asMap(dl)
+			if asString(dlm["key"]) != "ebook" {
+				continue
+			}
+			for _, ds := range asSlice(dlm["downloadStruct"]) {
+				dsm := asMap(ds)
+				name := strings.ToLower(strings.TrimSpace(asString(dsm["name"])))
+				path := asString(asMap(dsm["url"])["web"])
+				format := normalizeFormat(name)
+				if format == "" || path == "" {
+					continue
+				}
+				// Prefer the plain file ("PDF") over a variant ("PDF (HD)").
+				if _, seen := p.files[format]; !seen || (name == format && !exact[format]) {
+					p.files[format] = path
+					exact[format] = name == format
+				}
+			}
+		}
+		if p.id == "" || len(p.files) == 0 {
+			continue // not an ebook, or Humble's file-less "No Content" entry
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
-type humbleSubproduct struct {
-	MachineName string           `json:"machine_name"`
-	HumanName   string           `json:"human_name"`
-	Downloads   []humbleDownload `json:"downloads"`
+// normalizeFormat maps a downloadStruct name to a grimoire format, or ""
+// for anything that is not an ebook file.
+func normalizeFormat(name string) string {
+	for _, f := range []string{"epub", "pdf", "mobi"} {
+		if strings.HasPrefix(name, f) {
+			return f
+		}
+	}
+	return ""
 }
 
-type humbleDownload struct {
-	MachineName    string             `json:"machine_name"`
-	Platform       string             `json:"platform"`
-	DownloadStruct []humbleDownloadDS `json:"download_struct"`
+func (p *product) bookID() string { return p.bundleID + ":" + p.id }
+
+func (p *product) book() platform.Book {
+	formats := make([]string, 0, len(p.files))
+	for _, f := range []string{"epub", "pdf", "mobi"} {
+		if _, ok := p.files[f]; ok {
+			formats = append(formats, f)
+		}
+	}
+	return platform.Book{
+		Title:    p.title,
+		Formats:  formats,
+		Platform: "humble-bundle",
+		ID:       p.bookID(),
+	}
 }
 
-type humbleDownloadDS struct {
-	Name      string         `json:"name"`
-	HumanSize string         `json:"human_size"`
-	URL       humbleURLBlock `json:"url"`
-}
-
-type humbleURLBlock struct {
-	Web string `json:"web"`
+func sleep(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		return ctx.Err()
+	}
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }

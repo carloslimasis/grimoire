@@ -74,7 +74,7 @@ func runStatus(_ *cobra.Command, _ []string) error {
 		{
 			Name:       "Humble Bundle",
 			Slug:       "humble-bundle",
-			Configured: len(creds.HumbleBundle.OrderKeys) > 0 && creds.HumbleBundle.SessionCookie != "",
+			Configured: creds.HumbleBundle.SessionCookie != "",
 			Detail:     humbleBundleDetail(creds.HumbleBundle),
 		},
 		{
@@ -94,25 +94,19 @@ func runStatus(_ *cobra.Command, _ []string) error {
 	return nil
 }
 
-// humbleBundleDetail summarises the Humble Bundle credentials as a one-line
-// addendum: key count and session cookie state. Cookie validity isn't pinged
-// from status (that's doctor's job); we only report presence.
+// humbleBundleDetail summarises the Humble Bundle session cookie. Cookie
+// validity isn't pinged from status (that's doctor's job); we only report
+// presence, and flag a bare value — the pre-November-2026 `_simpleauth_sess`
+// shape, which the rebuilt site no longer accepts.
 func humbleBundleDetail(c config.HumbleCredentials) string {
-	parts := make([]string, 0, 2)
-	switch n := len(c.OrderKeys); n {
-	case 0:
-		parts = append(parts, "no order keys")
-	case 1:
-		parts = append(parts, "1 order key")
+	switch {
+	case c.SessionCookie == "":
+		return "no session cookie"
+	case !strings.Contains(c.SessionCookie, "="):
+		return "old-style session cookie — re-paste the ory_session_… cookie as name=value"
 	default:
-		parts = append(parts, fmt.Sprintf("%d order keys", n))
+		return "session cookie present"
 	}
-	if c.SessionCookie != "" {
-		parts = append(parts, "session cookie present")
-	} else {
-		parts = append(parts, "no session cookie")
-	}
-	return strings.Join(parts, ", ")
 }
 
 // leanpubDetail summarises the Leanpub credentials. Like the Humble Bundle

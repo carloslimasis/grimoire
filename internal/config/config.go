@@ -58,13 +58,15 @@ type CasaDoCodigoCredentials struct {
 	OrderNumber string `toml:"order_number"`
 }
 
-// HumbleCredentials holds the session cookie copied from a browser and the
-// per-bundle order keys. Humble Bundle's API requires the _simpleauth_sess
-// cookie; grimoire reads it from the browser instead of automating login,
-// because Humble's anti-bot stack makes scripted login brittle.
+// HumbleCredentials holds the Ory session cookie copied from a browser, as
+// `ory_session_<suffix>=<value>` (the suffix varies per account, so the name
+// is stored with the value). grimoire reads it from the browser instead of
+// automating login, because Humble's anti-bot stack makes scripted login
+// brittle. The library itself is discovered from /home/library, so the
+// per-bundle order keys of the pre-November-2026 site are no longer needed;
+// an `order_keys` entry left in an old credentials.toml is ignored.
 type HumbleCredentials struct {
-	OrderKeys     []string `toml:"order_keys"`
-	SessionCookie string   `toml:"session_cookie"`
+	SessionCookie string `toml:"session_cookie"`
 }
 
 // LeanpubCredentials holds a raw cookie header string copied from the user's
