@@ -1,6 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { EPUB_ID, EPUB_TITLE } from "./build-fixtures";
-import { bookFrameWith, collectCspViolations, expectBookText, gotoShelf } from "./helpers";
+import {
+  bookFrameWith,
+  collectCspViolations,
+  expectBookText,
+  gotoShelf,
+  resetReaderSettings,
+} from "./helpers";
 
 const PROGRESS_URL = `/api/books/progress/${EPUB_ID}`;
 const BOOK_URL = `/api/books/${EPUB_ID}`;
@@ -23,6 +29,7 @@ test.describe("EPUB reader", () => {
   test.beforeEach(async ({ request }) => {
     const res = await request.put(PROGRESS_URL, { data: { location: CHAPTER_ONE_START } });
     expect(res.ok()).toBeTruthy();
+    await resetReaderSettings(request);
   });
 
   test("renders the real chapter content inside the book iframe", async ({ page }) => {

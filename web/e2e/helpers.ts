@@ -1,4 +1,4 @@
-import { expect, type Frame, type Page } from "@playwright/test";
+import { type APIRequestContext, expect, type Frame, type Page } from "@playwright/test";
 
 // Opens the Shelf and waits for the catalog to load.
 export async function gotoShelf(page: Page) {
@@ -52,4 +52,25 @@ export function collectCspViolations(page: Page): string[] {
     if (msg.text().includes("Content Security Policy")) violations.push(msg.text());
   });
   return violations;
+}
+
+// The Reader's default typography (internal/reader/settings.go's
+// DefaultSettings). Settings are global and persist on the shared test
+// server, so specs that read books put them back before each test.
+const DEFAULT_SETTINGS = {
+  typography: {
+    font: "serif",
+    font_size: 100,
+    line_height: 1.7,
+    margins: "normal",
+    justify: false,
+    flow: "paginated",
+    spread: "auto",
+    theme: "auto",
+  },
+};
+
+export async function resetReaderSettings(request: APIRequestContext) {
+  const res = await request.put("/api/settings", { data: DEFAULT_SETTINGS });
+  expect(res.ok()).toBeTruthy();
 }

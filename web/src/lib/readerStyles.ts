@@ -1,9 +1,16 @@
+import type { Typography } from "../types";
+import { DEFAULT_TYPOGRAPHY, type Palette } from "./readerSettings";
 import { READING_COLORS } from "./readingColors";
 
-type Theme = "light" | "dark";
+const FONT_STACKS: Record<Typography["font"], string | null> = {
+  publisher: null, // keep the book's own fonts
+  serif: '"Fraunces", Georgia, serif',
+  sans: '"IBM Plex Sans", ui-sans-serif, system-ui, sans-serif',
+};
 
 // The stylesheet foliate-js injects into every book section (renderer.
-// setStyles), regenerated when the theme changes.
+// setStyles), regenerated when the page theme or a typography setting
+// changes.
 //
 // !important is necessary, not just convenient: these rules override
 // arbitrary CSS baked into whatever book is open (every publisher ships its
@@ -13,8 +20,14 @@ type Theme = "light" | "dark";
 // Section documents are blob: URLs, which can't resolve relative URLs, so the
 // self-hosted fonts are referenced by absolute URL (same origin, allowed by
 // the server's CSP).
-export function readerCSS(theme: Theme, origin: string = window.location.origin): string {
-  const c = READING_COLORS[theme];
+export function readerCSS(
+  palette: Palette,
+  typography: Typography = DEFAULT_TYPOGRAPHY,
+  origin: string = window.location.origin,
+): string {
+  const c = READING_COLORS[palette];
+  const font = FONT_STACKS[typography.font];
+  const lineHeight = typography.line_height;
   return `
 @font-face {
   font-family: "Fraunces";
@@ -28,21 +41,38 @@ export function readerCSS(theme: Theme, origin: string = window.location.origin)
   font-weight: 300 700;
   src: url("${origin}/fonts/fraunces-italic-variable.woff2") format("woff2");
 }
+@font-face {
+  font-family: "IBM Plex Sans";
+  font-style: normal;
+  font-weight: 100 700;
+  src: url("${origin}/fonts/ibm-plex-sans-variable.woff2") format("woff2");
+}
 
 html {
-  color-scheme: ${theme};
+  color-scheme: ${palette === "dark" ? "dark" : "light"};
+  /* Scales every rem/em-based size the book uses. */
+  font-size: ${typography.font_size}% !important;
 }
 html, body {
   color: ${c.color} !important;
   background: ${c.background} !important;
 }
 body {
-  font-family: "Fraunces", Georgia, serif !important;
-  line-height: 1.8 !important;
+  ${font ? `font-family: ${font} !important;` : ""}
+  line-height: ${lineHeight} !important;
+}
+/* Publishers set line-height and alignment on paragraphs, not just body. */
+p, li, dd, blockquote {
+  line-height: ${lineHeight} !important;
+}
+p {
+  text-align: ${typography.justify ? "justify" : "start"} !important;
+  hyphens: ${typography.justify ? "auto" : "manual"} !important;
+  -webkit-hyphens: ${typography.justify ? "auto" : "manual"} !important;
 }
 
 /* Code listings — the content programming books are read for: a monospace
-   stack, a tight line-height (the body's 1.8 is inherited and double-spaces
+   stack, a tight line-height (the body's is inherited and double-spaces
    code), soft-wrapping inside the column instead of overflowing into the next
    one, and the reader's own code colours instead of the publisher's
    light-grey boxes, which are unreadable on the dark canvas. */

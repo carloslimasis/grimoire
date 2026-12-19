@@ -32,3 +32,22 @@ export interface BookProgress {
 export interface BookWithProgress extends Book {
   progress?: BookProgress;
 }
+
+/** Mirrors settings.go's Typography — how reflowable books are laid out. */
+export interface Typography {
+  font: "publisher" | "serif" | "sans";
+  /** Percent of the book's base size. */
+  font_size: number;
+  line_height: number;
+  margins: "narrow" | "normal" | "wide";
+  justify: boolean;
+  flow: "paginated" | "scrolled";
+  spread: "auto" | "single";
+  /** "auto" follows the app's light/dark mode. */
+  theme: "auto" | "light" | "sepia" | "dark";
+}
+
+/** Mirrors settings.go's Settings (reader-settings.json). */
+export interface ReaderSettings {
+  typography: Typography;
+}

@@ -64,38 +64,40 @@ func loadProgress(configDir string) (*Progress, error) {
 	return &p, nil
 }
 
-// saveProgress writes the whole Progress file atomically (temp file in the
-// same directory + rename), exactly like sidecar.Save — an interrupted
-// write can never corrupt the previously-good file. os.CreateTemp defaults
-// to mode 0600, which is what we want here too (not because progress data
-// is sensitive like credentials, but as a cheap, consistent default).
+// saveProgress writes the whole Progress file atomically — an interrupted
+// write can never corrupt the previously-good file.
 func saveProgress(configDir string, p *Progress) error {
-	if err := os.MkdirAll(configDir, 0o700); err != nil {
-		return fmt.Errorf("creating config dir: %w", err)
-	}
-
 	data, err := json.MarshalIndent(p, "", "  ")
 	if err != nil {
 		return fmt.Errorf("encoding reader progress: %w", err)
 	}
+	return writeFileAtomic(configDir, progressFileName, data)
+}
 
-	final := progressPath(configDir)
-	tmp, err := os.CreateTemp(configDir, ".tmp-*.json")
+// writeFileAtomic writes dir/name via a temp file in the same directory and
+// a rename, exactly like sidecar.Save. os.CreateTemp defaults to mode 0600,
+// which is what we want here too (not because this data is sensitive like
+// credentials, but as a cheap, consistent default).
+func writeFileAtomic(dir, name string, data []byte) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("creating config dir: %w", err)
+	}
+	tmp, err := os.CreateTemp(dir, ".tmp-*.json")
 	if err != nil {
-		return fmt.Errorf("creating temp reader progress file: %w", err)
+		return fmt.Errorf("creating temp file for %s: %w", name, err)
 	}
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName) // no-op once the rename succeeds
 
 	if _, err := tmp.Write(data); err != nil {
 		tmp.Close()
-		return fmt.Errorf("writing reader progress: %w", err)
+		return fmt.Errorf("writing %s: %w", name, err)
 	}
 	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("closing reader progress: %w", err)
+		return fmt.Errorf("closing %s: %w", name, err)
 	}
-	if err := os.Rename(tmpName, final); err != nil {
-		return fmt.Errorf("finalizing reader progress: %w", err)
+	if err := os.Rename(tmpName, filepath.Join(dir, name)); err != nil {
+		return fmt.Errorf("finalizing %s: %w", name, err)
 	}
 	return nil
 }

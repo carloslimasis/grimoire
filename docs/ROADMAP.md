@@ -90,7 +90,7 @@ Output of the grill-with-docs session on 2026-12-17, prompted by a hands-on usab
 - **Art:** sober UI in the Apple Books/Kindle mould, not a themed skin; identity lives in AI-generated, original painterly epic-fantasy illustrations (genre-only prompts — no Magic: The Gathering references, artists, card frames or symbols) shown only in the Shelf's empty state, the About window, the loading screen and README/release pages — never behind covers or while reading. MIT like the code; AI provenance recorded in `docs/ASSETS.md`. The app icon is a hand-made SVG derived from the illustration's main motif, legible at 16–1024 px.
 - **Retires:** `grimoire reader` web mode and `docker compose` once the desktop app reaches parity.
 
-**Progress:** step 1 shipped in #61, step 2 in #62; step 3's shell and per-OS CI builds in #63, with installers (.dmg, .deb/.rpm/.tar.gz, setup .exe) attached to releases next. The app icon is a placeholder until the art lands.
+**Progress:** step 1 shipped in #61, step 2 in #62; step 3 in #63 (shell, per-OS CI) and #65 (installers attached to releases). Step 4 in progress: the Shelf in #66, the reading settings panel next; then reading chrome (time left, shortcuts overlay, fullscreen, footnotes, image zoom) and PDF zoom/outline. The app icon is a placeholder until the art lands.
 
 **Execution order:** (1) stabilization PR on the current engine (swipe overlay, code/drop-cap CSS, progress saving) → (2) foliate-js + Reader-owned UI, still in the web build with the existing Playwright e2e → (3) Wails v3 shell + per-OS CI builds → (4) v1 features → (5) retire web/Docker. Art runs in parallel.
 

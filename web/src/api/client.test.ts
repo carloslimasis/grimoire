@@ -3,10 +3,12 @@ import {
   coverURL,
   fileURL,
   getBook,
+  getSettings,
   listBooks,
   markOpened,
   rescanLibrary,
   saveProgress,
+  saveSettings,
 } from "./client";
 
 function jsonResponse(body: unknown, status = 200): Response {
@@ -86,6 +88,32 @@ describe("api/client", () => {
     fetchMock.mockResolvedValue(jsonResponse({ books: 7 }));
     await expect(rescanLibrary()).resolves.toEqual({ books: 7 });
     expect(fetchMock).toHaveBeenCalledWith("/api/rescan", { method: "POST" });
+  });
+
+  it("getSettings GETs /api/settings and saveSettings PUTs the whole object", async () => {
+    const settings = {
+      typography: {
+        font: "serif",
+        font_size: 100,
+        line_height: 1.7,
+        margins: "normal",
+        justify: false,
+        flow: "paginated",
+        spread: "auto",
+        theme: "auto",
+      },
+    } as const;
+    fetchMock.mockResolvedValue(jsonResponse(settings));
+    await expect(getSettings()).resolves.toEqual(settings);
+    expect(fetchMock).toHaveBeenCalledWith("/api/settings", undefined);
+
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    await saveSettings(settings);
+    expect(fetchMock).toHaveBeenLastCalledWith("/api/settings", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(settings),
+    });
   });
 
   it("throws a descriptive error when the response is not ok", async () => {

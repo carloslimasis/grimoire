@@ -1,4 +1,4 @@
-import type { BookWithProgress } from "../types";
+import type { BookWithProgress, ReaderSettings } from "../types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
@@ -59,4 +59,16 @@ export function markOpened(id: string): Promise<void> {
 
 export function rescanLibrary(): Promise<{ books: number }> {
   return request<{ books: number }>("/api/rescan", { method: "POST" });
+}
+
+export function getSettings(): Promise<ReaderSettings> {
+  return request<ReaderSettings>("/api/settings");
+}
+
+export function saveSettings(settings: ReaderSettings): Promise<void> {
+  return request<void>("/api/settings", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(settings),
+  });
 }
