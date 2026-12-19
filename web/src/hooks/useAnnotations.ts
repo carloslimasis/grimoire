@@ -19,9 +19,13 @@ export function useAnnotations(id: string): {
   add: (a: Annotation) => void;
   update: (id: string, patch: Partial<Annotation>) => void;
   remove: (id: string) => void;
+  /** Counts saves the server has accepted, so views of the saved state
+   * (the Notebook) know when to refresh. */
+  saved: number;
 } {
   const [annotations, setAnnotations] = useState<Annotation[]>([]);
   const [available, setAvailable] = useState(false);
+  const [saved, setSaved] = useState(0);
   const pending = useRef<Annotation[] | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
@@ -49,9 +53,11 @@ export function useAnnotations(id: string): {
     pending.current = null;
     if (!list) return;
     const keepalive = JSON.stringify(list).length < KEEPALIVE_LIMIT;
-    saveAnnotations(id, list, { keepalive }).catch(() => {
-      // The changes stay on screen; the next change retries the whole list.
-    });
+    saveAnnotations(id, list, { keepalive })
+      .then(() => setSaved((n) => n + 1))
+      .catch(() => {
+        // The changes stay on screen; the next change retries the whole list.
+      });
   }, [id]);
 
   useEffect(() => {
@@ -97,5 +103,5 @@ export function useAnnotations(id: string): {
     [change],
   );
 
-  return { annotations, available, add, update, remove };
+  return { annotations, available, add, update, remove, saved };
 }

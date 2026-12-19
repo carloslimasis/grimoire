@@ -152,7 +152,6 @@ export default function PdfReaderPage() {
 
   const [ready, setReady] = useState(false);
   const [title, setTitle] = useState("");
-  const [authors, setAuthors] = useState<string[]>([]);
   const [pageNumber, setPageNumber] = useState(1);
   // The page saved last time, fixed once loaded (the progress saver's anchor).
   const [savedPage, setSavedPage] = useState<string | null>(null);
@@ -188,6 +187,7 @@ export default function PdfReaderPage() {
     add: addAnnotation,
     update: updateAnnotation,
     remove: removeAnnotation,
+    saved: annotationsSaved,
   } = useAnnotations(id);
 
   // Load the title, saved page and this PDF's view before rendering it, so it
@@ -198,7 +198,6 @@ export default function PdfReaderPage() {
       if (cancelled) return;
       if (book.status === "fulfilled") {
         setTitle(book.value.title);
-        setAuthors(book.value.authors ?? []);
         const saved = Number(book.value.progress?.location);
         if (Number.isFinite(saved) && saved >= 1) {
           setPageNumber(saved);
@@ -711,7 +710,8 @@ export default function PdfReaderPage() {
         )}
         {annotationsOpen && (
           <AnnotationsPanel
-            book={{ title, authors }}
+            bookId={id}
+            saved={annotationsSaved}
             annotations={annotations}
             focusId={focusAnnotation}
             onFocus={setFocusAnnotation}

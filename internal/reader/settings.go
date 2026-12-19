@@ -27,6 +27,10 @@ type Settings struct {
 	// PDF holds each PDF's own view, keyed by book ID. A PDF without an
 	// entry opens fitted to the window's width, one page at a time.
 	PDF map[string]PDFView `json:"pdf,omitempty"`
+	// VaultDir is the Vault Folder (CONTEXT.md): the absolute path of the
+	// folder in the user's Obsidian vault the Reader keeps Notebooks in.
+	// Empty means Notebooks are off. See vault.go and ADR-0008.
+	VaultDir string `json:"vault_dir,omitempty"`
 }
 
 // PDFView is how one PDF is shown.

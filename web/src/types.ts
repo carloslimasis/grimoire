@@ -65,6 +65,27 @@ export interface ReaderSettings {
   language?: LanguagePreference;
   /** Each PDF's own view, keyed by book ID. */
   pdf?: Record<string, PDFView>;
+  /** The Vault Folder Notebooks are written to; absent when they're off. */
+  vault_dir?: string;
+}
+
+/** Mirrors vault.go's notebookView: a Book's Notebook and its vault copy. */
+export interface NotebookView {
+  /** The whole Notebook, as "Copy Markdown" and "Download .md" give it. */
+  markdown: string;
+  filename: string;
+  /** Highlights in the Notebook, across all the Book's files. */
+  highlights: number;
+  vault: {
+    /** The Vault Folder, "" when Notebooks are off. */
+    dir: string;
+    /** The app can show a native folder chooser (the desktop app). */
+    can_pick: boolean;
+    /** Where the Notebook is, relative to the Vault Folder. */
+    path?: string;
+    /** Why the last write of the Notebook failed. */
+    error?: string;
+  };
 }
 
 /** Mirrors annotations.go's Annotation — a bookmark or highlight in one file. */

@@ -135,11 +135,22 @@ const en = {
     emptyAfter: "to bookmark the page you're on.",
     selection: "Selection",
     highlightIn: (color: string) => `Highlight ${color}`,
-    /** File name when the book has no usable title. */
-    fileName: "notes",
-    // The Markdown export.
-    mdPage: (page: string) => `page ${page}`,
-    mdBookmark: "bookmark",
+    // The Notebook in the Obsidian vault (ADR-0008).
+    vault: "Obsidian",
+    vaultIntro: "Keep this book's highlights and notes as a Notebook in your Obsidian vault.",
+    vaultFolder: "Vault Folder:",
+    notebookAt: (path: string) => `Notebook: ${path}`,
+    noNotebookYet: "No Notebook yet — highlight a passage.",
+    notebookNotUpdated: (reason: string) => `Notebook not updated: ${reason}`,
+    chooseVaultFolder: "Choose Vault Folder…",
+    changeVaultFolder: "Change…",
+    turnOffVault: "Turn off",
+    vaultFolderPath: "Vault Folder path",
+    vaultFolderPlaceholder: "/Users/you/Vault/Books",
+    save: "Save",
+    cancel: "Cancel",
+    vaultFolderInvalid: "That folder can't be used — it must be an existing folder.",
+    folderChooserFailed: "The folder chooser failed.",
   },
   search: {
     placeholder: "Search in book…",

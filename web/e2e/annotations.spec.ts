@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { expect, type Frame, type Page, test } from "@playwright/test";
 import { EPUB_ID, EPUB_TITLE, PDF_ID, PDF_TITLE } from "./build-fixtures";
 import { bookFrameWith, expectBookText, gotoShelf, resetReaderSettings } from "./helpers";
@@ -54,6 +57,9 @@ test.describe("bookmarks, highlights and notes", () => {
       data: { fit: "width", scale: 1, layout: "paged" },
     });
     await resetReaderSettings(request);
+    expect(
+      (await request.put("/api/settings/vault", { data: { vault_dir: "" } })).ok(),
+    ).toBeTruthy();
   });
 
   test("selecting text and choosing a colour highlights it, and it's saved", async ({ page }) => {
@@ -101,6 +107,38 @@ test.describe("bookmarks, highlights and notes", () => {
     const file = await download;
     // WebKit on Linux replaces spaces in download names with underscores.
     expect(file.suggestedFilename().replaceAll("_", " ")).toBe(`${EPUB_TITLE}.md`);
+  });
+
+  test("highlights reach the Notebook in the Vault Folder", async ({ page }) => {
+    const vault = fs.mkdtempSync(path.join(os.tmpdir(), "grimoire-vault-"));
+    try {
+      await openBook(page, EPUB_TITLE);
+      await page.getByRole("button", { name: "Notes and highlights" }).click();
+      const panel = page.getByRole("complementary", { name: "Notes and highlights" });
+      // The dev server has no native folder chooser: the path is typed.
+      await panel.getByRole("button", { name: "Choose Vault Folder…" }).click();
+      await panel.getByRole("textbox", { name: "Vault Folder path" }).fill(vault);
+      await panel.getByRole("button", { name: "Save" }).click();
+      await expect(panel.getByText(vault)).toBeVisible();
+      await panel.getByRole("button", { name: "Close" }).click();
+
+      const frame = await bookFrameWith(page, "hidden passage");
+      await selectInBook(frame, "hidden passage");
+      await page
+        .getByRole("toolbar", { name: "Selection" })
+        .getByRole("button", { name: "Highlight yellow" })
+        .click();
+
+      const notebook = path.join(vault, `${EPUB_TITLE}.md`);
+      await expect.poll(() => fs.existsSync(notebook)).toBe(true);
+      const content = fs.readFileSync(notebook, "utf8");
+      expect(content).toContain(`grimoire_book: "${EPUB_ID.replace(/\.epub$/, "")}"`);
+      expect(content).toContain("> hidden passage");
+      await page.getByRole("button", { name: "Notes and highlights" }).click();
+      await expect(panel.getByText(`Notebook: ${EPUB_TITLE}.md`)).toBeVisible();
+    } finally {
+      fs.rmSync(vault, { recursive: true, force: true });
+    }
   });
 
   test("B bookmarks the page and B again removes it", async ({ page }) => {

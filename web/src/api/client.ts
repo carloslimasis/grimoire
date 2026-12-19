@@ -2,6 +2,7 @@ import type {
   Annotation,
   BookWithProgress,
   LanguagePreference,
+  NotebookView,
   PDFView,
   ReaderSettings,
   Typography,
@@ -113,4 +114,26 @@ export function saveAnnotations(
     body: JSON.stringify(list),
     keepalive,
   });
+}
+
+// The Book's Notebook (all its files' highlights) as Markdown, and how its
+// copy in the Vault Folder stands.
+export function getNotebook(id: string): Promise<NotebookView> {
+  return request<NotebookView>(`/api/books/notebook/${encodeBookID(id)}`);
+}
+
+// Sets the Vault Folder ("" turns Notebooks off); the server brings every
+// Notebook up to date before answering.
+export function saveVaultDir(dir: string): Promise<void> {
+  return request<void>("/api/settings/vault", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ vault_dir: dir }),
+  });
+}
+
+// Shows the desktop app's folder chooser: the chosen path, "" if cancelled.
+export async function pickVaultDir(): Promise<string> {
+  const { path } = await request<{ path: string }>("/api/settings/vault/pick", { method: "POST" });
+  return path;
 }

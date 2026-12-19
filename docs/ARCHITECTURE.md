@@ -930,6 +930,18 @@ directory):
   overlayer from their range CFIs; PDF highlights carry `rects` (the
   selection's boxes as fractions of the page) and are drawn over the
   rendered page, so they hold at any zoom.
+- **Notebooks** (`notebook.go`, `vault.go`, ADR-0008) — each Book's
+  highlights and notes as one Markdown file in the user's Vault Folder
+  (`vault_dir` in `reader-settings.json`, set via `PUT /api/settings/vault`;
+  the desktop app's native chooser answers `POST /api/settings/vault/pick`).
+  Rewritten after every annotations `PUT` and, by `SyncNotebooks`, when the
+  app starts or the folder changes — only when the region between
+  `%% grimoire:start %%` and `%% grimoire:end %%` changed. A Notebook is
+  found by its `grimoire_book` frontmatter property (the BookKey) anywhere
+  under the folder; files without it are never touched, nothing is ever
+  deleted, and a failed write is kept as the Notebook's status
+  (`GET /api/books/notebook/{id}`, which also gives the Markdown the
+  panel's Copy/Download use) rather than failing the save.
 - **Declared metadata** — title, authors and publisher, read from the EPUB
   package document or the MOBI/AZW3 EXTH header at scan time
   (`metadata.go`, `mobi.go`) and kept in memory per file while its size and
