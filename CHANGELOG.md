@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0](https://github.com/carloslimasis/grimoire/compare/v0.3.0...v0.4.0) (2026-12-19)
+
+
+### Features
+
+* **humble-bundle:** read the rebuilt Next.js site (API v1 removed) ([#71](https://github.com/carloslimasis/grimoire/issues/71)) ([ec8762a](https://github.com/carloslimasis/grimoire/commit/ec8762a9bdf4035d053e221b57a1bfcec522478f))
+
+
+### Bug fixes
+
+* **release:** copy the per-platform binary into the reader image ([#74](https://github.com/carloslimasis/grimoire/issues/74)) ([aa04623](https://github.com/carloslimasis/grimoire/commit/aa04623e1487bc7ff8215eb74603d1a5c15b00c2))
+
 ## [0.3.0](https://github.com/carloslimasis/grimoire/compare/v0.2.1...v0.3.0) (2026-12-19)
 
 
