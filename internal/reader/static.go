@@ -34,8 +34,8 @@ func handleNoUIEmbedded(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	http.Error(w,
-		"grimoire reader is running API-only (no UI embedded in this build).\n"+
-			"Use the Docker image, or build natively with `make reader`, to get the web UI.",
+		"The Reader is running API-only (no UI embedded in this build).\n"+
+			"Build with -tags embedweb (make desktop, or make reader-dev) to get the UI.",
 		http.StatusNotImplemented)
 }
 

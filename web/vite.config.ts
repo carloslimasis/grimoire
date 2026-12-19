@@ -5,12 +5,12 @@ import react from "@vitejs/plugin-react";
 import { defineConfig, normalizePath, type Plugin } from "vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 
-// The Go reader server (internal/reader) is the only backend this frontend
-// ever talks to — see cmd/reader.go. In dev, `npm run dev` proxies API
-// calls to it running separately (`go run . reader`, defaults to
-// 127.0.0.1:8080) so the browser only ever talks to one origin. In
-// production the built dist/ is embedded into the same Go binary and
-// served from the same origin, so no proxy is needed there.
+// The Go reader handler (internal/reader) is the only backend this frontend
+// ever talks to. In dev, `npm run dev` proxies API calls to the development
+// server running separately (`make reader-dev`, 127.0.0.1:8080) so the
+// browser only ever talks to one origin. In the desktop app the built dist/
+// is embedded into the same binary and served from the same origin, so no
+// proxy is needed there.
 const BACKEND = "http://127.0.0.1:8080";
 
 // react-pdf/pdf.js needs its cmaps and standard fonts available as plain

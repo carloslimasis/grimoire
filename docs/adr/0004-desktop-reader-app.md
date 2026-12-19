@@ -1,6 +1,6 @@
 # ADR 0004 — The Reader becomes a cross-platform desktop app (Wails), separate from the CLI
 
-**Status:** Accepted (implementation pending)
+**Status:** Accepted — implemented; the web mode was retired at parity
 
 The Reader started as a localhost web UI served by `grimoire reader` (ADR-0003)
 so it could ride along in the CLI's single `CGO_ENABLED=0` binary. A desktop
@@ -21,6 +21,10 @@ Scope boundaries that follow from that:
 - The localhost web mode (`grimoire reader`, `docker compose`) is **retired once
   the desktop app reaches feature parity**; until then both ship. The
   `/api/*` handler survives internally as the desktop app's asset server.
+  (Done: the command, the `grimoire-reader` archive and the GHCR image are
+  gone. A loopback-only development server, `internal/reader/devserver`,
+  keeps a browser-drivable build for Vite and the Playwright e2e suite; it
+  is never released.)
 - Distribution is GitHub Releases only; package managers (Homebrew cask,
   winget, Flathub) come later.
 

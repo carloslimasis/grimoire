@@ -11,8 +11,8 @@ import (
 )
 
 // settingsFileName sits next to reader-progress.json in grimoire's config
-// directory: the Reader's own preferences, shared by the desktop app and
-// `grimoire reader` (ADR-0004), never inside the Local Library.
+// directory: the Reader's own preferences (ADR-0004), never inside the Local
+// Library.
 const settingsFileName = "reader-settings.json"
 
 // Settings is everything the Reader remembers about how the user likes to

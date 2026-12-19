@@ -98,24 +98,28 @@ defer func() { *download.RetryDelay = old }()
 > The pointer exists because a setter function would show up as a test-only,
 > unreachable export to the `deadcode` analyzer; a `var` pointer doesn't.
 
-## Pattern 5 — the web reader (`internal/reader/`)
+## Pattern 5 — the Reader's backend (`internal/reader/`)
 
 Same rules apply — no network, no browser, no keychain — plus one addition:
 
 - **`catalog_test.go`** builds a fake library in `t.TempDir()` (platform
-  subdirs + `.epub`/`.pdf` files) and asserts `Scan()`'s output, rather than
+  subdirs + book files) and asserts `Scan()`'s output, rather than
   pointing it at any real `library_dir`.
 - **`id_test.go`** is the security-critical one: valid IDs, `../` traversal
-  attempts, unknown platform slugs, extensions outside the `{.epub, .pdf}`
+  attempts, unknown platform slugs, extensions outside the readable-format
   allow-list, and a symlink planted to escape `t.TempDir()`. Any change to
   `resolvePath` needs a new adversarial case here, not just a happy-path one.
 - **`cover_test.go`** uses hand-built EPUB fixtures (a real zip with a
   minimal OPF manifest) to cover: a declared cover extracts correctly, a
   missing cover produces a clean "no cover" result (never an error), and the
   disk cache invalidates when the source file's mtime changes.
-- **`server_test.go`** drives the HTTP layer via `httptest`, including the
-  negative case that matters most: a malicious ID returns 404 on both
-  `/file` and `/cover`, never a directory-escaping read.
+- **`mobi_test.go`** builds synthetic PDB files in memory (header, record
+  table, MOBI/EXTH record 0, image records) to cover metadata, encodings,
+  truncated and overlong records and cover lookup — no binary fixtures.
+- **`server_test.go`** / **`settings_test.go`** drive the HTTP layer via
+  `httptest`, including the negative case that matters most: a malicious ID
+  returns 404 on both `/file` and `/cover`, never a directory-escaping read.
+- **`devserver/main_test.go`** pins the dev server to loopback addresses.
 
 ## Pattern 6 — the frontend (`web/`)
 

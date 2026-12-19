@@ -6,7 +6,8 @@ import { CONFIG_DIR, LIBRARY_DIR } from "./e2e/build-fixtures";
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = 4173;
 const BASE_URL = `http://127.0.0.1:${PORT}`;
-const readerBin = process.env.GRIMOIRE_READER_BIN ?? path.join(__dirname, "..", "grimoire-reader");
+const readerBin =
+  process.env.GRIMOIRE_READER_BIN ?? path.join(__dirname, "..", "build", "reader-dev");
 
 export default defineConfig({
   testDir: "./e2e",
@@ -40,10 +41,10 @@ export default defineConfig({
     { name: "webkit", use: { ...devices["Desktop Safari"] } },
   ],
   webServer: {
-    // The actual compiled `-tags embedweb` binary, not a dev server or a
-    // mock — this is the one place the suite deliberately exercises the
-    // real shipped artifact end to end.
-    command: `${readerBin} reader --addr 127.0.0.1:${PORT}`,
+    // The compiled `-tags embedweb` development server (make reader-dev-build):
+    // the same internal/reader handler and embedded UI the desktop app
+    // mounts in its webview, served over loopback so a browser can drive it.
+    command: `${readerBin} --addr 127.0.0.1:${PORT}`,
     url: `${BASE_URL}/healthz`,
     reuseExistingServer: !process.env.CI,
     timeout: 15_000,

@@ -1,6 +1,8 @@
 # ADR 0003 — Web reader: catalog, progress storage, and localhost-only access
 
-**Status:** Accepted
+**Status:** Accepted. The catalog and progress decisions stand; the delivery
+(localhost web mode, Docker) is superseded by [ADR-0004](0004-desktop-reader-app.md),
+whose desktop app mounts the same handler with no network listener.
 
 ## Context
 

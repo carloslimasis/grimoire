@@ -1,7 +1,8 @@
 # Build artifacts
 /grimoire
-/grimoire-reader
 /build/
+# `go build` inside desktop/ names its output after the directory.
+/desktop/desktop
 *.exe
 *.exe~
 *.dll

@@ -45,8 +45,9 @@ local one-command equivalent is `make audit`:
   errors and security smells (e.g. script injection via untrusted input).
 - **Dead code** — `deadcode` keeps unreachable code from accumulating.
 
-Reader content isolation: books are untrusted input. The reader server sends a
-`Content-Security-Policy` that only allows its own scripts, so JavaScript
+Reader content isolation: books are untrusted input. The Reader's handler (the
+desktop app's in-process asset server) sends a `Content-Security-Policy` that
+only allows its own scripts, so JavaScript
 embedded in an EPUB or MOBI file never runs (see `docs/ARCHITECTURE.md` §15.2);
 the e2e suite verifies it with a fixture book that tries.
 

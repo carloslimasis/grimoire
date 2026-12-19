@@ -1,6 +1,6 @@
 # ADR 0005 — foliate-js renders EPUB (and Kindle formats); pdf.js keeps PDF
 
-**Status:** Accepted (implementation pending)
+**Status:** Accepted — implemented
 
 The Reader rendered EPUB through react-reader on top of epub.js. epub.js has
 been effectively unmaintained since 0.3.93, and react-reader's built-in chrome
