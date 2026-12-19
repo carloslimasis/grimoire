@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -112,7 +113,7 @@ func TestAnnotationsPersistAcrossRestart(t *testing.T) {
 	ts2 := httptest.NewServer(srv2.Handler())
 	defer ts2.Close()
 	got := getAnnotations(t, ts2.URL)
-	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("after restart got %+v, want %+v", got, want)
 	}
 }
@@ -156,6 +157,9 @@ func TestPutAnnotationsRejectsInvalid(t *testing.T) {
 		"bad timestamp":       mutate(func(a *Annotation) { a.CreatedAt = "yesterday" }),
 		"note too long":       mutate(func(a *Annotation) { a.Note = strings.Repeat("é", maxNoteLen+1) }),
 		"duplicate ids":       mustJSON(t, []Annotation{bookmark("same"), bookmark("same")}),
+		"rect off the page":   mutate(func(a *Annotation) { a.Rects = []Rect{{X: 0.9, Y: 0.1, W: 0.2, H: 0.05}} }),
+		"empty rect":          mutate(func(a *Annotation) { a.Rects = []Rect{{X: 0.1, Y: 0.1, W: 0, H: 0.05}} }),
+		"bookmark with rects": mustJSON(t, []Annotation{func() Annotation { b := bookmark("b"); b.Rects = []Rect{{X: 0, Y: 0, W: 1, H: 1}}; return b }()}),
 	}
 	for name, body := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -224,5 +228,21 @@ func TestCorruptAnnotationsFileIsNeverOverwritten(t *testing.T) {
 	data, err := os.ReadFile(path)
 	if err != nil || string(data) != "{not json" {
 		t.Errorf("file now %q, %v; want it untouched", data, err)
+	}
+}
+
+func TestPDFHighlightRectsRoundTrip(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+	h := highlight("p1")
+	h.Location = "2"
+	h.Rects = []Rect{{X: 0.1, Y: 0.2, W: 0.5, H: 0.03}, {X: 0.1, Y: 0.23, W: 0.9, H: 0.03}}
+	if code := putAnnotations(t, ts.URL, mustJSON(t, []Annotation{h})); code != http.StatusNoContent {
+		t.Fatalf("status = %d", code)
+	}
+	got := getAnnotations(t, ts.URL)
+	if len(got) != 1 || len(got[0].Rects) != 2 || got[0].Rects[1] != h.Rects[1] {
+		t.Errorf("got %+v, want the rects back", got)
 	}
 }

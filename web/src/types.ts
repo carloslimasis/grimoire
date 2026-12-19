@@ -72,8 +72,17 @@ export interface Annotation {
   note?: string;
   color?: HighlightColor;
   chapter?: string;
+  /** A PDF highlight's boxes, as fractions of its page (annotations.go's Rect). */
+  rects?: PageRect[];
   created_at: string;
   updated_at: string;
+}
+
+export interface PageRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
 }
 
 export type HighlightColor = "yellow" | "green" | "blue" | "pink";
