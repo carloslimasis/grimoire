@@ -306,7 +306,7 @@ jobs:
       matrix:
         os: [ubuntu-24.04, macos-latest, windows-latest]
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 30
     defaults:
       run:
         shell: bash
@@ -350,17 +350,36 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
 
+      # nsis: the Windows installer is cross-built on this runner (below).
       - name: Install the Linux webview libraries (GTK4 + WebKitGTK 6.0)
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev pkg-config
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev pkg-config nsis
 
-      - name: Build (macOS, Linux)
+      # Builds the app and packages it exactly as a release does: the
+      # universal .dmg on macOS; .deb, .rpm and .tar.gz on Linux.
+      - name: Build and package (macOS, Linux)
         if: runner.os != 'Windows'
-        run: make desktop
+        run: make desktop-package
 
-      # No make on the Windows runner, and Wails doesn't use cgo there.
+      - name: Package the Windows installer (cross-built)
+        if: runner.os == 'Linux'
+        run: make desktop-package-windows
+
+      # The installers from this PR, to try before merging (Actions run page
+      # → Artifacts). Kept a week; releases attach their own.
+      - name: Upload installers
+        if: runner.os != 'Windows'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: desktop-installers-${{ runner.os }}
+          path: build/desktop/dist/
+          retention-days: 7
+          if-no-files-found: error
+
+      # A native compile on Windows itself (the installer is cross-built on
+      # Linux above). No make on this runner, and Wails doesn't use cgo here.
       # -H windowsgui: a GUI app, so no console window opens alongside it.
       - name: Build (Windows)
         if: runner.os == 'Windows'

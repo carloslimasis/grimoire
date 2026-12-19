@@ -22,6 +22,10 @@ DEADCODE_VERSION    ?= v0.47.0
 GORELEASER_VERSION  ?= v2.17.0
 GITLEAKS_VERSION    ?= v8.30.1
 ACTIONLINT_VERSION  ?= v1.7.12
+# Desktop packaging helpers, run via `go run module@version` by
+# desktop/build/package.sh (only the desktop-package* targets need them).
+NFPM_VERSION        ?= v2.49.2
+GOWINRES_VERSION    ?= v0.3.3
 
 # Host Go caches, bind-mounted into the lint container so module downloads and
 # the build cache are shared with native `go` commands (and with CI's
@@ -39,7 +43,7 @@ require-tool = @command -v $(1) >/dev/null || { echo "$(1) not found in PATH. Ru
 	reader-web-install reader-web-build reader-web-embed reader docker-reader-build docker-reader-up docker-reader-down \
 	reader-web-test reader-web-typecheck reader-web-lint reader-web-vuln reader-web-deadcode \
 	reader-web-e2e-install reader-web-e2e reader-web-audit \
-	desktop desktop-run desktop-vet desktop-vuln
+	desktop desktop-run desktop-vet desktop-vuln desktop-package desktop-package-windows
 
 help:
 	@echo "Targets:"
@@ -85,6 +89,8 @@ help:
 	@echo "  desktop-run          - build and launch it"
 	@echo "  desktop-vet          - go vet the desktop module"
 	@echo "  desktop-vuln         - govulncheck the desktop module"
+	@echo "  desktop-package      - installers for this OS into build/desktop/dist (.dmg | .deb/.rpm/.tar.gz)"
+	@echo "  desktop-package-windows - Windows setup .exe (cross-builds; needs makensis)"
 
 build:
 	go build $(LDFLAGS) -o $(BINARY) .
@@ -217,22 +223,45 @@ reader: reader-web-embed
 # desktop/ is a separate Go module (Wails v3 needs cgo: WebKit on macOS, GTK4
 # + WebKitGTK 6.0 on Linux), so the root module's `./...` targets above never
 # touch it. It embeds the same built web/ UI as `make reader`.
-# MACOSX_DEPLOYMENT_TARGET matches what Go itself targets, silencing ld's
-# "built for newer macOS" warnings for the cgo objects (ignored elsewhere).
+# On macOS, the macOS 13 floor matches what the Go toolchain itself links
+# for, so ld doesn't warn about mismatched cgo objects. Darwin-only: gcc on
+# Linux rejects -mmacosx-version-min.
 DESKTOP_BIN := build/desktop/grimoire-reader
+UNAME_S := $(shell uname -s)
+DESKTOP_CGO := CGO_ENABLED=1
+ifeq ($(UNAME_S),Darwin)
+DESKTOP_CGO += MACOSX_DEPLOYMENT_TARGET=13.0 \
+	CGO_CFLAGS=-mmacosx-version-min=13.0 CGO_LDFLAGS=-mmacosx-version-min=13.0
+endif
+DESKTOP_PACKAGE_ENV := VERSION=$(VERSION) NFPM_VERSION=$(NFPM_VERSION) GOWINRES_VERSION=$(GOWINRES_VERSION)
 
 desktop: reader-web-embed
-	cd desktop && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=11.0 go build -tags embedweb -ldflags "-s -w" -o ../$(DESKTOP_BIN) .
+	cd desktop && $(DESKTOP_CGO) go build -tags embedweb -trimpath -ldflags "-s -w" -o ../$(DESKTOP_BIN) .
 
 desktop-run: desktop
 	./$(DESKTOP_BIN)
 
 desktop-vet: reader-web-embed
-	cd desktop && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=11.0 go vet -tags embedweb ./...
+	cd desktop && $(DESKTOP_CGO) go vet -tags embedweb ./...
 
 desktop-vuln: reader-web-embed
 	$(call require-tool,govulncheck)
 	cd desktop && govulncheck -tags embedweb ./...
+
+# Installers into build/desktop/dist/: a universal .dmg on macOS; .deb, .rpm
+# and .tar.gz on Linux. The Windows setup .exe cross-builds from any OS (Wails
+# is pure Go there) and needs makensis. See desktop/build/package.sh.
+desktop-package: reader-web-embed
+ifeq ($(UNAME_S),Darwin)
+	$(DESKTOP_PACKAGE_ENV) desktop/build/package.sh darwin
+else ifeq ($(UNAME_S),Linux)
+	$(DESKTOP_PACKAGE_ENV) desktop/build/package.sh linux
+else
+	$(error desktop-package runs on macOS or Linux; for Windows use desktop-package-windows from either)
+endif
+
+desktop-package-windows: reader-web-embed
+	$(DESKTOP_PACKAGE_ENV) desktop/build/package.sh windows
 
 docker-reader-build:
 	$(call require-tool,docker)

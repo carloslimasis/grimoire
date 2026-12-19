@@ -130,7 +130,11 @@ against it separately (needs a browser install first).
 whose webview is served by the same `reader.Server.Handler()` through Wails'
 in-process asset server. `make desktop` / `make desktop-run` build and launch
 it (cgo; on Linux it needs `libgtk-4-dev` and `libwebkitgtk-6.0-dev`);
-`make desktop-vet` and `make desktop-vuln` check it. Set
+`make desktop-vet` and `make desktop-vuln` check it. `make desktop-package`
+builds this OS's installers into `build/desktop/dist/` (and `make
+desktop-package-windows` the Windows setup `.exe`, from any OS with
+`makensis`) — `desktop/build/README.md` covers the packaging files. CI runs
+both on every PR and uploads the results as workflow artifacts. Set
 `GRIMOIRE_READER_DEBUG=1` to log every request the webview makes. Its UI runs
 in WebKit on macOS and Linux, which is why the e2e suite also runs on WebKit.
 

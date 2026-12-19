@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!--
+    Grimoire Reader app icon — a placeholder until the commissioned art
+    (docs/art/PROMPTS.md, piece A) is redrawn as the final icon.
+    Drawn on Apple's 1024 grid: an 824×824 rounded square inset 100px, so the
+    same file reads correctly in the macOS Dock and on Windows/Linux.
+    appicon.png is rendered from this file (see desktop/build/README.md).
+  -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#3a2560"/>
+      <stop offset="1" stop-color="#1b1030"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.55">
+      <stop offset="0" stop-color="#8a63c9" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#8a63c9" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="leather" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7a3b2a"/>
+      <stop offset="1" stop-color="#4a2018"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f3d38a"/>
+      <stop offset="0.5" stop-color="#c9a14a"/>
+      <stop offset="1" stop-color="#8f6a24"/>
+    </linearGradient>
+    <linearGradient id="pages" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#e9dcc0"/>
+      <stop offset="1" stop-color="#fbf6ea"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
+  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#glow)"/>
+
+  <!-- page block, peeking out on the fore-edge and bottom -->
+  <rect x="330" y="252" width="398" height="540" rx="18" fill="url(#pages)"/>
+  <g stroke="#cdbb95" stroke-width="4">
+    <line x1="712" y1="276" x2="712" y2="772"/>
+    <line x1="698" y1="276" x2="698" y2="772"/>
+    <line x1="354" y1="776" x2="700" y2="776"/>
+  </g>
+
+  <!-- cover -->
+  <rect x="296" y="226" width="408" height="548" rx="26" fill="url(#leather)"/>
+  <!-- spine band -->
+  <rect x="296" y="226" width="56" height="548" rx="26" fill="#3a170f" opacity="0.55"/>
+  <!-- tooled border -->
+  <rect x="376" y="262" width="300" height="476" rx="14" fill="none" stroke="url(#gold)" stroke-width="8"/>
+
+  <!-- corner fittings -->
+  <g fill="url(#gold)">
+    <path d="M704 226 h-86 a26 26 0 0 1 0 0 l86 86 z"/>
+    <path d="M704 774 h-86 l86 -86 z"/>
+  </g>
+
+  <!-- sigil: a ring with an eight-pointed star and a crescent -->
+  <g transform="translate(526 500)">
+    <circle r="112" fill="none" stroke="url(#gold)" stroke-width="10"/>
+    <circle r="88" fill="none" stroke="url(#gold)" stroke-width="3"/>
+    <path fill="url(#gold)" d="M0 -96 L18 -18 L96 0 L18 18 L0 96 L-18 18 L-96 0 L-18 -18 Z"/>
+    <path fill="url(#gold)" opacity="0.85" transform="rotate(45)" d="M0 -66 L12 -12 L66 0 L12 12 L0 66 L-12 12 L-66 0 L-12 -12 Z"/>
+    <circle r="16" fill="#3a2560"/>
+    <circle r="7" fill="#f3d38a"/>
+  </g>
+
+  <!-- clasp -->
+  <rect x="680" y="470" width="58" height="60" rx="10" fill="url(#gold)"/>
+  <circle cx="712" cy="500" r="9" fill="#5a3f14"/>
+</svg>

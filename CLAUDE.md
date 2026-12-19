@@ -56,6 +56,7 @@ Read in order as you need more detail:
 | Frontend all-in-one | `make reader-web-audit` (typecheck + lint + vuln + deadcode + test, no e2e) |
 | Frontend e2e | `make reader-web-e2e` (builds the real `-tags embedweb` binary + fixtures, runs Playwright on Chromium and WebKit) |
 | Desktop app | `make desktop` / `make desktop-run` (cgo; Linux needs GTK4 + WebKitGTK 6.0 dev packages), `make desktop-vet`, `make desktop-vuln` |
+| Desktop installers | `make desktop-package` (this OS: `.dmg`, or `.deb`/`.rpm`/`.tar.gz`) / `make desktop-package-windows` (setup `.exe`, needs `makensis`) → `build/desktop/dist/` |
 
 CI runs the six backend audit concerns (test, lint, vuln, deadcode, secrets,
 workflows) as **separate parallel jobs**, plus five mirrored frontend jobs
