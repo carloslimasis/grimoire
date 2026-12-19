@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.5.0](https://github.com/carloslimasis/grimoire/compare/v0.4.0...v0.5.0) (2026-12-19)
+
+
+### ⚠ BREAKING CHANGES
+
+* retire the web reader mode and Docker image; the desktop app is the Reader ([#76](https://github.com/carloslimasis/grimoire/issues/76))
+
+### Features
+
+* **reader:** bookmarks, highlights and notes, with Markdown export ([#79](https://github.com/carloslimasis/grimoire/issues/79)) ([edaa64d](https://github.com/carloslimasis/grimoire/commit/edaa64de26ce816f01b6d4c08aa27fd9e2c2b6d4))
+* retire the web reader mode and Docker image; the desktop app is the Reader ([#76](https://github.com/carloslimasis/grimoire/issues/76)) ([3dd405d](https://github.com/carloslimasis/grimoire/commit/3dd405d8b2339ff5dd11dbc226d3295fafee5a00))
+
+
+### Bug fixes
+
+* **humble-bundle:** find ebooks by the platform field, not key ([#80](https://github.com/carloslimasis/grimoire/issues/80)) ([5e6499d](https://github.com/carloslimasis/grimoire/commit/5e6499d7dfba8c9a55f3abd37220250ac30000c7))
+* **humble-bundle:** reject a session cookie pasted without its name ([#75](https://github.com/carloslimasis/grimoire/issues/75)) ([27b9c34](https://github.com/carloslimasis/grimoire/commit/27b9c34ef841955c8393aa81c6d98536fa210209))
+
 ## [0.4.0](https://github.com/carloslimasis/grimoire/compare/v0.3.0...v0.4.0) (2026-12-19)
 
 
