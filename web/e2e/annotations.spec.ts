@@ -99,7 +99,8 @@ test.describe("bookmarks, highlights and notes", () => {
     const download = page.waitForEvent("download");
     await page.getByRole("button", { name: "Download .md" }).click();
     const file = await download;
-    expect(file.suggestedFilename()).toBe(`${EPUB_TITLE}.md`);
+    // WebKit on Linux replaces spaces in download names with underscores.
+    expect(file.suggestedFilename().replaceAll("_", " ")).toBe(`${EPUB_TITLE}.md`);
   });
 
   test("B bookmarks the page and B again removes it", async ({ page }) => {
