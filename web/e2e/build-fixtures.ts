@@ -111,15 +111,17 @@ function buildEPUB(destPath: string) {
   writeFileSync(
     path.join(staging, "OEBPS", "chapter1.xhtml"),
     `<?xml version="1.0" encoding="UTF-8"?>
-<html xmlns="http://www.w3.org/1999/xhtml">
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops">
 <head><title>Chapter One</title></head>
 <body>
   <h1>The Hidden Passage</h1>
-  <p>Mira had walked these library halls a hundred times before she noticed the gap in the shelving.</p>
+  <p>Mira had walked these library halls a hundred times before she noticed the gap in the shelving.<a epub:type="noteref" href="#note1"><sup>1</sup></a></p>
+  <img src="images/cover.png" alt="A map of the cellar" style="width: 96px; height: 64px"/>
   <p>Deep behind the old bookshelf, she found a hidden passage that led down into the cellar, dust swirling in the lantern light.</p>
   <p>Read on in <a href="chapter2.xhtml">the next chapter</a>.</p>
   <script>top.__grimoireBookScriptRan = true;</script>
   <pre style="background:#eeeeee;color:#333333;line-height:2">const lantern = { fuel: 0.75, wick: "braided-cotton", lit: true, owner: "Mira", lastRefilledAt: "the-night-before-the-cellar-was-found" };</pre>
+  <aside epub:type="footnote" id="note1"><p>The shelving had been moved in the spring renovation.</p></aside>
 </body>
 </html>`,
   );

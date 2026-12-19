@@ -469,6 +469,10 @@ expose the port beyond localhost without adding real authentication first.
 - Full-text search inside a book, and an accent-insensitive search (title,
   author, publisher, platform) and filters across the Shelf.
 - Dark mode (`prefers-color-scheme` by default, toggle persists).
+- While reading EPUB/MOBI/AZW3: footnotes open in a popup, pictures enlarge
+  on click, the footer shows the time left in the chapter (and the book, on
+  hover) with a progress bar, **F** goes full screen with controls that hide
+  while you read, and **?** lists every keyboard shortcut.
 - Reading settings for EPUB/MOBI/AZW3 (the **Aa** button): page colour
   (auto, light, sepia, dark), font, text size, line spacing, margins,
   justification, pages or scrolling, one or two pages per screen. They apply

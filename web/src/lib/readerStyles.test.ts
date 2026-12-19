@@ -51,6 +51,12 @@ describe("readerCSS", () => {
     );
   });
 
+  it("hides footnote asides from the running text", () => {
+    expect(readerCSS("light", DEFAULT_TYPOGRAPHY, ORIGIN)).toMatch(
+      /aside\[\*\|type~="footnote"\], aside\[role~="doc-footnote"\] \{\s*display: none !important;/,
+    );
+  });
+
   it("does not style a drop cap", () => {
     expect(readerCSS("light", DEFAULT_TYPOGRAPHY, ORIGIN)).not.toContain("first-letter");
   });
