@@ -54,6 +54,10 @@ _Avoid_: file, title, edition (an **Edition** is a revision over time, not a for
 The Reader's home screen: one entry per **Book** in the Local Library, with the ones in progress first. Not to be confused with a Platform's **Library** (what the user bought there).
 _Avoid_: library page, home, bookshelf
 
+## Annotation
+A reader's mark in one file of a **Book**: a **bookmark** (a place) or a **highlight** (a passage), either of which can carry a **note** (the reader's own text). Like reading progress, it belongs to the file, not the Book — a location only means something in the format it was taken in. Exportable as Markdown.
+_Avoid_: comment, annotation layer
+
 ## Download Retry
 On failure, grimoire retries a book download up to 3 times with exponential backoff before skipping it. Failed books are collected and printed as a summary at the end of Sync. Does not abort the Sync.
 

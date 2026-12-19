@@ -50,6 +50,21 @@ export function currentOutlineHref(items: OutlineItem[], page: number): string |
   return current;
 }
 
+/** The label of the outline entry the reader is in, for grouping notes. */
+export function outlineLabel(items: OutlineItem[], page: number): string | undefined {
+  const href = currentOutlineHref(items, page);
+  if (!href) return undefined;
+  let label: string | undefined;
+  const walk = (list: OutlineItem[]) => {
+    for (const item of list) {
+      if (item.href === href) label = item.label;
+      if (item.subitems) walk(item.subitems);
+    }
+  };
+  walk(items);
+  return label;
+}
+
 const escapeHTML = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 /**

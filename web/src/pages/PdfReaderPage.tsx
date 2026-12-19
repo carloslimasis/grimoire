@@ -7,34 +7,40 @@ import { useNavigate, useParams } from "react-router-dom";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 import { fileURL, getBook, getSettings, markOpened, savePdfView } from "../api/client";
+import AnnotationsPanel from "../components/AnnotationsPanel";
 import InBookSearch, { type InBookSearchResult } from "../components/InBookSearch";
 import {
+  BookmarkIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ExpandIcon,
   ListIcon,
   MoonIcon,
+  NotesIcon,
   ShrinkIcon,
   SunIcon,
 } from "../components/icons";
 import ShortcutsDialog from "../components/ShortcutsDialog";
 import TocPanel from "../components/TocPanel";
+import { useAnnotations } from "../hooks/useAnnotations";
 import { useDarkMode } from "../hooks/useDarkMode";
 import { useImmersive } from "../hooks/useImmersive";
 import { useProgressSaver } from "../hooks/useProgressSaver";
 import { useSwipe } from "../hooks/useSwipe";
+import { bookmarkAt, newAnnotation } from "../lib/annotations";
 import { searchPdf } from "../lib/pdfSearch";
 import {
   currentOutlineHref,
   DEFAULT_PDF_VIEW,
   highlightMatches,
   type OutlineItem,
+  outlineLabel,
   resolveOutline,
   scaleFor,
   stepZoom,
 } from "../lib/pdfView";
 import { actionForKey, type ReaderAction } from "../lib/readerKeys";
-import type { PDFView } from "../types";
+import type { Annotation, PDFView } from "../types";
 
 // Must be set in this same module, before any <Document> renders — react-pdf
 // requires it (module-execution-order footgun documented in its own README:
@@ -132,6 +138,7 @@ export default function PdfReaderPage() {
 
   const [ready, setReady] = useState(false);
   const [title, setTitle] = useState("");
+  const [authors, setAuthors] = useState<string[]>([]);
   const [pageNumber, setPageNumber] = useState(1);
   // The page saved last time, fixed once loaded (the progress saver's anchor).
   const [savedPage, setSavedPage] = useState<string | null>(null);
@@ -145,6 +152,8 @@ export default function PdfReaderPage() {
   const [query, setQuery] = useState("");
   const [tocOpen, setTocOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [annotationsOpen, setAnnotationsOpen] = useState(false);
+  const [focusAnnotation, setFocusAnnotation] = useState<string | null>(null);
   // A page to bring into view in the scroll layout (navigation, not the
   // reader's own scrolling). The nonce repeats a request for the same page.
   const [scrollRequest, setScrollRequest] = useState<{ page: number; nonce: number } | null>(null);
@@ -156,6 +165,16 @@ export default function PdfReaderPage() {
   const slotRefs = useRef(new Map<number, HTMLDivElement>());
   const ratios = useRef(new Map<number, number>());
   const { immersive, controlsVisible, toggle: toggleImmersive, poke } = useImmersive(rootRef);
+  // PDFs get bookmarks (by page) and notes on them; highlights are EPUB-only
+  // for now — the text layer splits a passage into separately positioned
+  // runs, so a stored passage can't be found again reliably.
+  const {
+    annotations,
+    available: annotationsAvailable,
+    add: addAnnotation,
+    update: updateAnnotation,
+    remove: removeAnnotation,
+  } = useAnnotations(id);
 
   // Load the title, saved page and this PDF's view before rendering it, so it
   // opens directly at the right page and size instead of flashing page 1.
@@ -165,6 +184,7 @@ export default function PdfReaderPage() {
       if (cancelled) return;
       if (book.status === "fulfilled") {
         setTitle(book.value.title);
+        setAuthors(book.value.authors ?? []);
         const saved = Number(book.value.progress?.location);
         if (Number.isFinite(saved) && saved >= 1) {
           setPageNumber(saved);
@@ -274,6 +294,31 @@ export default function PdfReaderPage() {
     if (view.layout === "scroll" && numPages) setScrollRequest({ page: pageNumber, nonce: 0 });
   }, [view.layout, numPages]);
 
+  const bookmarkHere = annotationsAvailable
+    ? bookmarkAt(annotations, String(pageNumber))
+    : undefined;
+  const toggleBookmark = useCallback(() => {
+    if (!annotationsAvailable) return;
+    const here = bookmarkAt(annotations, String(pageNumber));
+    if (here) removeAnnotation(here.id);
+    else
+      addAnnotation(
+        newAnnotation({
+          kind: "bookmark",
+          location: String(pageNumber),
+          chapter: outlineLabel(outline, pageNumber),
+        }),
+      );
+  }, [annotationsAvailable, annotations, pageNumber, outline, addAnnotation, removeAnnotation]);
+  const goToAnnotation = useCallback(
+    (a: Annotation) => goToPage(() => Number(a.location)),
+    [goToPage],
+  );
+  const closeAnnotations = useCallback(() => {
+    setAnnotationsOpen(false);
+    setFocusAnnotation(null);
+  }, []);
+
   const runAction = useCallback(
     (action: ReaderAction) => {
       switch (action) {
@@ -304,11 +349,17 @@ export default function PdfReaderPage() {
         case "zoomReset":
           changeView({ fit: "width" });
           break;
+        case "bookmark":
+          toggleBookmark();
+          break;
+        case "annotations":
+          if (annotationsAvailable) setAnnotationsOpen((open) => !open);
+          break;
         case "settings":
           break; // no settings panel for PDFs
       }
     },
-    [goToPage, toggleImmersive, zoomBy, changeView],
+    [goToPage, toggleImmersive, zoomBy, changeView, toggleBookmark, annotationsAvailable],
   );
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -328,11 +379,11 @@ export default function PdfReaderPage() {
   useEffect(() => {
     if (!immersive) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !tocOpen && !shortcutsOpen) toggleImmersive();
+      if (e.key === "Escape" && !tocOpen && !shortcutsOpen && !annotationsOpen) toggleImmersive();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [immersive, tocOpen, shortcutsOpen, toggleImmersive]);
+  }, [immersive, tocOpen, shortcutsOpen, annotationsOpen, toggleImmersive]);
 
   const swipeHandlers = useSwipe({
     onSwipeLeft: () => goToPage((p) => p + 1),
@@ -411,6 +462,30 @@ export default function PdfReaderPage() {
           searching={searching}
           onJump={(target) => goToPage(() => Number(target))}
         />
+        {annotationsAvailable && (
+          <>
+            <button
+              type="button"
+              onClick={toggleBookmark}
+              aria-label={bookmarkHere ? "Remove bookmark" : "Bookmark this page"}
+              aria-pressed={Boolean(bookmarkHere)}
+              title="Bookmark (B)"
+              className={iconButton}
+            >
+              <BookmarkIcon filled={Boolean(bookmarkHere)} className="h-[15px] w-[15px]" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setAnnotationsOpen((open) => !open)}
+              aria-label="Notes and highlights"
+              aria-expanded={annotationsOpen}
+              title="Notes & bookmarks (N)"
+              className={iconButton}
+            >
+              <NotesIcon className="h-[15px] w-[15px]" />
+            </button>
+          </>
+        )}
         <button
           type="button"
           onClick={toggleTheme}
@@ -513,6 +588,18 @@ export default function PdfReaderPage() {
           />
         )}
         {shortcutsOpen && <ShortcutsDialog onClose={closeShortcuts} />}
+        {annotationsOpen && (
+          <AnnotationsPanel
+            book={{ title, authors }}
+            annotations={annotations}
+            focusId={focusAnnotation}
+            onFocus={setFocusAnnotation}
+            onGo={goToAnnotation}
+            onUpdate={updateAnnotation}
+            onRemove={removeAnnotation}
+            onClose={closeAnnotations}
+          />
+        )}
 
         {paged && (
           <>

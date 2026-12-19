@@ -4,6 +4,7 @@ import {
   DEFAULT_PDF_VIEW,
   highlightMatches,
   type OutlineItem,
+  outlineLabel,
   resolveOutline,
   scaleFor,
   stepZoom,
@@ -47,6 +48,12 @@ describe("currentOutlineHref", () => {
     expect(currentOutlineHref(outline, 5)).toBe("3");
     expect(currentOutlineHref(outline, 12)).toBe("10");
   });
+  it("names the entry for grouping notes", () => {
+    expect(outlineLabel(outline, 5)).toBe("1.1");
+    expect(outlineLabel(outline, 12)).toBe("Two");
+    expect(outlineLabel([], 1)).toBeUndefined();
+  });
+
   it("is undefined before the first entry", () => {
     expect(currentOutlineHref([{ label: "Late", href: "4" }], 2)).toBeUndefined();
   });

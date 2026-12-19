@@ -1,33 +1,41 @@
 // Registers the <foliate-view> custom element as a side effect.
 import "foliate-js/view.js";
+import { collapse } from "foliate-js/epubcfi.js";
 import {
   type FootnoteBeforeRenderDetail,
   FootnoteHandler,
   type FootnoteRenderDetail,
 } from "foliate-js/footnotes.js";
+import { Overlayer } from "foliate-js/overlayer.js";
 import type { RelocateDetail, TOCItem, View } from "foliate-js/view.js";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { fileURL, getBook, markOpened } from "../api/client";
+import AnnotationsPanel from "../components/AnnotationsPanel";
 import FootnotePopup from "../components/FootnotePopup";
 import ImageLightbox from "../components/ImageLightbox";
 import InBookSearch, { type InBookSearchResult } from "../components/InBookSearch";
 import {
+  BookmarkIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
   ExpandIcon,
   ListIcon,
   MoonIcon,
+  NotesIcon,
   ShrinkIcon,
   SunIcon,
 } from "../components/icons";
 import ReaderSettingsPanel from "../components/ReaderSettingsPanel";
+import SelectionMenu from "../components/SelectionMenu";
 import ShortcutsDialog from "../components/ShortcutsDialog";
 import TocPanel from "../components/TocPanel";
+import { useAnnotations } from "../hooks/useAnnotations";
 import { useDarkMode } from "../hooks/useDarkMode";
 import { useImmersive } from "../hooks/useImmersive";
 import { useProgressSaver } from "../hooks/useProgressSaver";
 import { useReaderSettings } from "../hooks/useReaderSettings";
+import { bookmarkAt, HIGHLIGHT_COLORS, newAnnotation } from "../lib/annotations";
 import { loadBook } from "../lib/foliateBook";
 import { actionForKey, type ReaderAction } from "../lib/readerKeys";
 import {
@@ -40,6 +48,7 @@ import { readerCSS } from "../lib/readerStyles";
 import { READING_COLORS } from "../lib/readingColors";
 import { formatMinutes } from "../lib/timeLeft";
 import { createWheelPager } from "../lib/wheelPager";
+import type { Annotation, HighlightColor } from "../types";
 
 // The reader for reflowable books — EPUB, plus MOBI/AZW3 — rendered by
 // foliate-js (ADR-0005). foliate-js does the layout (CSS multi-column
@@ -78,6 +87,7 @@ export default function EpubReaderPage() {
 
   const [metaReady, setMetaReady] = useState(false);
   const [title, setTitle] = useState("");
+  const [authors, setAuthors] = useState<string[]>([]);
   // The position saved last time, fixed once loaded: where the book opens
   // and the progress saver's starting anchor.
   const [savedLocation, setSavedLocation] = useState<string | null>(null);
@@ -95,6 +105,14 @@ export default function EpubReaderPage() {
   const [image, setImage] = useState<{ src: string; alt: string } | null>(null);
   const [footnoteOpen, setFootnoteOpen] = useState(false);
   const [footnoteHeight, setFootnoteHeight] = useState(FOOTNOTE_MIN_HEIGHT);
+  const [annotationsOpen, setAnnotationsOpen] = useState(false);
+  // The annotation whose note is open for editing in the panel.
+  const [focusAnnotation, setFocusAnnotation] = useState<string | null>(null);
+  // The visible range, as a CFI — for "is this page bookmarked".
+  const [visibleCfi, setVisibleCfi] = useState<string | null>(null);
+  // Where to show the menu for a text selection in the book (reading-area
+  // coordinates); the selection itself is kept in selectionRef.
+  const [selectionMenu, setSelectionMenu] = useState<{ x: number; y: number } | null>(null);
 
   const rootRef = useRef<HTMLDivElement>(null);
   const headerRef = useRef<HTMLElement>(null);
@@ -108,6 +126,19 @@ export default function EpubReaderPage() {
   const typographyRef = useRef(typography);
   typographyRef.current = typography;
   const searchToken = useRef(0);
+  const selectionRef = useRef<{ doc: Document; index: number; range: Range } | null>(null);
+  const {
+    annotations,
+    available: annotationsAvailable,
+    add: addAnnotation,
+    update: updateAnnotation,
+    remove: removeAnnotation,
+  } = useAnnotations(id);
+  const annotationsRef = useRef(annotations);
+  annotationsRef.current = annotations;
+  // Highlights currently drawn in the view, by id, to redraw only changes.
+  const drawnRef = useRef(new Map<string, { location: string; color?: HighlightColor }>());
+  const chapterRef = useRef<string | undefined>(undefined);
   const progress = useProgressSaver(id, savedLocation, metaReady);
   const { immersive, controlsVisible, toggle: toggleImmersive, poke } = useImmersive(rootRef);
 
@@ -117,6 +148,7 @@ export default function EpubReaderPage() {
       .then((book) => {
         if (cancelled) return;
         setTitle(book.title);
+        setAuthors(book.authors ?? []);
         setSavedLocation(book.progress?.location ?? null);
       })
       .catch(() => {
@@ -174,6 +206,12 @@ export default function EpubReaderPage() {
         case "zoomOut":
           updateTypography({ font_size: stepFontSize(typographyRef.current.font_size, -1) });
           break;
+        case "bookmark":
+          toggleBookmarkRef.current();
+          break;
+        case "annotations":
+          if (annotationsAvailableRef.current) setAnnotationsOpen((open) => !open);
+          break;
         case "zoomReset":
           updateTypography({ font_size: DEFAULT_TYPOGRAPHY.font_size });
           break;
@@ -191,6 +229,30 @@ export default function EpubReaderPage() {
     },
     [runAction],
   );
+  const annotationsAvailableRef = useRef(annotationsAvailable);
+  annotationsAvailableRef.current = annotationsAvailable;
+  // Adds a bookmark where the reader is, or removes the one already there.
+  const toggleBookmark = useCallback(() => {
+    const view = viewRef.current;
+    const visible = view?.lastLocation?.cfi;
+    if (!annotationsAvailableRef.current || !view || !visible) return;
+    const existing = bookmarkAt(annotationsRef.current, visible);
+    if (existing) {
+      removeAnnotation(existing.id);
+      return;
+    }
+    const snippet = view.lastLocation?.range?.toString().replace(/\s+/g, " ").trim() ?? "";
+    addAnnotation(
+      newAnnotation({
+        kind: "bookmark",
+        location: collapse(visible),
+        text: snippet.length > 120 ? `${snippet.slice(0, 120).trimEnd()}…` : snippet || undefined,
+        chapter: chapterRef.current,
+      }),
+    );
+  }, [addAnnotation, removeAnnotation]);
+  const toggleBookmarkRef = useRef(toggleBookmark);
+  toggleBookmarkRef.current = toggleBookmark;
   const onKeyDownRef = useRef(onKeyDown);
   onKeyDownRef.current = onKeyDown;
   const pokeRef = useRef(poke);
@@ -238,8 +300,31 @@ export default function EpubReaderPage() {
       if (!img || img.closest("a[href]")) return;
       setImage({ src: img.currentSrc || img.src, alt: img.alt });
     };
+    // A text selection in the book gets the highlight/note/copy menu above it.
+    const checkSelection = (doc: Document, index: number) => {
+      setTimeout(() => {
+        const sel = doc.getSelection();
+        const frame = doc.defaultView?.frameElement;
+        const area = container.getBoundingClientRect();
+        if (!sel || sel.isCollapsed || !sel.toString().trim() || !frame) {
+          selectionRef.current = null;
+          setSelectionMenu(null);
+          return;
+        }
+        const range = sel.getRangeAt(0).cloneRange();
+        const rect = range.getBoundingClientRect();
+        const frameRect = frame.getBoundingClientRect();
+        selectionRef.current = { doc, index, range };
+        setSelectionMenu({
+          x: frameRect.left + rect.left + rect.width / 2 - area.left,
+          y: frameRect.top + rect.top - area.top,
+        });
+      }, 0);
+    };
     const onLoad = (e: Event) => {
-      const { doc } = (e as CustomEvent<{ doc: Document }>).detail;
+      const { doc, index } = (e as CustomEvent<{ doc: Document; index: number }>).detail;
+      doc.addEventListener("pointerup", () => checkSelection(doc, index));
+      doc.addEventListener("keyup", () => checkSelection(doc, index));
       doc.addEventListener("keydown", onSectionKeyDown);
       doc.addEventListener("wheel", onWheel, { passive: true });
       doc.addEventListener("pointermove", onSectionPointerMove, { passive: true });
@@ -248,8 +333,40 @@ export default function EpubReaderPage() {
     const onRelocate = (e: Event) => {
       const detail = (e as CustomEvent<RelocateDetail>).detail;
       setChapter(detail.tocItem ?? null);
+      chapterRef.current = detail.tocItem?.label?.trim() || undefined;
       setFraction(detail.fraction ?? null);
       setTimeLeft(detail.time);
+      setVisibleCfi(detail.cfi);
+      selectionRef.current = null;
+      setSelectionMenu(null);
+    };
+
+    // Highlights: foliate-js asks how to draw each one ("draw-annotation"),
+    // forgets them when a section is laid out again (so they're re-added on
+    // "create-overlay"), and reports clicks on them ("show-annotation").
+    drawnRef.current.clear();
+    const onDrawAnnotation = (e: Event) => {
+      const { draw, annotation } = (
+        e as CustomEvent<{
+          draw: (f: typeof Overlayer.highlight, o: { color: string }) => void;
+          annotation: { color?: HighlightColor };
+        }>
+      ).detail;
+      draw(Overlayer.highlight, { color: HIGHLIGHT_COLORS[annotation.color ?? "yellow"] });
+    };
+    const onCreateOverlay = () => {
+      for (const a of annotationsRef.current) {
+        if (a.kind === "highlight") void view.addAnnotation({ value: a.location, color: a.color });
+      }
+    };
+    const onShowAnnotation = (e: Event) => {
+      const { value } = (e as CustomEvent<{ value: string }>).detail;
+      const hit = annotationsRef.current.find(
+        (a) => a.kind === "highlight" && a.location === value,
+      );
+      if (!hit) return;
+      setAnnotationsOpen(true);
+      setFocusAnnotation(hit.id);
     };
 
     // Note references open the note in a popup instead of jumping to it.
@@ -290,6 +407,9 @@ export default function EpubReaderPage() {
 
     view.addEventListener("load", onLoad);
     view.addEventListener("relocate", onRelocate);
+    view.addEventListener("draw-annotation", onDrawAnnotation);
+    view.addEventListener("create-overlay", onCreateOverlay);
+    view.addEventListener("show-annotation", onShowAnnotation);
     view.addEventListener("link", onLink);
     container.addEventListener("wheel", onWheel, { passive: true });
 
@@ -327,6 +447,9 @@ export default function EpubReaderPage() {
       view.removeEventListener("load", onLoad);
       view.removeEventListener("relocate", onRelocate);
       view.removeEventListener("link", onLink);
+      view.removeEventListener("draw-annotation", onDrawAnnotation);
+      view.removeEventListener("create-overlay", onCreateOverlay);
+      view.removeEventListener("show-annotation", onShowAnnotation);
       container.removeEventListener("wheel", onWheel);
       closeFootnote();
       view.close();
@@ -345,17 +468,92 @@ export default function EpubReaderPage() {
     footnoteViewRef.current?.renderer?.setStyles(css);
   }, [palette, typography]);
 
+  // Keeps the drawn highlights in step with the list: removed or moved ones
+  // come off, new or recoloured ones go on.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view || loadState !== "ready") return;
+    const drawn = drawnRef.current;
+    const current = new Map(
+      annotations.filter((a) => a.kind === "highlight").map((a) => [a.id, a] as const),
+    );
+    for (const [aid, was] of drawn) {
+      const now = current.get(aid);
+      if (!now || now.location !== was.location) {
+        void view.deleteAnnotation({ value: was.location });
+        drawn.delete(aid);
+      }
+    }
+    for (const [aid, a] of current) {
+      const was = drawn.get(aid);
+      if (!was || was.color !== a.color) {
+        void view.addAnnotation({ value: a.location, color: a.color });
+        drawn.set(aid, { location: a.location, color: a.color });
+      }
+    }
+  }, [annotations, loadState]);
+
+  const highlightSelection = useCallback(
+    (color: HighlightColor, withNote: boolean) => {
+      const view = viewRef.current;
+      const sel = selectionRef.current;
+      if (!view || !sel) return;
+      const text = sel.range.toString().replace(/\s+/g, " ").trim();
+      const a = newAnnotation({
+        kind: "highlight",
+        location: view.getCFI(sel.index, sel.range),
+        text: text.slice(0, 4000),
+        color,
+        chapter: chapterRef.current,
+      });
+      addAnnotation(a);
+      sel.doc.getSelection()?.removeAllRanges();
+      selectionRef.current = null;
+      setSelectionMenu(null);
+      if (withNote) {
+        setAnnotationsOpen(true);
+        setFocusAnnotation(a.id);
+      }
+    },
+    [addAnnotation],
+  );
+  const copySelection = useCallback(() => {
+    const sel = selectionRef.current;
+    if (!sel) return;
+    void navigator.clipboard?.writeText(sel.range.toString()).catch(() => {});
+    setSelectionMenu(null);
+  }, []);
+  const goToAnnotation = useCallback((a: Annotation) => {
+    void viewRef.current?.goTo(a.location);
+  }, []);
+  const closeAnnotations = useCallback(() => {
+    setAnnotationsOpen(false);
+    setFocusAnnotation(null);
+  }, []);
+  const bookmarkHere =
+    annotationsAvailable && visibleCfi ? bookmarkAt(annotations, visibleCfi) : undefined;
+
   // Esc leaves immersive mode when there's no panel for it to close.
   useEffect(() => {
     if (!immersive) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (tocOpen || settingsOpen || shortcutsOpen || image || footnoteOpen) return;
+      if (tocOpen || settingsOpen || shortcutsOpen || image || footnoteOpen || annotationsOpen)
+        return;
       toggleImmersive();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [immersive, tocOpen, settingsOpen, shortcutsOpen, image, footnoteOpen, toggleImmersive]);
+  }, [
+    immersive,
+    tocOpen,
+    settingsOpen,
+    shortcutsOpen,
+    image,
+    footnoteOpen,
+    annotationsOpen,
+    toggleImmersive,
+  ]);
 
   const goPrev = useCallback(() => void viewRef.current?.goLeft(), []);
   const goNext = useCallback(() => void viewRef.current?.goRight(), []);
@@ -458,6 +656,30 @@ export default function EpubReaderPage() {
           searching={searching}
           onJump={goTo}
         />
+        {annotationsAvailable && (
+          <>
+            <button
+              type="button"
+              onClick={toggleBookmark}
+              aria-label={bookmarkHere ? "Remove bookmark" : "Bookmark this page"}
+              aria-pressed={Boolean(bookmarkHere)}
+              title="Bookmark (B)"
+              className={iconButton}
+            >
+              <BookmarkIcon filled={Boolean(bookmarkHere)} className="h-[15px] w-[15px]" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setAnnotationsOpen((open) => !open)}
+              aria-label="Notes and highlights"
+              aria-expanded={annotationsOpen}
+              title="Notes & highlights (N)"
+              className={iconButton}
+            >
+              <NotesIcon className="h-[15px] w-[15px]" />
+            </button>
+          </>
+        )}
         <button
           type="button"
           onClick={toggleTheme}
@@ -547,6 +769,27 @@ export default function EpubReaderPage() {
         />
         {image && <ImageLightbox src={image.src} alt={image.alt} onClose={closeImage} />}
         {shortcutsOpen && <ShortcutsDialog onClose={closeShortcuts} />}
+        {annotationsOpen && (
+          <AnnotationsPanel
+            book={{ title, authors }}
+            annotations={annotations}
+            focusId={focusAnnotation}
+            onFocus={setFocusAnnotation}
+            onGo={goToAnnotation}
+            onUpdate={updateAnnotation}
+            onRemove={removeAnnotation}
+            onClose={closeAnnotations}
+          />
+        )}
+        {selectionMenu && annotationsAvailable && (
+          <SelectionMenu
+            x={selectionMenu.x}
+            y={selectionMenu.y}
+            onHighlight={(color) => highlightSelection(color, false)}
+            onNote={() => highlightSelection("yellow", true)}
+            onCopy={copySelection}
+          />
+        )}
 
         <button
           type="button"

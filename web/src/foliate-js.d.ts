@@ -30,6 +30,8 @@ declare module "foliate-js/view.js" {
     /** Reading progress through the whole book, 0–1. */
     fraction?: number;
     tocItem?: { label?: string; href?: string } | null;
+    /** The visible range of the current section. */
+    range?: Range;
     /** Estimated reading time left, in minutes (progress.js's SectionProgress). */
     time?: { section: number; total: number };
   }
@@ -66,6 +68,14 @@ declare module "foliate-js/view.js" {
     next(distance?: number): Promise<void>;
     search(opts: { query: string }): AsyncGenerator<SearchYield>;
     clearSearch(): void;
+    getCFI(index: number, range: Range): string;
+    /** Draws an annotation, through a "draw-annotation" event, where its CFI is. */
+    // Extra fields (e.g. a colour) are passed back in "draw-annotation".
+    addAnnotation(
+      annotation: { value: string; [extra: string]: unknown },
+      remove?: boolean,
+    ): Promise<unknown>;
+    deleteAnnotation(annotation: { value: string }): Promise<unknown>;
   }
 }
 
@@ -143,5 +153,22 @@ declare module "foliate-js/footnotes.js" {
   export class FootnoteHandler extends EventTarget {
     detectFootnotes: boolean;
     handle(book: FoliateBook, e: Event): Promise<void> | undefined;
+  }
+}
+
+declare module "foliate-js/epubcfi.js" {
+  /** Orders two CFIs (ranges by start, then end): negative, zero or positive. */
+  export function compare(a: string, b: string): number;
+  /** A range CFI's start (or end) point as a plain CFI. */
+  export function collapse(cfi: string, toEnd?: boolean): string;
+}
+
+declare module "foliate-js/overlayer.js" {
+  type Rect = { left: number; top: number; width: number; height: number };
+  // Declares foliate-js's own class as it ships; only the drawing helper we
+  // pass to "draw-annotation" is typed.
+  // biome-ignore lint/complexity/noStaticOnlyClass: mirrors the library's API
+  export class Overlayer {
+    static highlight(rects: Rect[], options?: { color?: string }): SVGElement;
   }
 }

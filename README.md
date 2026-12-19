@@ -491,12 +491,18 @@ make desktop-package   # this OS's installers, into build/desktop/dist/
 - PDFs: zoom (+/−, fit width, fit page), single page or continuous scroll,
   the PDF's own bookmarks as a table of contents, and search matches
   highlighted on the page. Each PDF remembers its own zoom and layout.
+- Bookmarks (**B**), highlights and notes: select text to highlight it in
+  one of four colours or attach a note; **N** lists everything noted in the
+  book, by chapter, with **Copy Markdown** / **Download .md** to take it
+  elsewhere. PDFs get bookmarks and notes (highlights are EPUB/MOBI/AZW3
+  only for now).
 - Dark mode (follows the OS by default; the toggle persists).
 
 **What it doesn't do:** it never touches `credentials.toml` or the OS
 keychain. It reads the same `library_dir` and `{platform}/{title}.{ext}`
 layout `sync` already produces; nothing new to configure. Its own state —
-`reader-progress.json`, `reader-settings.json` and a cover cache — lives in
+`reader-progress.json`, `reader-settings.json`, `reader-annotations.json`
+and a cover cache — lives in
 grimoire's config directory, never in the library. See
 [ADR-0003](docs/adr/0003-reader-catalog-and-progress-storage.md) for the
 catalog and progress design.

@@ -920,6 +920,14 @@ directory):
   frontend maps each value onto foliate-js's paginator attributes and the
   stylesheet it injects into every section (`lib/readerSettings.ts`,
   `lib/readerStyles.ts`).
+- **`reader-annotations.json`** — bookmarks, highlights and notes per file
+  (`GET`/`PUT /api/books/annotations/{id}`; the UI PUTs the file's whole
+  list after each change, debounced). Validated on write (closed kinds and
+  colours, RFC 3339 times, size caps, unique IDs). Unlike settings, an
+  unreadable file is never reset: the Reader still opens, but annotation
+  routes answer 503 and nothing is written until the file is fixed — they're
+  the reader's own writing. EPUB highlights are drawn by foliate-js's
+  overlayer from their range CFIs.
 - **Declared metadata** — title, authors and publisher, read from the EPUB
   package document or the MOBI/AZW3 EXTH header at scan time
   (`metadata.go`, `mobi.go`) and kept in memory per file while its size and
