@@ -66,7 +66,8 @@ func ebookEntitlement(id, title string, files map[string]string) map[string]any 
 	}
 	return map[string]any{
 		"type": "download_drm_free", "id": id, "title": title,
-		"downloads": []any{map[string]any{"key": "ebook", "downloadStruct": ds}},
+		// Real shape: key is the machine name, platform says what it is.
+		"downloads": []any{map[string]any{"key": id + "_ebook", "platform": "ebook", "downloadStruct": ds}},
 	}
 }
 
@@ -182,9 +183,13 @@ func TestParsePurchase_keepsOnlyEbooks(t *testing.T) {
 		ebookEntitlement("hd_book", "HD Book", map[string]string{"PDF (HD)": "hd-hd.pdf", "PDF": "hd.pdf"}),
 		// Only a variant: still a pdf.
 		ebookEntitlement("only_hd", "Only HD", map[string]string{"PDF (HD)": "only-hd.pdf"}),
-		// A soundtrack: download key "audio", not "ebook".
+		// A soundtrack: platform "audio", not "ebook".
 		map[string]any{"type": "download_drm_free", "id": "ost", "title": "OST", "downloads": []any{
-			map[string]any{"key": "audio", "downloadStruct": []any{map[string]any{"name": "MP3", "url": map[string]any{"web": "ost.zip"}}}},
+			map[string]any{"key": "ost_soundtrack", "platform": "audio", "downloadStruct": []any{map[string]any{"name": "MP3", "url": map[string]any{"web": "ost.zip"}}}},
+		}},
+		// The older fixture shape (key "ebook", no platform) still counts.
+		map[string]any{"type": "download_drm_free", "id": "legacy", "title": "Legacy Shape", "downloads": []any{
+			map[string]any{"key": "ebook", "downloadStruct": []any{map[string]any{"name": "EPUB", "url": map[string]any{"web": "legacy.epub"}}}},
 		}},
 		// Humble's file-less placeholder.
 		map[string]any{"type": "download_drm_free", "id": "empty", "title": "No Content"},
@@ -197,8 +202,8 @@ func TestParsePurchase_keepsOnlyEbooks(t *testing.T) {
 	for _, p := range got {
 		byID[p.id] = p
 	}
-	if len(got) != 3 {
-		t.Fatalf("got %d products, want 3: %+v", len(got), byID)
+	if len(got) != 4 {
+		t.Fatalf("got %d products, want 4: %+v", len(got), byID)
 	}
 	lg := byID["learning_go"]
 	if lg == nil || lg.title != "Learning Go" || lg.bundleID != "BUNDLE1" {

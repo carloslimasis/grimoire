@@ -21,7 +21,7 @@ import (
 //
 // The action is addressed by a hash that changes on every Humble deploy, so
 // it is looked up by name in the page's JavaScript chunks once per run.
-// Strategy after smbl64/humble-cli (MIT), reimplemented here. See ADR-0006.
+// Strategy after smbl64/humble-cli (MIT), reimplemented here. See ADR-0007.
 
 const signedURLsActionName = "getSignedUrlsForEntitlements"
 

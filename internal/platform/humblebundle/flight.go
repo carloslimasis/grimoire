@@ -12,7 +12,7 @@ import (
 // either the whole response body (when the request carries `RSC: 1`) or
 // inline in the HTML as a series of `self.__next_f.push([1,"…"])` calls.
 // This file turns that payload into plain decoded JSON values so the rest of
-// the package can search them for the keys it needs. See ADR-0006.
+// the package can search them for the keys it needs. See ADR-0007.
 //
 // The approach follows smbl64/humble-cli (MIT), reimplemented here.
 

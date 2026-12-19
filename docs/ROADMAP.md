@@ -12,11 +12,11 @@ Living roadmap for grimoire's evolution. Output of the grill-with-docs session o
 
 ### 1. `grimoire doctor` ✅
 
-Read-only health check. Default mode runs HTTP-only checks (Manning CAS login, Humble Bundle library listing — originally a ping on the first order key, reworked for Humble's Nov 2026 redesign, see ADR-0006) in under a second; `--deep` also boots the Rod browser for Pragprog and Casa do Código. Environment checks: Chromium in `$PATH` (warn if missing and a browser-based platform is configured), `credentials.toml` mode 0600 (warn if looser; skipped on Windows). Output is `nginx -t`-style with `[OK]/[FAIL]/[WARN]/[SKIP]` tags; exit 0 when no `[FAIL]`, 1 otherwise. Scriptable as `grimoire doctor && grimoire sync`. *Implemented 2026-06-26.*
+Read-only health check. Default mode runs HTTP-only checks (Manning CAS login, Humble Bundle library listing — originally a ping on the first order key, reworked for Humble's Nov 2026 redesign, see ADR-0007) in under a second; `--deep` also boots the Rod browser for Pragprog and Casa do Código. Environment checks: Chromium in `$PATH` (warn if missing and a browser-based platform is configured), `credentials.toml` mode 0600 (warn if looser; skipped on Windows). Output is `nginx -t`-style with `[OK]/[FAIL]/[WARN]/[SKIP]` tags; exit 0 when no `[FAIL]`, 1 otherwise. Scriptable as `grimoire doctor && grimoire sync`. *Implemented 2026-06-26.*
 
 ### 2. `grimoire status` ✅
 
-Read-only inventory. Prints config/library paths, per-platform book counts, and the newest local file's mtime (approximation of "last sync"). For Humble Bundle, also shows session-cookie presence (and flags a pre-redesign cookie; order keys went away with ADR-0006). Complements `doctor`: doctor answers "is it healthy?", status answers "what do I have?". *Implemented 2026-06-26.*
+Read-only inventory. Prints config/library paths, per-platform book counts, and the newest local file's mtime (approximation of "last sync"). For Humble Bundle, also shows session-cookie presence (and flags a pre-redesign cookie; order keys went away with ADR-0007). Complements `doctor`: doctor answers "is it healthy?", status answers "what do I have?". *Implemented 2026-06-26.*
 
 ### 3. Scheduled Sync ✅
 
