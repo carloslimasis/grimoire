@@ -122,6 +122,11 @@ Same rules apply — no network, no browser, no keychain — plus one addition:
 - **`annotations_test.go`** covers the annotations store end to end over
   `httptest`, including the rule that matters most there: an unreadable
   `reader-annotations.json` is never overwritten (routes answer 503).
+- **`notebook_test.go`** / **`vault_test.go`** cover the Notebook's Markdown
+  (CFI ordering, frontmatter, region rewrite that keeps the user's text) and
+  the Vault Folder end to end against a `t.TempDir()` vault: a moved
+  Notebook is found, the user's own file is never touched, broken markers
+  fail the Notebook but not the save.
 - **`devserver/main_test.go`** pins the dev server to loopback addresses.
 
 ## Pattern 6 — the frontend (`web/`)

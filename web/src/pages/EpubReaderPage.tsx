@@ -102,7 +102,6 @@ export default function EpubReaderPage() {
 
   const [metaReady, setMetaReady] = useState(false);
   const [title, setTitle] = useState("");
-  const [authors, setAuthors] = useState<string[]>([]);
   // The position saved last time, fixed once loaded: where the book opens
   // and the progress saver's starting anchor.
   const [savedLocation, setSavedLocation] = useState<string | null>(null);
@@ -148,6 +147,7 @@ export default function EpubReaderPage() {
     add: addAnnotation,
     update: updateAnnotation,
     remove: removeAnnotation,
+    saved: annotationsSaved,
   } = useAnnotations(id);
   const annotationsRef = useRef(annotations);
   annotationsRef.current = annotations;
@@ -163,7 +163,6 @@ export default function EpubReaderPage() {
       .then((book) => {
         if (cancelled) return;
         setTitle(book.title);
-        setAuthors(book.authors ?? []);
         setSavedLocation(book.progress?.location ?? null);
       })
       .catch(() => {
@@ -781,7 +780,8 @@ export default function EpubReaderPage() {
         {shortcutsOpen && <ShortcutsDialog onClose={closeShortcuts} />}
         {annotationsOpen && (
           <AnnotationsPanel
-            book={{ title, authors }}
+            bookId={id}
+            saved={annotationsSaved}
             annotations={annotations}
             focusId={focusAnnotation}
             onFocus={setFocusAnnotation}

@@ -495,6 +495,12 @@ make desktop-package   # this OS's installers, into build/desktop/dist/
   one of four colours or attach a note; **N** lists everything noted in the
   book, by chapter, with **Copy Markdown** / **Download .md** to take it
   elsewhere. Works in PDFs too.
+- Obsidian: choose a **Vault Folder** (at the bottom of the **N** panel) and
+  every book you highlight gets a **Notebook** there — one Markdown file per
+  book with its highlights and notes, kept up to date as you read. Write
+  your own thoughts around the `%% grimoire:start %%` … `%% grimoire:end %%`
+  region; the Reader only ever rewrites what's inside it, and never deletes a
+  file. Rename or move the Notebook anywhere inside the Vault Folder.
 - Dark mode (follows the OS by default; the toggle persists).
 
 **What it doesn't do:** it never touches `credentials.toml` or the OS
@@ -502,7 +508,9 @@ keychain. It reads the same `library_dir` and `{platform}/{title}.{ext}`
 layout `sync` already produces; nothing new to configure. Its own state —
 `reader-progress.json`, `reader-settings.json`, `reader-annotations.json`
 and a cover cache — lives in
-grimoire's config directory, never in the library. See
+grimoire's config directory, never in the library. The one exception is
+opt-in: Notebooks, written to the Vault Folder you choose
+([ADR-0008](docs/adr/0008-annotations-to-obsidian-one-way.md)). See
 [ADR-0003](docs/adr/0003-reader-catalog-and-progress-storage.md) for the
 catalog and progress design.
 

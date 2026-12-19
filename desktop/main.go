@@ -83,6 +83,20 @@ func run() error {
 		},
 	})
 
+	// The Vault Folder is chosen with the OS's own folder dialog (vault.go).
+	srv.PickFolder = func() (string, error) {
+		return app.Dialog.OpenFile().
+			SetTitle("Choose the Vault Folder").
+			SetMessage("The folder in your Obsidian vault where Notebooks are kept").
+			CanChooseFiles(false).
+			CanChooseDirectories(true).
+			CanCreateDirectories(true).
+			PromptForSingleSelection()
+	}
+	// Bring every Notebook up to date with annotations made while the Vault
+	// Folder was unreachable (ADR-0008), off the UI's path.
+	go srv.SyncNotebooks()
+
 	app.Window.NewWithOptions(application.WebviewWindowOptions{
 		Name:      "shelf",
 		Title:     appName,

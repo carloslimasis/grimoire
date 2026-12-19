@@ -1,13 +1,6 @@
 import { describe, expect, it } from "vitest";
-import ptBR from "../i18n/pt-BR";
 import type { Annotation } from "../types";
-import {
-  annotationsToMarkdown,
-  bookmarkAt,
-  compareLocations,
-  newAnnotation,
-  sortAnnotations,
-} from "./annotations";
+import { bookmarkAt, compareLocations, newAnnotation, sortAnnotations } from "./annotations";
 
 const at = "2026-12-19T10:00:00Z";
 const a = (fields: Partial<Annotation> & Pick<Annotation, "kind" | "location">): Annotation => ({
@@ -64,67 +57,5 @@ describe("bookmarkAt", () => {
   it("matches PDF bookmarks by page", () => {
     expect(bookmarkAt(list, "7")?.location).toBe("7");
     expect(bookmarkAt(list, "8")).toBeUndefined();
-  });
-});
-
-describe("annotationsToMarkdown", () => {
-  it("groups by chapter in reading order, quoting highlights", () => {
-    const md = annotationsToMarkdown({ title: "The Hidden Passage", authors: ["Ada Quill"] }, [
-      a({
-        kind: "bookmark",
-        location: "epubcfi(/6/6!/4/2/1:0)",
-        chapter: "Two",
-        text: "The cellar",
-      }),
-      a({
-        kind: "highlight",
-        location: "epubcfi(/6/4!/4/2,/1:0,/1:5)",
-        chapter: "One",
-        text: "a hidden\\npassage",
-        note: "Mira finds it",
-        color: "yellow",
-      }),
-      a({
-        kind: "highlight",
-        location: "epubcfi(/6/4!/4/4,/1:0,/1:5)",
-        chapter: "One",
-        text: "dust",
-        color: "blue",
-      }),
-    ]);
-    expect(md).toBe(
-      [
-        "# The Hidden Passage",
-        "*Ada Quill*",
-        "## One",
-        "> a hidden\\npassage",
-        "Mira finds it",
-        "> dust",
-        "## Two",
-        "- 🔖 The cellar",
-      ].join("\n\n") + "\n",
-    );
-  });
-
-  it("splits multi-line highlights into one quote line each, and names PDF pages", () => {
-    const md = annotationsToMarkdown({ title: "Ledger" }, [
-      a({ kind: "highlight", location: "2", text: "line one\nline two", color: "pink" }),
-      a({ kind: "bookmark", location: "5", note: "come back" }),
-    ]);
-    expect(md).toContain("> line one\n> line two");
-    expect(md).toContain("- 🔖 page 5 — come back");
-  });
-
-  it("writes its own words in the Interface Language, never the reader's text", () => {
-    const md = annotationsToMarkdown(
-      { title: "Ledger" },
-      [
-        a({ kind: "bookmark", location: "5", note: "come back" }),
-        a({ kind: "bookmark", location: "epubcfi(/6/4!/4/2/1:0)" }),
-      ],
-      ptBR.annotations,
-    );
-    expect(md).toContain("- 🔖 página 5 — come back");
-    expect(md).toContain("- 🔖 marcador");
   });
 });

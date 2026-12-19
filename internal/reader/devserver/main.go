@@ -49,6 +49,8 @@ func run(addr string) error {
 		return fmt.Errorf("opening library: %w", err)
 	}
 
+	go srv.SyncNotebooks()
+
 	fmt.Printf("Library %q, serving http://%s\n", libraryDir, addr)
 	httpSrv := &http.Server{
 		Addr:    addr,

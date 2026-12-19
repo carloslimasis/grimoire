@@ -39,6 +39,17 @@ type Server struct {
 	// read: the Reader still opens, but annotations are unavailable (and,
 	// above all, never saved over the file) until it's fixed or moved.
 	annotationsErr error
+
+	// vaultMu serializes every write to the Vault Folder (vault.go), and
+	// guards notebooks, the outcome of the last write of each Book's
+	// Notebook by BookKey.
+	vaultMu   sync.Mutex
+	notebooks map[string]notebookStatus
+	// PickFolder shows the OS's folder chooser for the Vault Folder,
+	// returning "" when cancelled. The desktop app sets it to its native
+	// dialog before serving; without it (the dev server) the UI asks for the
+	// path as text.
+	PickFolder func() (string, error)
 }
 
 // NewServer builds a Server for the given library directory, performing an
@@ -213,6 +224,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("PUT /api/settings/pdf/{id...}", s.handlePutPDFView)
 	mux.HandleFunc("GET /api/books/annotations/{id...}", s.handleGetAnnotations)
 	mux.HandleFunc("PUT /api/books/annotations/{id...}", s.handlePutAnnotations)
+	mux.HandleFunc("GET /api/books/notebook/{id...}", s.handleGetNotebook)
+	mux.HandleFunc("PUT /api/settings/vault", s.handlePutVault)
+	mux.HandleFunc("POST /api/settings/vault/pick", s.handlePickVault)
 	// A catch-all specifically for the /api/ subtree, registered *before*
 	// the bare "/" SPA fallback below. Without it, any /api/... request
 	// that doesn't match one of the exact patterns above — including one
@@ -451,7 +465,7 @@ func (s *Server) handlePutPDFView(w http.ResponseWriter, r *http.Request) {
 
 // updateSettings applies change to a copy of the settings, saves it, and only
 // then makes it current — a failed write leaves memory and disk agreeing.
-func (s *Server) updateSettings(w http.ResponseWriter, change func(*Settings)) {
+func (s *Server) updateSettings(w http.ResponseWriter, change func(*Settings)) bool {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
 	next := s.settings
@@ -459,10 +473,11 @@ func (s *Server) updateSettings(w http.ResponseWriter, change func(*Settings)) {
 	change(&next)
 	if err := saveSettings(s.configDir, next); err != nil {
 		http.Error(w, "saving settings failed", http.StatusInternalServerError)
-		return
+		return false
 	}
 	s.settings = next
 	w.WriteHeader(http.StatusNoContent)
+	return true
 }
 
 func (s *Server) handleGetAnnotations(w http.ResponseWriter, r *http.Request) {
@@ -506,24 +521,35 @@ func (s *Server) handlePutAnnotations(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	if !s.replaceAnnotations(w, book.ID, list) {
+		return
+	}
+	// The annotations are saved whatever happens next: the Notebook is a
+	// copy, and a failure to write it is reported on its own (GET
+	// /api/books/notebook), never as a failed save (ADR-0008).
+	s.syncNotebooks([]string{book.BookKey})
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) replaceAnnotations(w http.ResponseWriter, id string, list []Annotation) bool {
 	s.annotationsMu.Lock()
 	defer s.annotationsMu.Unlock()
 	if s.annotationsErr != nil {
 		annotationsUnavailable(w, s.annotationsErr)
-		return
+		return false
 	}
 	next := &annotationStore{Books: maps.Clone(s.annotations.Books)}
 	if len(list) == 0 {
-		delete(next.Books, book.ID)
+		delete(next.Books, id)
 	} else {
-		next.Books[book.ID] = list
+		next.Books[id] = list
 	}
 	if err := saveAnnotations(s.configDir, next); err != nil {
 		http.Error(w, "saving annotations failed", http.StatusInternalServerError)
-		return
+		return false
 	}
 	s.annotations = next
-	w.WriteHeader(http.StatusNoContent)
+	return true
 }
 
 func annotationsUnavailable(w http.ResponseWriter, err error) {
