@@ -223,14 +223,17 @@ reader: reader-web-embed
 # desktop/ is a separate Go module (Wails v3 needs cgo: WebKit on macOS, GTK4
 # + WebKitGTK 6.0 on Linux), so the root module's `./...` targets above never
 # touch it. It embeds the same built web/ UI as `make reader`.
-# The macOS 13 floor matches what the Go toolchain itself links for, so ld
-# doesn't warn about mismatched cgo objects (the variables are ignored on
-# other OSes).
+# On macOS, the macOS 13 floor matches what the Go toolchain itself links
+# for, so ld doesn't warn about mismatched cgo objects. Darwin-only: gcc on
+# Linux rejects -mmacosx-version-min.
 DESKTOP_BIN := build/desktop/grimoire-reader
-DESKTOP_CGO := CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=13.0 \
-	CGO_CFLAGS=-mmacosx-version-min=13.0 CGO_LDFLAGS=-mmacosx-version-min=13.0
-DESKTOP_PACKAGE_ENV := VERSION=$(VERSION) NFPM_VERSION=$(NFPM_VERSION) GOWINRES_VERSION=$(GOWINRES_VERSION)
 UNAME_S := $(shell uname -s)
+DESKTOP_CGO := CGO_ENABLED=1
+ifeq ($(UNAME_S),Darwin)
+DESKTOP_CGO += MACOSX_DEPLOYMENT_TARGET=13.0 \
+	CGO_CFLAGS=-mmacosx-version-min=13.0 CGO_LDFLAGS=-mmacosx-version-min=13.0
+endif
+DESKTOP_PACKAGE_ENV := VERSION=$(VERSION) NFPM_VERSION=$(NFPM_VERSION) GOWINRES_VERSION=$(GOWINRES_VERSION)
 
 desktop: reader-web-embed
 	cd desktop && $(DESKTOP_CGO) go build -tags embedweb -trimpath -ldflags "-s -w" -o ../$(DESKTOP_BIN) .
