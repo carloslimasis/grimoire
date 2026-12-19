@@ -153,7 +153,7 @@ hold two Rod browsers alive at once — they invalidate each other's session. Se
   prefix-check against `library_dir`. See
   [ADR-0003](adr/0003-reader-catalog-and-progress-storage.md).
 - Reader-owned state (`reader-progress.json`, `reader-settings.json`,
-  `reader-covers/`) lives under
+  `reader-annotations.json`, `reader-covers/`) lives under
   `config.Dir()`, not the Library directory — same separation the sidecar
   ADR draws between grimoire's bookkeeping and the user's plain files.
 - Frontend code (`web/`) is TypeScript/React/Tailwind, type-checked via

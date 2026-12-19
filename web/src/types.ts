@@ -61,3 +61,19 @@ export interface ReaderSettings {
   /** Each PDF's own view, keyed by book ID. */
   pdf?: Record<string, PDFView>;
 }
+
+/** Mirrors annotations.go's Annotation — a bookmark or highlight in one file. */
+export interface Annotation {
+  id: string;
+  kind: "bookmark" | "highlight";
+  /** EPUB CFI (a range for highlights), or a PDF page number. */
+  location: string;
+  text?: string;
+  note?: string;
+  color?: HighlightColor;
+  chapter?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export type HighlightColor = "yellow" | "green" | "blue" | "pink";

@@ -119,6 +119,9 @@ Same rules apply — no network, no browser, no keychain — plus one addition:
 - **`server_test.go`** / **`settings_test.go`** drive the HTTP layer via
   `httptest`, including the negative case that matters most: a malicious ID
   returns 404 on both `/file` and `/cover`, never a directory-escaping read.
+- **`annotations_test.go`** covers the annotations store end to end over
+  `httptest`, including the rule that matters most there: an unreadable
+  `reader-annotations.json` is never overwritten (routes answer 503).
 - **`devserver/main_test.go`** pins the dev server to loopback addresses.
 
 ## Pattern 6 — the frontend (`web/`)

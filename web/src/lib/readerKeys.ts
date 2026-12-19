@@ -9,6 +9,8 @@ export type ReaderAction =
   | "search"
   | "fullscreen"
   | "shortcuts"
+  | "bookmark"
+  | "annotations"
   | "zoomIn"
   | "zoomOut"
   | "zoomReset";
@@ -24,6 +26,8 @@ export const SHORTCUTS: { keys: string[]; label: string }[] = [
   { keys: ["+", "−"], label: "Larger or smaller (text size, PDF zoom)" },
   { keys: ["0"], label: "Back to the normal size" },
   { keys: ["F"], label: "Full screen" },
+  { keys: ["B"], label: "Bookmark this page" },
+  { keys: ["N"], label: "Notes & highlights" },
   { keys: ["?"], label: "Show these shortcuts" },
   { keys: ["Esc"], label: "Close a panel" },
 ];
@@ -60,6 +64,12 @@ export function actionForKey(e: KeyboardEvent): ReaderAction | null {
       return "fullscreen";
     case "?":
       return "shortcuts";
+    case "b":
+    case "B":
+      return "bookmark";
+    case "n":
+    case "N":
+      return "annotations";
     case "+":
     case "=":
       return "zoomIn";

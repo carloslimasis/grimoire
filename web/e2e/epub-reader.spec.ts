@@ -85,10 +85,21 @@ test.describe("EPUB reader", () => {
     await expect(page.locator("html")).toHaveClass(/dark/);
   });
 
+  // Also leaves right away, before the book may have laid out — which used
+  // to crash the app (foliate-js destroying a view it never created).
   test("the Shelf button returns to the Shelf", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (e) => errors.push(e.message));
+    page.on("console", (m) => {
+      if (m.type() === "error") errors.push(m.text());
+    });
     await openEpub(page);
-    await page.getByRole("button", { name: "Shelf" }).click();
-    await expect(page.getByRole("region", { name: "All books" })).toBeVisible();
+    await page.getByRole("button", { name: "Shelf", exact: true }).click();
+    await expect(page).toHaveURL(/\/$/);
+    await expect(
+      page.getByRole("region", { name: "All books" }),
+      `Shelf didn't render; page errors: ${JSON.stringify(errors)}`,
+    ).toBeVisible({ timeout: 15_000 });
   });
 
   test("links inside the book are clickable", async ({ page }) => {

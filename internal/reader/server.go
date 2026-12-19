@@ -32,6 +32,13 @@ type Server struct {
 
 	settingsMu sync.Mutex
 	settings   Settings
+
+	annotationsMu sync.Mutex
+	annotations   *annotationStore
+	// annotationsErr is set when reader-annotations.json exists but can't be
+	// read: the Reader still opens, but annotations are unavailable (and,
+	// above all, never saved over the file) until it's fixed or moved.
+	annotationsErr error
 }
 
 // NewServer builds a Server for the given library directory, performing an
@@ -52,6 +59,7 @@ func NewServer(libraryDir, configDir string) (*Server, error) {
 		return nil, err
 	}
 	s.settings = settings
+	s.annotations, s.annotationsErr = loadAnnotations(configDir)
 	return s, nil
 }
 
@@ -202,6 +210,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/settings", s.handleGetSettings)
 	mux.HandleFunc("PUT /api/settings", s.handlePutSettings)
 	mux.HandleFunc("PUT /api/settings/pdf/{id...}", s.handlePutPDFView)
+	mux.HandleFunc("GET /api/books/annotations/{id...}", s.handleGetAnnotations)
+	mux.HandleFunc("PUT /api/books/annotations/{id...}", s.handlePutAnnotations)
 	// A catch-all specifically for the /api/ subtree, registered *before*
 	// the bare "/" SPA fallback below. Without it, any /api/... request
 	// that doesn't match one of the exact patterns above — including one
@@ -434,6 +444,71 @@ func (s *Server) updateSettings(w http.ResponseWriter, change func(*Settings)) {
 	}
 	s.settings = next
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) handleGetAnnotations(w http.ResponseWriter, r *http.Request) {
+	book, ok := s.findBook(r.PathValue("id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	s.annotationsMu.Lock()
+	if s.annotationsErr != nil {
+		s.annotationsMu.Unlock()
+		annotationsUnavailable(w, s.annotationsErr)
+		return
+	}
+	list := s.annotations.Books[book.ID]
+	s.annotationsMu.Unlock()
+	if list == nil {
+		list = []Annotation{}
+	}
+	writeJSON(w, list)
+}
+
+// handlePutAnnotations replaces one file's annotations wholesale (the UI
+// sends its whole list after each change, debounced). An empty list removes
+// the file's entry.
+func (s *Server) handlePutAnnotations(w http.ResponseWriter, r *http.Request) {
+	book, ok := s.findBook(r.PathValue("id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	var list []Annotation
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAnnotationsBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&list); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	if err := validateAnnotations(list); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+
+	s.annotationsMu.Lock()
+	defer s.annotationsMu.Unlock()
+	if s.annotationsErr != nil {
+		annotationsUnavailable(w, s.annotationsErr)
+		return
+	}
+	next := &annotationStore{Books: maps.Clone(s.annotations.Books)}
+	if len(list) == 0 {
+		delete(next.Books, book.ID)
+	} else {
+		next.Books[book.ID] = list
+	}
+	if err := saveAnnotations(s.configDir, next); err != nil {
+		http.Error(w, "saving annotations failed", http.StatusInternalServerError)
+		return
+	}
+	s.annotations = next
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func annotationsUnavailable(w http.ResponseWriter, err error) {
+	http.Error(w, err.Error()+" — fix or move the file to use annotations again", http.StatusServiceUnavailable)
 }
 
 // decodeStrict decodes a small JSON body into v, rejecting unknown fields.

@@ -93,7 +93,11 @@ test.describe("Shelf", () => {
 
     const row = page.getByRole("region", { name: "Continue reading" });
     await expect(row.getByRole("link", { name: new RegExp(`^${EPUB_TITLE}`) })).toBeVisible();
-    await expect(row.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "37");
+    // Scoped to this book: other specs leave the PDF part-read on the shared server.
+    await expect(row.getByRole("progressbar", { name: `${EPUB_TITLE} progress` })).toHaveAttribute(
+      "aria-valuenow",
+      "37",
+    );
   });
 
   test("renders covers and fonts under the Content-Security-Policy", async ({ page }) => {

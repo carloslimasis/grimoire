@@ -1,4 +1,4 @@
-import type { BookWithProgress, PDFView, ReaderSettings, Typography } from "../types";
+import type { Annotation, BookWithProgress, PDFView, ReaderSettings, Typography } from "../types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
@@ -79,5 +79,23 @@ export function savePdfView(id: string, view: PDFView): Promise<void> {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(view),
+  });
+}
+
+export function getAnnotations(id: string): Promise<Annotation[]> {
+  return request<Annotation[]>(`/api/books/annotations/${encodeBookID(id)}`);
+}
+
+// Replaces the file's whole list — the UI sends it after each change.
+export function saveAnnotations(
+  id: string,
+  list: Annotation[],
+  { keepalive = false }: { keepalive?: boolean } = {},
+): Promise<void> {
+  return request<void>(`/api/books/annotations/${encodeBookID(id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(list),
+    keepalive,
   });
 }
