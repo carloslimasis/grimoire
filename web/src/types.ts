@@ -47,7 +47,17 @@ export interface Typography {
   theme: "auto" | "light" | "sepia" | "dark";
 }
 
+/** Mirrors settings.go's PDFView — how one PDF is shown. */
+export interface PDFView {
+  /** "width"/"page" follow the window; "custom" uses scale. */
+  fit: "width" | "page" | "custom";
+  scale: number;
+  layout: "paged" | "scroll";
+}
+
 /** Mirrors settings.go's Settings (reader-settings.json). */
 export interface ReaderSettings {
   typography: Typography;
+  /** Each PDF's own view, keyed by book ID. */
+  pdf?: Record<string, PDFView>;
 }

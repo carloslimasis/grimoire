@@ -2,6 +2,7 @@ package reader
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"sort"
 	"strings"
@@ -200,6 +201,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/rescan", s.handleRescan)
 	mux.HandleFunc("GET /api/settings", s.handleGetSettings)
 	mux.HandleFunc("PUT /api/settings", s.handlePutSettings)
+	mux.HandleFunc("PUT /api/settings/pdf/{id...}", s.handlePutPDFView)
 	// A catch-all specifically for the /api/ subtree, registered *before*
 	// the bare "/" SPA fallback below. Without it, any /api/... request
 	// that doesn't match one of the exact patterns above — including one
@@ -375,32 +377,72 @@ func (s *Server) handleGetSettings(w http.ResponseWriter, _ *http.Request) {
 	writeJSON(w, settings)
 }
 
-// handlePutSettings replaces the settings wholesale. Body: a complete
-// Settings object; anything out of range is rejected rather than clamped,
-// since the UI only ever sends values it offered.
+// handlePutSettings replaces the typography. Body: {"typography": {...}},
+// complete; anything out of range is rejected rather than clamped, since the
+// UI only ever sends values it offered. Per-book PDF views have their own
+// route (handlePutPDFView), so a typography change can never clobber them.
 func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
-	var settings Settings
-	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&settings); err != nil {
+	var body struct {
+		Typography *Typography `json:"typography"`
+	}
+	if !decodeStrict(w, r, &body) || body.Typography == nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
 		return
 	}
-	if err := settings.validate(); err != nil {
+	if err := body.Typography.validate(); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
+	s.updateSettings(w, func(settings *Settings) { settings.Typography = *body.Typography })
+}
+
+// handlePutPDFView records how one PDF is shown (zoom, fit, layout).
+func (s *Server) handlePutPDFView(w http.ResponseWriter, r *http.Request) {
+	book, ok := s.findBook(r.PathValue("id"))
+	if !ok || book.Format != "pdf" {
+		http.NotFound(w, r)
+		return
+	}
+	var view PDFView
+	if !decodeStrict(w, r, &view) {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	if err := view.validate(); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.updateSettings(w, func(settings *Settings) {
+		if settings.PDF == nil {
+			settings.PDF = map[string]PDFView{}
+		}
+		settings.PDF[book.ID] = view
+	})
+}
+
+// updateSettings applies change to a copy of the settings, saves it, and only
+// then makes it current — a failed write leaves memory and disk agreeing.
+func (s *Server) updateSettings(w http.ResponseWriter, change func(*Settings)) {
 	s.settingsMu.Lock()
 	defer s.settingsMu.Unlock()
-	if err := saveSettings(s.configDir, settings); err != nil {
+	next := s.settings
+	next.PDF = maps.Clone(s.settings.PDF)
+	change(&next)
+	if err := saveSettings(s.configDir, next); err != nil {
 		http.Error(w, "saving settings failed", http.StatusInternalServerError)
 		return
 	}
-	s.settings = settings
+	s.settings = next
 	w.WriteHeader(http.StatusNoContent)
 }
 
-// writeJSON sends v as a 200 JSON response (errors go through http.Error).
+// decodeStrict decodes a small JSON body into v, rejecting unknown fields.
+func decodeStrict(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	dec.DisallowUnknownFields()
+	return dec.Decode(v) == nil
+}
+
 func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(v)

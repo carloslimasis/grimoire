@@ -20,6 +20,10 @@ describe("actionForKey", () => {
     ["/", {}, "search"],
     ["f", {}, "fullscreen"],
     ["?", { shiftKey: true }, "shortcuts"],
+    ["+", { shiftKey: true }, "zoomIn"],
+    ["=", {}, "zoomIn"],
+    ["-", {}, "zoomOut"],
+    ["0", {}, "zoomReset"],
     ["x", {}, null],
   ] as const)("%j %j → %s", (k, init, action) => {
     expect(actionForKey(key(k, init))).toBe(action);

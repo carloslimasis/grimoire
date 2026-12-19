@@ -83,3 +83,11 @@
 body {
   font-family: var(--font-sans);
 }
+
+/* PDF search matches (PdfReaderPage's customTextRenderer). The text layer
+   is transparent over the rendered page, so only the highlight shows. */
+.react-pdf__Page__textContent mark {
+  background: rgb(200 154 69 / 0.45);
+  color: transparent;
+  border-radius: 2px;
+}

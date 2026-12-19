@@ -6,7 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { PDFDocument, StandardFonts } from "pdf-lib";
+import { PDFDocument, PDFHexString, PDFName, type PDFPage, StandardFonts } from "pdf-lib";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const FIXTURES_ROOT = path.join(__dirname, ".fixtures");
@@ -153,6 +153,32 @@ ${STAIRWAY_PARAGRAPHS}
   execFileSync("zip", ["-X", "-q", "-r", destPath, "META-INF", "OEBPS"], { cwd: staging });
 }
 
+// pdf-lib has no bookmarks API, so the outline (the PDF reader's table of
+// contents) is built from the raw PDF objects: an /Outlines dictionary
+// whose items form a linked list, each pointing at its page.
+function addOutline(doc: PDFDocument, entries: [string, PDFPage][]) {
+  const { context } = doc;
+  const outlinesRef = context.nextRef();
+  const refs = entries.map(() => context.nextRef());
+  entries.forEach(([title, page], i) => {
+    context.assign(
+      refs[i],
+      context.obj({
+        Title: PDFHexString.fromText(title),
+        Parent: outlinesRef,
+        Dest: [page.ref, "XYZ", null, null, null],
+        ...(i > 0 ? { Prev: refs[i - 1] } : {}),
+        ...(i < refs.length - 1 ? { Next: refs[i + 1] } : {}),
+      }),
+    );
+  });
+  context.assign(
+    outlinesRef,
+    context.obj({ Type: "Outlines", First: refs[0], Last: refs.at(-1), Count: refs.length }),
+  );
+  doc.catalog.set(PDFName.of("Outlines"), outlinesRef);
+}
+
 async function buildPDF(destPath: string) {
   const doc = await PDFDocument.create();
   const font = await doc.embedFont(StandardFonts.Helvetica);
@@ -178,6 +204,11 @@ async function buildPDF(destPath: string) {
     font,
   });
   page2.drawText("and that was exactly the point.", { x: 40, y: 394, size: 11, font });
+
+  addOutline(doc, [
+    ["Chapter One", page1],
+    ["Chapter Two", page2],
+  ]);
 
   const bytes = await doc.save();
   mkdirSync(path.dirname(destPath), { recursive: true });

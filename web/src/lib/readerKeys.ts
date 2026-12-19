@@ -8,14 +8,21 @@ export type ReaderAction =
   | "settings"
   | "search"
   | "fullscreen"
-  | "shortcuts";
+  | "shortcuts"
+  | "zoomIn"
+  | "zoomOut"
+  | "zoomReset";
 
+// A (settings) and T (contents) mean the same in both readers; the PDF
+// reader has no settings panel, so A does nothing there.
 export const SHORTCUTS: { keys: string[]; label: string }[] = [
   { keys: ["→", "Page Down", "Space"], label: "Next page" },
   { keys: ["←", "Page Up", "Shift Space"], label: "Previous page" },
   { keys: ["T"], label: "Table of contents" },
-  { keys: ["A"], label: "Reading settings" },
+  { keys: ["A"], label: "Reading settings (EPUB)" },
   { keys: ["/"], label: "Search in book" },
+  { keys: ["+", "−"], label: "Larger or smaller (text size, PDF zoom)" },
+  { keys: ["0"], label: "Back to the normal size" },
   { keys: ["F"], label: "Full screen" },
   { keys: ["?"], label: "Show these shortcuts" },
   { keys: ["Esc"], label: "Close a panel" },
@@ -53,6 +60,13 @@ export function actionForKey(e: KeyboardEvent): ReaderAction | null {
       return "fullscreen";
     case "?":
       return "shortcuts";
+    case "+":
+    case "=":
+      return "zoomIn";
+    case "-":
+      return "zoomOut";
+    case "0":
+      return "zoomReset";
     default:
       return null;
   }

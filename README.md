@@ -473,6 +473,9 @@ expose the port beyond localhost without adding real authentication first.
   on click, the footer shows the time left in the chapter (and the book, on
   hover) with a progress bar, **F** goes full screen with controls that hide
   while you read, and **?** lists every keyboard shortcut.
+- PDFs: zoom (+/−, fit width, fit page), single page or continuous scroll,
+  the PDF's own bookmarks as a table of contents, and search matches
+  highlighted on the page. Each PDF remembers its own zoom and layout.
 - Reading settings for EPUB/MOBI/AZW3 (the **Aa** button): page colour
   (auto, light, sepia, dark), font, text size, line spacing, margins,
   justification, pages or scrolling, one or two pages per screen. They apply

@@ -1,4 +1,4 @@
-import type { BookWithProgress, ReaderSettings } from "../types";
+import type { BookWithProgress, PDFView, ReaderSettings, Typography } from "../types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
@@ -65,10 +65,19 @@ export function getSettings(): Promise<ReaderSettings> {
   return request<ReaderSettings>("/api/settings");
 }
 
-export function saveSettings(settings: ReaderSettings): Promise<void> {
+// Replaces the global typography only; PDF views are saved per book below.
+export function saveSettings(settings: { typography: Typography }): Promise<void> {
   return request<void>("/api/settings", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(settings),
+  });
+}
+
+export function savePdfView(id: string, view: PDFView): Promise<void> {
+  return request<void>(`/api/settings/pdf/${encodeBookID(id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(view),
   });
 }

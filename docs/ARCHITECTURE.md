@@ -898,7 +898,10 @@ directory):
   reopen).
 - **`reader-settings.json`** — the Reader's global typography (page colour,
   font, size, line spacing, margins, justification, flow, spread), `GET`/`PUT
-  /api/settings`. Validated against closed sets on write; an unreadable or
+  /api/settings`, plus each PDF's own view (fit, zoom, single page or
+  continuous) keyed by book ID, `PUT /api/settings/pdf/{id}` — separate
+  routes, so saving one never overwrites the other; an invalid PDF entry is
+  dropped on load without touching the rest. Validated against closed sets on write; an unreadable or
   out-of-range file reads as the defaults instead of failing startup. The
   frontend maps each value onto foliate-js's paginator attributes and the
   stylesheet it injects into every section (`lib/readerSettings.ts`,

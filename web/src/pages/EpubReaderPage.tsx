@@ -30,7 +30,12 @@ import { useProgressSaver } from "../hooks/useProgressSaver";
 import { useReaderSettings } from "../hooks/useReaderSettings";
 import { loadBook } from "../lib/foliateBook";
 import { actionForKey, type ReaderAction } from "../lib/readerKeys";
-import { rendererAttributes, resolvePalette } from "../lib/readerSettings";
+import {
+  DEFAULT_TYPOGRAPHY,
+  rendererAttributes,
+  resolvePalette,
+  stepFontSize,
+} from "../lib/readerSettings";
 import { readerCSS } from "../lib/readerStyles";
 import { READING_COLORS } from "../lib/readingColors";
 import { formatMinutes } from "../lib/timeLeft";
@@ -163,9 +168,18 @@ export default function EpubReaderPage() {
         case "shortcuts":
           setShortcutsOpen((open) => !open);
           break;
+        case "zoomIn":
+          updateTypography({ font_size: stepFontSize(typographyRef.current.font_size, 1) });
+          break;
+        case "zoomOut":
+          updateTypography({ font_size: stepFontSize(typographyRef.current.font_size, -1) });
+          break;
+        case "zoomReset":
+          updateTypography({ font_size: DEFAULT_TYPOGRAPHY.font_size });
+          break;
       }
     },
-    [toggleImmersive],
+    [toggleImmersive, updateTypography],
   );
   const onKeyDown = useCallback(
     (e: KeyboardEvent) => {
