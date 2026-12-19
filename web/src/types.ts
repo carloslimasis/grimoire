@@ -55,9 +55,14 @@ export interface PDFView {
   layout: "paged" | "scroll";
 }
 
+/** Mirrors settings.go's Settings.Language — the Interface Language choice. */
+export type LanguagePreference = "auto" | "en" | "pt-BR";
+
 /** Mirrors settings.go's Settings (reader-settings.json). */
 export interface ReaderSettings {
   typography: Typography;
+  /** Missing from a server older than the setting: treated as "auto". */
+  language?: LanguagePreference;
   /** Each PDF's own view, keyed by book ID. */
   pdf?: Record<string, PDFView>;
 }

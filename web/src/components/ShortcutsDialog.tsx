@@ -1,10 +1,12 @@
 import { useEffect, useId } from "react";
-import { SHORTCUTS } from "../lib/readerKeys";
+import { useI18n } from "../i18n";
+import { shortcuts } from "../lib/readerKeys";
 
 // The "?" overlay: every reader shortcut, from the same table the key
 // handling uses (lib/readerKeys.ts).
 export default function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const titleId = useId();
+  const { t } = useI18n();
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape" || e.key === "?") onClose();
@@ -17,7 +19,7 @@ export default function ShortcutsDialog({ onClose }: { onClose: () => void }) {
     <div className="absolute inset-0 z-40 flex items-center justify-center p-6">
       <button
         type="button"
-        aria-label="Close shortcuts"
+        aria-label={t.shortcuts.closeShortcuts}
         tabIndex={-1}
         onClick={onClose}
         className="absolute inset-0 cursor-default bg-black/30"
@@ -33,18 +35,18 @@ export default function ShortcutsDialog({ onClose }: { onClose: () => void }) {
             id={titleId}
             className="font-display text-lg font-semibold text-ink-900 dark:text-parchment-dark-100"
           >
-            Keyboard shortcuts
+            {t.reader.shortcuts}
           </h2>
           <button
             type="button"
             onClick={onClose}
             className="text-xs text-ink-500 hover:text-ink-900 dark:text-parchment-dark-500 dark:hover:text-parchment-dark-100"
           >
-            Close
+            {t.common.close}
           </button>
         </div>
         <dl className="flex flex-col gap-2">
-          {SHORTCUTS.map(({ keys, label }) => (
+          {shortcuts(t.shortcuts).map(({ keys, label }) => (
             <div key={label} className="flex items-center justify-between gap-4 text-[13px]">
               <dt className="text-ink-700 dark:text-parchment-dark-300">{label}</dt>
               <dd className="flex flex-wrap justify-end gap-1">

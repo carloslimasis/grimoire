@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import ptBR from "../i18n/pt-BR";
 import { formatMinutes } from "./timeLeft";
 
 describe("formatMinutes", () => {
@@ -12,4 +13,9 @@ describe("formatMinutes", () => {
   ])("%d → %s", (minutes, text) => {
     expect(formatMinutes(minutes)).toBe(text);
   });
+});
+
+it("speaks the Interface Language", () => {
+  expect(formatMinutes(0, ptBR.time)).toBe("menos de um minuto");
+  expect(formatMinutes(135, ptBR.time)).toBe("2 h 15 min");
 });

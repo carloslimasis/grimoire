@@ -21,6 +21,9 @@ const settingsFileName = "reader-settings.json"
 // size and design.
 type Settings struct {
 	Typography Typography `json:"typography"`
+	// Language is the Interface Language (CONTEXT.md): "auto" (follow the
+	// operating system), "pt-BR" or "en".
+	Language string `json:"language"`
 	// PDF holds each PDF's own view, keyed by book ID. A PDF without an
 	// entry opens fitted to the window's width, one page at a time.
 	PDF map[string]PDFView `json:"pdf,omitempty"`
@@ -80,7 +83,7 @@ type Typography struct {
 // DefaultSettings is what a first run — or a missing/unreadable field —
 // reads with.
 func DefaultSettings() Settings {
-	return Settings{Typography: Typography{
+	return Settings{Language: "auto", Typography: Typography{
 		Font:       "serif",
 		FontSize:   100,
 		LineHeight: 1.7,
@@ -98,6 +101,10 @@ const (
 	minLineHeight = 1.0
 	maxLineHeight = 2.5
 )
+
+func validateLanguage(language string) error {
+	return oneOf("language", language, "auto", "pt-BR", "en")
+}
 
 func oneOf(field, value string, allowed ...string) error {
 	if !slices.Contains(allowed, value) {
@@ -145,6 +152,9 @@ func loadSettings(configDir string) (Settings, error) {
 	}
 	if s.Typography.validate() != nil {
 		s.Typography = DefaultSettings().Typography
+	}
+	if validateLanguage(s.Language) != nil {
+		s.Language = DefaultSettings().Language
 	}
 	for id, v := range s.PDF {
 		if v.validate() != nil {

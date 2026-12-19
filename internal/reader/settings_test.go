@@ -46,7 +46,7 @@ func settingsJSON(t *testing.T, mutate func(*Typography)) string {
 	t.Helper()
 	s := DefaultSettings()
 	mutate(&s.Typography)
-	data, err := json.Marshal(s)
+	data, err := json.Marshal(map[string]Typography{"typography": s.Typography})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -262,5 +262,84 @@ func TestLoadSettingsDropsOnlyInvalidPDFViews(t *testing.T) {
 	}
 	if got.PDF["a/good.pdf"].Layout != "scroll" || got.Typography.FontSize != 110 {
 		t.Errorf("got %+v, want the valid view and the typography kept", got)
+	}
+}
+
+func putLanguage(t *testing.T, url, body string) int {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPut, url+"/api/settings/language", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("PUT /api/settings/language: %v", err)
+	}
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestLanguageIsSavedAndSurvivesTypographyChanges(t *testing.T) {
+	srv, libraryDir, configDir := newTestServer(t)
+	ts := httptest.NewServer(srv.Handler())
+
+	if got := getSettings(t, ts.URL).Language; got != "auto" {
+		t.Fatalf("default language = %q, want auto", got)
+	}
+	if code := putLanguage(t, ts.URL, `{"language":"pt-BR"}`); code != http.StatusNoContent {
+		t.Fatalf("PUT language status = %d, want 204", code)
+	}
+	// Changing the typography afterwards must not reset it.
+	if code := putSettings(t, ts.URL, settingsJSON(t, func(ty *Typography) { ty.FontSize = 120 })); code != http.StatusNoContent {
+		t.Fatalf("PUT settings status = %d, want 204", code)
+	}
+	ts.Close()
+
+	srv2, err := NewServer(libraryDir, configDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts2 := httptest.NewServer(srv2.Handler())
+	defer ts2.Close()
+	got := getSettings(t, ts2.URL)
+	if got.Language != "pt-BR" || got.Typography.FontSize != 120 {
+		t.Errorf("after restart got language %q, font size %d; want pt-BR and 120", got.Language, got.Typography.FontSize)
+	}
+}
+
+func TestPutLanguageRejectsInvalid(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	cases := map[string]string{
+		"unsupported language": `{"language":"de"}`,
+		"region not offered":   `{"language":"pt-PT"}`,
+		"empty":                `{"language":""}`,
+		"missing":              `{}`,
+		"unknown field":        `{"language":"en","extra":1}`,
+		"not json":             `nope`,
+	}
+	for name, body := range cases {
+		t.Run(name, func(t *testing.T) {
+			if code := putLanguage(t, ts.URL, body); code != http.StatusBadRequest {
+				t.Errorf("status = %d, want 400", code)
+			}
+		})
+	}
+	if got := getSettings(t, ts.URL).Language; got != "auto" {
+		t.Errorf("rejected PUTs changed the language to %q", got)
+	}
+}
+
+func TestLoadSettingsResetsAnUnknownLanguage(t *testing.T) {
+	dir := t.TempDir()
+	mustWriteFile(t, filepath.Join(dir, settingsFileName), `{"typography": {"font_size": 110}, "language": "klingon"}`)
+	got, err := loadSettings(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Language != "auto" || got.Typography.FontSize != 110 {
+		t.Errorf("got language %q, font size %d; want auto and the saved 110", got.Language, got.Typography.FontSize)
 	}
 }

@@ -1,6 +1,8 @@
 // The reflowable reader's keyboard shortcuts — one table for both the key
 // handling and the "?" overlay that lists them, so the two can't disagree.
 
+import type { Messages } from "../i18n/en";
+
 export type ReaderAction =
   | "prev"
   | "next"
@@ -17,20 +19,23 @@ export type ReaderAction =
 
 // A (settings) and T (contents) mean the same in both readers; the PDF
 // reader has no settings panel, so A does nothing there.
-export const SHORTCUTS: { keys: string[]; label: string }[] = [
-  { keys: ["→", "Page Down", "Space"], label: "Next page" },
-  { keys: ["←", "Page Up", "Shift Space"], label: "Previous page" },
-  { keys: ["T"], label: "Table of contents" },
-  { keys: ["A"], label: "Reading settings (EPUB)" },
-  { keys: ["/"], label: "Search in book" },
-  { keys: ["+", "−"], label: "Larger or smaller (text size, PDF zoom)" },
-  { keys: ["0"], label: "Back to the normal size" },
-  { keys: ["F"], label: "Full screen" },
-  { keys: ["B"], label: "Bookmark this page" },
-  { keys: ["N"], label: "Notes & highlights" },
-  { keys: ["?"], label: "Show these shortcuts" },
-  { keys: ["Esc"], label: "Close a panel" },
-];
+export function shortcuts(t: Messages["shortcuts"]): { keys: string[]; label: string }[] {
+  const k = t.keys;
+  return [
+    { keys: ["→", k.pageDown, k.space], label: t.nextPage },
+    { keys: ["←", k.pageUp, k.shiftSpace], label: t.previousPage },
+    { keys: ["T"], label: t.toc },
+    { keys: ["A"], label: t.settings },
+    { keys: ["/"], label: t.search },
+    { keys: ["+", "−"], label: t.size },
+    { keys: ["0"], label: t.resetSize },
+    { keys: ["F"], label: t.fullScreen },
+    { keys: ["B"], label: t.bookmark },
+    { keys: ["N"], label: t.annotations },
+    { keys: ["?"], label: t.showShortcuts },
+    { keys: ["Esc"], label: t.closePanel },
+  ];
+}
 
 /**
  * The action a keydown asks for, or null. Typing in a field, and chords with

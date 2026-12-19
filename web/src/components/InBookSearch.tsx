@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { useI18n } from "../i18n";
 import { SearchIcon } from "./icons";
 
 // "target" is opaque to this component — an EPUB CFI for EpubReaderPage, a
@@ -24,6 +25,7 @@ export default function InBookSearch({
 }) {
   const [query, setQuery] = useState("");
   const [open, setOpen] = useState(false);
+  const { t } = useI18n();
 
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -40,15 +42,15 @@ export default function InBookSearch({
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search in book…"
-          aria-label="Search in book"
+          placeholder={t.search.placeholder}
+          aria-label={t.search.label}
           className="w-36 rounded-full border border-parchment-200 bg-white py-1.5 pl-9 pr-3 text-[13px] text-ink-900 focus:border-arcane-500 focus:outline-none focus:ring-2 focus:ring-arcane-500/15 dark:border-midnight-600 dark:bg-midnight-700 dark:text-parchment-dark-100 dark:focus:border-arcane-300 dark:focus:ring-arcane-300/20 sm:w-56"
         />
         <button
           type="submit"
           className="ml-2 rounded-full border border-parchment-200 px-3 py-1.5 text-[13px] font-medium text-ink-700 transition hover:bg-parchment-200/60 dark:border-midnight-600 dark:text-parchment-dark-300 dark:hover:bg-midnight-700"
         >
-          {searching ? "…" : "Search"}
+          {searching ? "…" : t.search.submit}
         </button>
       </form>
 
@@ -56,16 +58,14 @@ export default function InBookSearch({
         <div className="absolute right-0 z-10 mt-2 max-h-80 w-80 overflow-y-auto rounded-xl border border-parchment-200 bg-white p-2 shadow-lg dark:border-midnight-600 dark:bg-midnight-700">
           <div className="mb-1 flex items-center justify-between px-1">
             <span className="text-xs text-ink-500 dark:text-parchment-dark-500">
-              {searching
-                ? "Searching…"
-                : `${results.length} match${results.length === 1 ? "" : "es"}`}
+              {searching ? t.search.searching : t.search.matches(results.length)}
             </span>
             <button
               type="button"
               onClick={() => setOpen(false)}
               className="text-xs text-ink-400 hover:text-ink-700 dark:text-parchment-dark-500 dark:hover:text-parchment-dark-100"
             >
-              Close
+              {t.common.close}
             </button>
           </div>
           {/* results is always replaced wholesale on a new search, never

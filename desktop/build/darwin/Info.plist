@@ -7,6 +7,16 @@
 <dict>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>en</string>
+	<!-- The languages the Reader's UI has (web/src/i18n; keep in sync).
+	     The webview reports the OS languages either way, so this isn't what
+	     picks the Interface Language; it makes the menus macOS itself draws
+	     (the text context menu, Services) match it instead of staying in
+	     English on a Portuguese Mac. -->
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>en</string>
+		<string>pt-BR</string>
+	</array>
 	<key>CFBundleName</key>
 	<string>Grimoire Reader</string>
 	<key>CFBundleDisplayName</key>

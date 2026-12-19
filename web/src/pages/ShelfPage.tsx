@@ -2,8 +2,10 @@ import { useEffect, useId, useMemo, useState } from "react";
 import { listBooks, rescanLibrary } from "../api/client";
 import FilterBar from "../components/FilterBar";
 import { BookIcon, MoonIcon, RefreshIcon, SunIcon } from "../components/icons";
+import LanguageSetting from "../components/LanguageSetting";
 import SearchBar from "../components/SearchBar";
 import ShelfCard from "../components/ShelfCard";
+import { useI18n } from "../i18n";
 import { platformLabel } from "../lib/platforms";
 import {
   continueReading,
@@ -17,12 +19,7 @@ import type { BookWithProgress } from "../types";
 
 type GroupKey = "none" | "platform";
 
-const SORT_LABELS: Record<SortKey, string> = {
-  recent: "Recently read",
-  title: "Title",
-  author: "Author",
-  added: "Recently added",
-};
+const SORT_KEYS: SortKey[] = ["recent", "title", "author", "added"];
 
 const iconButton =
   "flex h-9 w-9 items-center justify-center rounded-full text-ink-700 transition hover:bg-parchment-200/70 disabled:opacity-50 dark:text-parchment-dark-300 dark:hover:bg-midnight-700";
@@ -47,19 +44,20 @@ function SectionHeading({ id, children }: { id: string; children: React.ReactNod
 // Shown when the library has no books at all: the Reader only reads what
 // `grimoire sync` downloaded (ADR-0004), so that's the way forward.
 function EmptyShelf({ onRescan, rescanning }: { onRescan: () => void; rescanning: boolean }) {
+  const { t } = useI18n();
   return (
     <section className="mx-auto flex max-w-md flex-col items-center gap-4 py-20 text-center">
       <BookIcon className="h-10 w-10 text-ink-400 dark:text-parchment-dark-500" />
       <h2 className="font-display text-2xl font-semibold text-ink-900 dark:text-parchment-dark-100">
-        Your Shelf is empty
+        {t.shelf.emptyTitle}
       </h2>
       <p className="text-sm leading-relaxed text-ink-700 dark:text-parchment-dark-300">
-        Grimoire Reader shows the books the <code className="font-mono text-[13px]">grimoire</code>{" "}
-        CLI downloaded. Run{" "}
+        {t.shelf.emptyBefore} <code className="font-mono text-[13px]">grimoire</code>{" "}
+        {t.shelf.emptyMiddle}{" "}
         <code className="rounded bg-parchment-200/70 px-1.5 py-0.5 font-mono text-[13px] dark:bg-midnight-700">
           grimoire sync
         </code>{" "}
-        to fetch your purchases, then rescan.
+        {t.shelf.emptyAfter}
       </p>
       <button
         type="button"
@@ -67,7 +65,7 @@ function EmptyShelf({ onRescan, rescanning }: { onRescan: () => void; rescanning
         disabled={rescanning}
         className="rounded-full bg-arcane-500 px-4 py-2 text-sm font-medium text-parchment-100 transition hover:bg-arcane-600 disabled:opacity-50 dark:bg-arcane-300 dark:text-midnight-900"
       >
-        {rescanning ? "Rescanning…" : "Rescan library"}
+        {rescanning ? t.shelf.rescanning : t.shelf.rescan}
       </button>
     </section>
   );
@@ -100,6 +98,7 @@ export default function ShelfPage({
   const [format, setFormat] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SortKey>("recent");
   const [groupBy, setGroupBy] = useState<GroupKey>("none");
+  const { t } = useI18n();
   const continueId = useId();
   const allId = useId();
 
@@ -160,15 +159,15 @@ export default function ShelfPage({
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
       <header className="mb-8 flex items-center justify-between gap-4">
         <h1 className="font-display text-2xl font-semibold tracking-tight text-ink-900 dark:text-parchment-dark-100">
-          Shelf
+          {t.shelf.title}
         </h1>
         <div className="flex items-center gap-1">
           <button
             type="button"
             onClick={handleRescan}
             disabled={rescanning}
-            aria-label="Rescan library"
-            title="Rescan library"
+            aria-label={t.shelf.rescan}
+            title={t.shelf.rescan}
             className={iconButton}
           >
             <RefreshIcon className={`h-[15px] w-[15px] ${rescanning ? "animate-spin" : ""}`} />
@@ -176,8 +175,8 @@ export default function ShelfPage({
           <button
             type="button"
             onClick={onToggleTheme}
-            aria-label="Toggle dark mode"
-            title="Toggle dark mode"
+            aria-label={t.common.toggleDarkMode}
+            title={t.common.toggleDarkMode}
             className={iconButton}
           >
             {theme === "dark" ? (
@@ -196,14 +195,14 @@ export default function ShelfPage({
       )}
 
       {files === null && !error ? (
-        <p className="text-sm text-ink-500 dark:text-parchment-dark-500">Loading your Shelf…</p>
+        <p className="text-sm text-ink-500 dark:text-parchment-dark-500">{t.shelf.loading}</p>
       ) : files !== null && files.length === 0 ? (
         <EmptyShelf onRescan={handleRescan} rescanning={rescanning} />
       ) : (
         <div className="flex flex-col gap-12">
           {reading.length > 0 && (
             <section aria-labelledby={continueId} className="flex flex-col gap-4">
-              <SectionHeading id={continueId}>Continue reading</SectionHeading>
+              <SectionHeading id={continueId}>{t.shelf.continueReading}</SectionHeading>
               <div className="-mx-1 flex gap-6 overflow-x-auto px-1 pb-2">
                 {reading.map((book) => (
                   <div key={book.key} className="w-32 flex-none sm:w-36">
@@ -217,35 +216,35 @@ export default function ShelfPage({
           <section aria-labelledby={allId} className="flex flex-col gap-5">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex items-baseline gap-3">
-                <SectionHeading id={allId}>All books</SectionHeading>
+                <SectionHeading id={allId}>{t.shelf.allBooks}</SectionHeading>
                 <span className="text-[12px] tabular-nums text-ink-500 dark:text-parchment-dark-500">
                   {shown.length === books.length
                     ? books.length
-                    : `${shown.length} of ${books.length}`}
+                    : t.shelf.countOf(shown.length, books.length)}
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <SearchBar value={search} onChange={setSearch} />
                 <select
-                  aria-label="Sort by"
+                  aria-label={t.shelf.sortBy}
                   value={sortBy}
                   onChange={(e) => setSortBy(e.target.value as SortKey)}
                   className={selectClass}
                 >
-                  {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
+                  {SORT_KEYS.map((k) => (
                     <option key={k} value={k}>
-                      {SORT_LABELS[k]}
+                      {t.shelf.sort[k]}
                     </option>
                   ))}
                 </select>
                 <select
-                  aria-label="Group by"
+                  aria-label={t.shelf.groupBy}
                   value={groupBy}
                   onChange={(e) => setGroupBy(e.target.value as GroupKey)}
                   className={selectClass}
                 >
-                  <option value="none">No grouping</option>
-                  <option value="platform">By platform</option>
+                  <option value="none">{t.shelf.noGrouping}</option>
+                  <option value="platform">{t.shelf.byPlatform}</option>
                 </select>
               </div>
             </div>
@@ -260,7 +259,7 @@ export default function ShelfPage({
 
             {shown.length === 0 ? (
               <p className="py-12 text-center text-sm text-ink-500 dark:text-parchment-dark-500">
-                No books match your search/filter.
+                {t.shelf.noMatches}
               </p>
             ) : groups ? (
               groups.map(([slug, group]) => (
@@ -277,6 +276,12 @@ export default function ShelfPage({
           </section>
         </div>
       )}
+
+      {/* The reading settings panel only exists inside a book, so the
+          Interface Language can also be changed from here. */}
+      <footer className="mt-16 flex justify-end border-t border-parchment-200 pt-6 dark:border-midnight-700">
+        <LanguageSetting className="w-60" />
+      </footer>
     </div>
   );
 }

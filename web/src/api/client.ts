@@ -1,4 +1,11 @@
-import type { Annotation, BookWithProgress, PDFView, ReaderSettings, Typography } from "../types";
+import type {
+  Annotation,
+  BookWithProgress,
+  LanguagePreference,
+  PDFView,
+  ReaderSettings,
+  Typography,
+} from "../types";
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
@@ -71,6 +78,14 @@ export function saveSettings(settings: { typography: Typography }): Promise<void
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(settings),
+  });
+}
+
+export function saveLanguage(language: LanguagePreference): Promise<void> {
+  return request<void>("/api/settings/language", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ language }),
   });
 }
 

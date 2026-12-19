@@ -19,10 +19,11 @@ export const MIN_FONT_SIZE = 70;
 export const MAX_FONT_SIZE = 200;
 const FONT_SIZE_STEP = 10;
 
+/** Labels come from the Interface Language (settings.lineHeights). */
 export const LINE_HEIGHTS = [
-  { value: 1.4, label: "Compact" },
-  { value: 1.7, label: "Normal" },
-  { value: 2.0, label: "Relaxed" },
+  { value: 1.4, key: "compact" },
+  { value: 1.7, key: "normal" },
+  { value: 2.0, key: "relaxed" },
 ] as const;
 
 export type Palette = keyof typeof READING_COLORS;

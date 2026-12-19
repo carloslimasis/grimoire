@@ -22,6 +22,10 @@ export default defineConfig({
   reporter: process.env.CI ? [["github"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: BASE_URL,
+    // The Interface Language follows the browser's language; pinned so the
+    // suite doesn't depend on the machine running it. interface-language
+    // .spec.ts overrides it per test.
+    locale: "en-US",
     trace: "on-first-retry",
     screenshot: "only-on-failure",
     // This sandbox can't download its own browser (npx playwright install

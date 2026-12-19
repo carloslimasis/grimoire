@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import { platformLabel } from "../lib/platforms";
 
 function chipClass(active: boolean): string {
@@ -24,6 +25,7 @@ export default function FilterBar({
   activeFormat: string | null;
   onFormatChange: (format: string | null) => void;
 }) {
+  const { t } = useI18n();
   return (
     <div className="flex flex-wrap items-center gap-2">
       <button
@@ -31,7 +33,7 @@ export default function FilterBar({
         className={chipClass(activePlatform === null)}
         onClick={() => onPlatformChange(null)}
       >
-        All platforms
+        {t.shelf.allPlatforms}
       </button>
       {platforms.map((p) => (
         <button
