@@ -1,0 +1,44 @@
+name: PR title
+
+# PRs are squash-merged and the PR title becomes the commit subject on main
+# (ADR-0006). release-please derives the next version and the changelog from
+# those subjects, so a title that isn't a Conventional Commit would be
+# silently left out of the release. A separate workflow (not a job in ci.yml)
+# because it must also re-run on `edited`, and retitling a PR shouldn't
+# re-run the whole CI.
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  conventional-title:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read # read the PR title
+    steps:
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          # Keep in sync with changelog-sections in release-please-config.json.
+          types: |
+            feat
+            fix
+            perf
+            revert
+            docs
+            refactor
+            test
+            build
+            ci
+            chore
+            style

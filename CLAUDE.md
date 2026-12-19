@@ -47,6 +47,7 @@ Read in order as you need more detail:
 | Secret scan | `make secrets` (gitleaks — scans the working tree) |
 | Workflow lint | `make workflows` (actionlint — lints/security-checks the GitHub Actions workflows) |
 | All-in-one | `make audit` (test + lint + vuln + deadcode + secrets + workflows) |
+| Release | Merge the bot's `chore(main): release X.Y.Z` PR (release-please; see ADR-0006 and `docs/CONTRIBUTING.md#releasing`) |
 | Release config check | `make release-check` (validate) / `make build-snapshot` (cross-build smoke) |
 | Install dev tools | `make tools` (govulncheck, deadcode, goreleaser, gitleaks, actionlint — pinned versions; golangci-lint runs via Docker) |
 | Format | `make fmt` |
@@ -62,7 +63,8 @@ CI runs the six backend audit concerns (test, lint, vuln, deadcode, secrets,
 workflows) as **separate parallel jobs**, plus five mirrored frontend jobs
 (`frontend-test`, `frontend-lint`, `frontend-vuln`, `frontend-deadcode`,
 `frontend-e2e` — secrets/workflows already cover `web/` too), plus a
-`release-check` job, on every PR — `make audit` / `make reader-web-audit`
+`release-check` job, and a `pr-title` check (PR titles must be Conventional
+Commits — they become the squash commit and drive the version), on every PR — `make audit` / `make reader-web-audit`
 are the local one-command equivalents (reader-web-audit excludes e2e; run
 `make reader-web-e2e` separately). Don't merge red.
 

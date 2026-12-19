@@ -1,11 +1,26 @@
 name: Release
 
+# Normally called by release-please.yml right after it creates the release
+# (ADR-0006): tags created with GITHUB_TOKEN don't fire `push: tags`. The tag
+# trigger stays as the manual fallback (`git push origin vX.Y.Z`); in that case
+# goreleaser creates the release itself, with an empty body.
 on:
   push:
     tags: ["v*"]
+  workflow_call:
+    inputs:
+      tag:
+        description: The vX.Y.Z tag to build and publish.
+        required: true
+        type: string
 
 permissions:
   contents: read
+
+# The tag being released: the caller's input, or the pushed tag. Every job
+# checks it out explicitly; under workflow_call github.ref is main.
+env:
+  TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   # Gate the release on a green build + tests. Tagging a broken commit would
@@ -16,6 +31,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ env.TAG }}
           persist-credentials: false # read-only verify job — don't leave the token in .git/config
 
       - name: Install Go (via mise)
@@ -47,8 +63,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          # goreleaser needs the full history so the changelog can diff against
-          # the previous tag.
+          ref: ${{ env.TAG }}
+          # goreleaser needs the tags and history to resolve the current and
+          # previous version (the changelog itself is release-please's).
           fetch-depth: 0
 
       - name: Install Go (via mise)
@@ -90,6 +107,7 @@ jobs:
           args: release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GORELEASER_CURRENT_TAG: ${{ env.TAG }}
 
   # The desktop Reader (ADR-0004) needs cgo against each OS's webview, so
   # goreleaser's single cross-compiling Linux job can't build it. These
@@ -107,6 +125,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          ref: ${{ env.TAG }}
           persist-credentials: false # read-only build job — don't leave the token in .git/config
 
       - name: Install Go (via mise)
@@ -124,11 +143,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev pkg-config nsis
 
       - name: Package
-        run: make desktop-package VERSION="$GITHUB_REF_NAME"
+        run: make desktop-package VERSION="$TAG"
 
       - name: Package the Windows installer
         if: runner.os == 'Linux'
-        run: make desktop-package-windows VERSION="$GITHUB_REF_NAME"
+        run: make desktop-package-windows VERSION="$TAG"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -161,4 +180,4 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-        run: gh release upload "$GITHUB_REF_NAME" --clobber ./*
+        run: gh release upload "$TAG" --clobber ./*

@@ -19,6 +19,35 @@ make audit          # test + lint + vuln + deadcode + secrets + workflows — th
 **Don't merge with CI red.** CI runs the audit concerns (test, lint, vuln, deadcode,
 secrets, workflows) as separate parallel jobs, plus a `release-check` job, on every PR.
 
+**PR titles are Conventional Commits** (`feat(reader): …`, `fix: …`,
+`docs: …`). PRs are squash-merged and the title becomes the commit on `main`,
+which is what decides the next version, so `pr-title.yml` fails PRs whose
+title doesn't parse. See [Releasing](#releasing).
+
+---
+
+## Releasing
+
+Releases are automated ([ADR-0006](adr/0006-automated-releases-with-release-please.md)):
+
+1. Merge PRs as usual. `release-please.yml` keeps one PR open, titled
+   `chore(main): release X.Y.Z`, that bumps `.release-please-manifest.json`
+   and `CHANGELOG.md` from the PR titles merged since the last release.
+   `fix`/`perf` → patch, `feat` → minor (and so does `feat!` while below
+   1.0); `docs`/`ci`/`test`/`build`/`chore`/`refactor`/`style` alone don't
+   release.
+2. When you want to ship, merge that PR. It creates the `vX.Y.Z` tag and the
+   GitHub Release (body = the changelog section), then calls `release.yml`:
+   `verify` → goreleaser (CLI + reader archives, ghcr.io image) → desktop
+   installers, all uploaded into that release.
+3. To force a version, add `Release-As: X.Y.Z` to a commit body on `main`.
+
+The release PR shows no CI checks. That's expected: it's opened with
+`GITHUB_TOKEN`, which doesn't trigger workflows. Fallback if automation is
+broken: push an annotated tag by hand (`git tag -a vX.Y.Z && git push origin
+vX.Y.Z`), which runs `release.yml` directly; bump the manifest to match
+afterwards.
+
 ---
 
 ## Add a new platform
