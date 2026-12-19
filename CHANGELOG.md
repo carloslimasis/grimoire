@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0](https://github.com/carloslimasis/grimoire/compare/v0.5.0...v0.6.0) (2026-12-19)
+
+
+### Features
+
+* **reader:** highlights in PDFs ([#81](https://github.com/carloslimasis/grimoire/issues/81)) ([f9f20b6](https://github.com/carloslimasis/grimoire/commit/f9f20b6a6a911a688abfb01a2d771c3eb53cc3b8))
+
 ## [0.5.0](https://github.com/carloslimasis/grimoire/compare/v0.4.0...v0.5.0) (2026-12-19)
 
 
