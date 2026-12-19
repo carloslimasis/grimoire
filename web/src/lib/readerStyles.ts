@@ -104,6 +104,13 @@ a {
   color: ${c.link} !important;
 }
 
+/* Footnotes open in a popup from their reference (EpubReaderPage), so the
+   note itself doesn't also sit in the running text. *| matches the epub:
+   namespace without declaring it (@namespace would have to come first). */
+aside[*|type~="footnote"], aside[role~="doc-footnote"] {
+  display: none !important;
+}
+
 /* Publisher heading colours are chosen for a white page; follow the canvas. */
 h1, h2, h3, h4, h5, h6 {
   color: inherit !important;

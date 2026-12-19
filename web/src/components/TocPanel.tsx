@@ -1,9 +1,9 @@
 import type { TOCItem } from "foliate-js/view.js";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 
 // The book's own table of contents, as a drawer over the left edge of the
 // reading area. The entry for the chapter being read is marked with
-// aria-current and highlighted.
+// aria-current, highlighted, and scrolled into view when the panel opens.
 export default function TocPanel({
   toc,
   currentHref,
@@ -15,6 +15,15 @@ export default function TocPanel({
   onSelect: (href: string) => void;
   onClose: () => void;
 }) {
+  const navRef = useRef<HTMLElement>(null);
+  // Only on open: following the reader around while the panel is open would
+  // fight the user's own scrolling.
+  useEffect(() => {
+    navRef.current
+      ?.querySelector('[aria-current="location"]')
+      ?.scrollIntoView?.({ block: "center" });
+  }, []);
+
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -25,6 +34,7 @@ export default function TocPanel({
 
   return (
     <nav
+      ref={navRef}
       aria-label="Table of contents"
       className="absolute inset-y-0 left-0 z-20 flex w-80 max-w-[85vw] flex-col border-r border-parchment-200 bg-white shadow-xl dark:border-midnight-600 dark:bg-midnight-700"
     >
