@@ -463,7 +463,7 @@ sequenceDiagram
 
 ### 7.4 Humble Bundle — Next.js flight payloads
 
-Humble removed its JSON API in November 2026 (see ADR-0006).
+Humble removed its JSON API in November 2026 (see ADR-0007).
 
 - No browser: every request carries the `ory_session_…=value` cookie copied
   from the browser, verbatim (scripted login is blocked by Humble's anti-bot
@@ -472,7 +472,7 @@ Humble removed its JSON API in November 2026 (see ADR-0006).
   (one per Purchase). No order keys.
 - `GET /home/library/<id>` → `self.__next_f.push(...)` chunks → flight rows →
   `userLibraryItem.entitlements.downloads[]`; keeps `download_drm_free`
-  entries whose files sit under the `ebook` key (`flight.go`).
+  entries whose files have `platform == "ebook"` (`flight.go`).
 - Paths are relative; `signing.go` gets signed CDN URLs from the page, then
   `/home/library/content/<product>`, then the `getSignedUrlsForEntitlements`
   server action (its per-deploy hash is found in the JS chunks once per run).

@@ -6,7 +6,7 @@
 // download links are signed on demand. This package reads those pages with
 // the Ory session cookie the user copies from their browser. It depends on
 // internals of Humble's site, not on a public API: when Humble redesigns
-// again, expect it to break with a "site changed" error. See ADR-0006.
+// again, expect it to break with a "site changed" error. See ADR-0007.
 package humblebundle
 
 import (
@@ -276,8 +276,8 @@ func purchaseIDs(payload string) ([]string, error) {
 }
 
 // parsePurchase turns a purchase page's userLibraryItem into its ebook
-// products: DRM-free entitlements with at least one file under the "ebook"
-// download key. Games, audio and video are skipped.
+// products: DRM-free entitlements with at least one file whose platform is
+// "ebook". Games, audio and video are skipped.
 func parsePurchase(bundleID string, item map[string]any) []*product {
 	var out []*product
 	for _, raw := range asSlice(asMap(item["entitlements"])["downloads"]) {
@@ -295,7 +295,10 @@ func parsePurchase(bundleID string, item map[string]any) []*product {
 		exact := map[string]bool{}
 		for _, dl := range asSlice(ent["downloads"]) {
 			dlm := asMap(dl)
-			if asString(dlm["key"]) != "ebook" {
+			// Measured on a live library (2026-12-19): `platform` is "ebook"
+			// and `key` is the product's machine name. `key == "ebook"` is
+			// kept as a fallback for the shape humble-cli's fixtures show.
+			if asString(dlm["platform"]) != "ebook" && asString(dlm["key"]) != "ebook" {
 				continue
 			}
 			for _, ds := range asSlice(dlm["downloadStruct"]) {

@@ -1,4 +1,4 @@
-# ADR 0006 — Humble Bundle: read the rebuilt Next.js site, not an API
+# ADR 0007 — Humble Bundle: read the rebuilt Next.js site, not an API
 
 **Status:** Accepted (pending verification against a live account)
 
@@ -17,7 +17,9 @@ HTTP, still with no browser automation:
 - **Purchase** — `GET /home/library/<id>` embeds the flight payload in
   `self.__next_f.push(...)` calls; `userLibraryItem.entitlements.downloads[]`
   carries the products. Ebooks are the `download_drm_free` entries with files
-  under the `ebook` download key.
+  whose `platform` is `ebook` (checked against a live library on 2026-12-19;
+  humble-cli's fixtures suggested `key`, which actually holds the product's
+  machine name).
 - **Download links** — the page lists relative file paths. Signed CDN URLs
   (valid about a day, no cookie needed) come from the page itself when present,
   else from `/home/library/content/<product>`, else from the

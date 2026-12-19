@@ -524,7 +524,7 @@ The library lives at `biblioteca.casadocodigo.com.br` (separate from the Shopify
 
 ### Humble Bundle
 
-Humble rebuilt its site on Next.js in November 2026 and removed its JSON API, so grimoire reads the library pages the browser sees, over plain HTTP: `/home/library` lists every purchase, each `/home/library/<id>` lists its products, and download links are signed on demand the way the site's download button does it. Authentication is the `ory_session_…` cookie you copy once from your browser — no browser automation, since Humble's anti-bot stack makes scripted login unreliable. Only DRM-free ebook files (EPUB, PDF, MOBI) are downloaded. This depends on undocumented internals of Humble's site, so a future redesign can break it again; grimoire then fails with a "site may have changed" error. See [ADR-0006](docs/adr/0006-humble-bundle-nextjs-site.md).
+Humble rebuilt its site on Next.js in November 2026 and removed its JSON API, so grimoire reads the library pages the browser sees, over plain HTTP: `/home/library` lists every purchase, each `/home/library/<id>` lists its products, and download links are signed on demand the way the site's download button does it. Authentication is the `ory_session_…` cookie you copy once from your browser — no browser automation, since Humble's anti-bot stack makes scripted login unreliable. Only DRM-free ebook files (EPUB, PDF, MOBI) are downloaded. This depends on undocumented internals of Humble's site, so a future redesign can break it again; grimoire then fails with a "site may have changed" error. See [ADR-0007](docs/adr/0007-humble-bundle-nextjs-site.md).
 
 ### Leanpub
 
