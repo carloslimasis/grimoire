@@ -48,3 +48,6 @@ credentials.toml
 *.bak.*
 
 /desktop/rsrc_*.syso
+# A bare `go build` inside desktop/ names its binary after the directory;
+# `make desktop` writes to build/ instead.
+/desktop/desktop
