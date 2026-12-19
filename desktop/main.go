@@ -1,0 +1,91 @@
+// Command grimoire-reader is the desktop Reader (ADR-0004): a native window
+// (Wails v3, the OS's own webview) showing the same UI the localhost web mode
+// serves. The webview is fed by internal/reader's HTTP handler through Wails'
+// in-process asset server, so — unlike `grimoire reader` — no TCP port is
+// ever opened.
+//
+// It lives in its own Go module so that the CLI module stays cgo-free: Wails
+// needs cgo (WebKit on macOS, GTK4 + WebKitGTK on Linux), and keeping it out
+// of the root module means `go test ./...`, lint, govulncheck and deadcode
+// for the CLI never need those system libraries.
+package main
+
+import (
+	"errors"
+	"fmt"
+	"log"
+	"log/slog"
+	"os"
+
+	"github.com/carloslimasis/grimoire/internal/config"
+	"github.com/carloslimasis/grimoire/internal/reader"
+	"github.com/carloslimasis/grimoire/internal/reader/webdist"
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+const appName = "Grimoire Reader"
+
+func main() {
+	if err := run(); err != nil {
+		log.Fatalf("%s: %v", appName, err)
+	}
+}
+
+func run() error {
+	// Without the embedded UI the window would only show the API-only
+	// placeholder page; fail loudly at startup instead.
+	if !webdist.Enabled {
+		return errors.New("built without the web UI: build with -tags embedweb (make desktop)")
+	}
+
+	// Same config and progress files as the CLI (ADR-0004). The env override
+	// mirrors `grimoire reader`, for pointing the app at another library.
+	cfg, err := config.Load()
+	if err != nil {
+		return fmt.Errorf("loading config: %w", err)
+	}
+	libraryDir := cfg.LibraryDir
+	if envDir := os.Getenv("GRIMOIRE_LIBRARY_DIR"); envDir != "" {
+		libraryDir = envDir
+	}
+
+	srv, err := reader.NewServer(libraryDir, config.Dir())
+	if err != nil {
+		return fmt.Errorf("opening library: %w", err)
+	}
+
+	// GRIMOIRE_READER_DEBUG=1 logs every request the webview makes to the
+	// asset server (method, path, status) — the quickest way to see what the
+	// UI is doing when something doesn't load.
+	logLevel := slog.LevelInfo
+	if os.Getenv("GRIMOIRE_READER_DEBUG") != "" {
+		logLevel = slog.LevelDebug
+	}
+
+	app := application.New(application.Options{
+		Name:        appName,
+		LogLevel:    logLevel,
+		Description: "Read the books grimoire synced to your Local Library",
+		Assets: application.AssetOptions{
+			Handler: srv.Handler(),
+		},
+		Mac: application.MacOptions{
+			ApplicationShouldTerminateAfterLastWindowClosed: true,
+		},
+	})
+
+	app.Window.NewWithOptions(application.WebviewWindowOptions{
+		Name:      "shelf",
+		Title:     appName,
+		Width:     1280,
+		Height:    860,
+		MinWidth:  720,
+		MinHeight: 520,
+		URL:       "/",
+		// Matches the Shelf's light background, so the window doesn't flash
+		// white before the UI paints.
+		BackgroundColour: application.NewRGB(0xfb, 0xf6, 0xea),
+	})
+
+	return app.Run()
+}

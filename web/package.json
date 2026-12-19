@@ -14,7 +14,7 @@
     "lint:fix": "biome check --write .",
     "deadcode": "knip",
     "e2e:fixtures": "tsx e2e/build-fixtures.ts",
-    "e2e:install": "playwright install --with-deps chromium",
+    "e2e:install": "playwright install --with-deps chromium webkit",
     "e2e": "npm run e2e:fixtures && playwright test"
   },
   "dependencies": {

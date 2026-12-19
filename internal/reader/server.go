@@ -171,6 +171,14 @@ func (s *Server) Handler() http.Handler {
 //   - style-src 'unsafe-inline': books ship <style> blocks and foliate-js
 //     injects its own; styles can't execute code.
 //   - blob:/data: for the book's own images, fonts and section documents.
+//   - No frame-ancestors: the section documents inherit this policy, and
+//     WebKit (Safari, and the desktop app's webview on macOS and Linux)
+//     enforces an inherited frame-ancestors on them — 'none' made every
+//     section refuse to load inside the reader's own iframe, so EPUBs never
+//     opened there (Chromium doesn't apply it, which is why only WebKit broke).
+//     Clickjacking protection for the Reader's own pages comes from
+//     X-Frame-Options instead, a response header blob: documents don't
+//     inherit.
 const contentSecurityPolicy = "default-src 'self'; " +
 	"script-src 'self' 'wasm-unsafe-eval'; " +
 	"style-src 'self' 'unsafe-inline' blob:; " +
@@ -182,14 +190,14 @@ const contentSecurityPolicy = "default-src 'self'; " +
 	"frame-src 'self' blob:; " +
 	"object-src 'none'; " +
 	"base-uri 'none'; " +
-	"form-action 'none'; " +
-	"frame-ancestors 'none'"
+	"form-action 'none'"
 
 func withSecurityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Content-Security-Policy", contentSecurityPolicy)
 		h.Set("X-Content-Type-Options", "nosniff")
+		h.Set("X-Frame-Options", "DENY")
 		next.ServeHTTP(w, r)
 	})
 }

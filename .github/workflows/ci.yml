@@ -284,7 +284,7 @@ jobs:
       - name: Install dependencies
         run: cd web && npm ci
 
-      - name: Install Playwright's Chromium
+      - name: Install Playwright's Chromium and WebKit
         run: cd web && npm run e2e:install
 
       - name: Build the reader binary (-tags embedweb)
@@ -292,6 +292,98 @@ jobs:
 
       - name: E2E tests
         run: cd web && GRIMOIRE_READER_BIN=${{ github.workspace }}/grimoire-reader npm run e2e
+
+  # The desktop Reader (desktop/, ADR-0004) is its own Go module — Wails needs
+  # cgo and per-OS webview libraries — so none of the root-module jobs above
+  # build it. This compiles it natively on every OS it ships for (cgo can't be
+  # cross-compiled), with the real embedded UI, and vets and vuln-scans it
+  # once on Linux. The UI itself is exercised by frontend-e2e, which runs on
+  # WebKit — the engine this app uses on macOS and Linux.
+  desktop:
+    name: desktop (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      GOBIN: ${{ github.workspace }}/.gobin
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false # read-only job — don't leave the token in .git/config
+
+      - name: Install Go (via mise)
+        if: runner.os != 'Windows'
+        uses: jdx/mise-action@c2a87611a18de5b3828c5652fe268e992400cb5c # v4
+
+      # mise-action can't install Go on the Windows runner (it needs an
+      # `unzip` binary the image doesn't have). desktop/go.mod's go directive
+      # pins the same version as mise.toml.
+      - name: Install Go (Windows)
+        if: runner.os == 'Windows'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: desktop/go.mod
+          cache: false # the Cache Go modules step below handles it
+
+      - name: Cache Go modules
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/Library/Caches/go-build
+            ~/AppData/Local/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-desktop-go-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-desktop-go-
+
+      - name: Install Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Install the Linux webview libraries (GTK4 + WebKitGTK 6.0)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libgtk-4-dev libwebkitgtk-6.0-dev pkg-config
+
+      - name: Build (macOS, Linux)
+        if: runner.os != 'Windows'
+        run: make desktop
+
+      # No make on the Windows runner, and Wails doesn't use cgo there.
+      # -H windowsgui: a GUI app, so no console window opens alongside it.
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          (cd web && npm ci && npm run build)
+          find internal/reader/webdist/dist -mindepth 1 -not -name .gitkeep -delete
+          cp -r web/dist/. internal/reader/webdist/dist/
+          cd desktop
+          CGO_ENABLED=0 go build -tags embedweb -ldflags "-s -w -H windowsgui" -o ../build/desktop/grimoire-reader.exe .
+
+      - name: Vet
+        if: runner.os == 'Linux'
+        run: make desktop-vet
+
+      - name: Put Go bin on PATH
+        if: runner.os == 'Linux'
+        run: echo "$GOBIN" >> "$GITHUB_PATH"
+
+      - name: Vuln scan
+        if: runner.os == 'Linux'
+        run: |
+          make install-govulncheck
+          make desktop-vuln
 
   secrets:
     name: secrets

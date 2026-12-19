@@ -38,7 +38,8 @@ require-tool = @command -v $(1) >/dev/null || { echo "$(1) not found in PATH. Ru
 	clean install run snapshot build-snapshot release-check \
 	reader-web-install reader-web-build reader-web-embed reader docker-reader-build docker-reader-up docker-reader-down \
 	reader-web-test reader-web-typecheck reader-web-lint reader-web-vuln reader-web-deadcode \
-	reader-web-e2e-install reader-web-e2e reader-web-audit
+	reader-web-e2e-install reader-web-e2e reader-web-audit \
+	desktop desktop-run desktop-vet desktop-vuln
 
 help:
 	@echo "Targets:"
@@ -78,6 +79,12 @@ help:
 	@echo "  docker-reader-build  - build the reader Docker image"
 	@echo "  docker-reader-up     - docker compose up --build (127.0.0.1:8080)"
 	@echo "  docker-reader-down   - docker compose down"
+	@echo ""
+	@echo "Desktop Reader (desktop/, its own Go module — needs cgo; see ADR-0004):"
+	@echo "  desktop              - build $(DESKTOP_BIN) with the UI embedded"
+	@echo "  desktop-run          - build and launch it"
+	@echo "  desktop-vet          - go vet the desktop module"
+	@echo "  desktop-vuln         - govulncheck the desktop module"
 
 build:
 	go build $(LDFLAGS) -o $(BINARY) .
@@ -206,6 +213,27 @@ reader-web-embed: reader-web-build
 reader: reader-web-embed
 	go build -tags embedweb $(LDFLAGS) -o $(BINARY)-reader .
 
+# --- Desktop Reader -------------------------------------------------------
+# desktop/ is a separate Go module (Wails v3 needs cgo: WebKit on macOS, GTK4
+# + WebKitGTK 6.0 on Linux), so the root module's `./...` targets above never
+# touch it. It embeds the same built web/ UI as `make reader`.
+# MACOSX_DEPLOYMENT_TARGET matches what Go itself targets, silencing ld's
+# "built for newer macOS" warnings for the cgo objects (ignored elsewhere).
+DESKTOP_BIN := build/desktop/grimoire-reader
+
+desktop: reader-web-embed
+	cd desktop && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=11.0 go build -tags embedweb -ldflags "-s -w" -o ../$(DESKTOP_BIN) .
+
+desktop-run: desktop
+	./$(DESKTOP_BIN)
+
+desktop-vet: reader-web-embed
+	cd desktop && CGO_ENABLED=1 MACOSX_DEPLOYMENT_TARGET=11.0 go vet -tags embedweb ./...
+
+desktop-vuln: reader-web-embed
+	$(call require-tool,govulncheck)
+	cd desktop && govulncheck -tags embedweb ./...
+
 docker-reader-build:
 	$(call require-tool,docker)
 	docker build -t grimoire-reader:local .
@@ -257,7 +285,7 @@ reader-web-audit: reader-web-typecheck reader-web-lint reader-web-vuln reader-we
 
 clean:
 	rm -f $(BINARY) $(BINARY)-reader coverage.out
-	rm -rf dist/ web/dist/
+	rm -rf dist/ web/dist/ build/
 	@# .gitkeep is kept — //go:embed needs the directory non-empty even
 	@# before a real build.
 	find internal/reader/webdist/dist -mindepth 1 -not -name .gitkeep -delete

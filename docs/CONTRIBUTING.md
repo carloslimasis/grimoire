@@ -116,7 +116,7 @@ npm test            # Vitest unit tests
 npm run typecheck    # tsc --noEmit
 npm run lint         # Biome (lint + format check)
 npm run deadcode      # knip
-npm run e2e:install   # one-time: installs Playwright's Chromium
+npm run e2e:install   # one-time: installs Playwright's Chromium and WebKit
 npm run e2e           # builds fixtures, runs Playwright against a real built binary
 ```
 
@@ -124,6 +124,15 @@ Or via the Makefile from the repo root: `make reader-web-audit` runs
 typecheck + lint + vuln + deadcode + test in one go; `make reader-web-e2e`
 builds the real `-tags embedweb` binary and runs the Playwright suite
 against it separately (needs a browser install first).
+
+**The desktop app** ([ADR-0004](adr/0004-desktop-reader-app.md)) lives in
+`desktop/`, a separate Go module so the CLI stays cgo-free: a Wails v3 window
+whose webview is served by the same `reader.Server.Handler()` through Wails'
+in-process asset server. `make desktop` / `make desktop-run` build and launch
+it (cgo; on Linux it needs `libgtk-4-dev` and `libwebkitgtk-6.0-dev`);
+`make desktop-vet` and `make desktop-vuln` check it. Set
+`GRIMOIRE_READER_DEBUG=1` to log every request the webview makes. Its UI runs
+in WebKit on macOS and Linux, which is why the e2e suite also runs on WebKit.
 
 **If you touch `internal/reader/id.go`** (the path-resolution function every
 handler uses to turn a book ID into a filesystem path): this is the most

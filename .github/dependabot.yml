@@ -3,8 +3,9 @@ updates:
   # Go module dependencies. Complements the govulncheck jobs: govulncheck tells
   # us when a dependency has a known CVE, dependabot keeps them current so we're
   # less likely to be sitting on a vulnerable version in the first place.
+  # "/desktop" is the desktop Reader's own module (Wails; see ADR-0004).
   - package-ecosystem: gomod
-    directory: "/"
+    directories: ["/", "/desktop"]
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
