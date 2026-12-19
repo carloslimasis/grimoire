@@ -137,4 +137,53 @@ test.describe("bookmarks, highlights and notes", () => {
     await page.getByRole("button", { name: /Go to bookmark/ }).click();
     await expect(page.getByText("Page 1 / 2")).toBeVisible();
   });
+
+  test("text selected on a PDF page can be highlighted, and stays put", async ({ page }) => {
+    await openBook(page, PDF_TITLE);
+    await expect(page.locator(".react-pdf__Page__textContent").first()).toContainText(
+      "midnight ledger",
+      { timeout: 15_000 },
+    );
+    await page.evaluate(() => {
+      const layer = document.querySelector(".react-pdf__Page__textContent");
+      const walker = document.createTreeWalker(layer as Node, NodeFilter.SHOW_TEXT);
+      for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+        const at = node.textContent?.indexOf("midnight ledger") ?? -1;
+        if (at === -1) continue;
+        const range = document.createRange();
+        range.setStart(node, at);
+        range.setEnd(node, at + "midnight ledger".length);
+        document.getSelection()?.removeAllRanges();
+        document.getSelection()?.addRange(range);
+        node.parentElement?.dispatchEvent(new PointerEvent("pointerup", { bubbles: true }));
+        return;
+      }
+      throw new Error("text not found in the text layer");
+    });
+    await page
+      .getByRole("toolbar", { name: "Selection" })
+      .getByRole("button", { name: "Highlight pink" })
+      .click();
+
+    await expect
+      .poll(async () => {
+        const [h] = await serverAnnotations(page, PDF_ID);
+        return (
+          h && {
+            text: h.text,
+            location: h.location,
+            boxes: (h as { rects?: unknown[] }).rects?.length,
+          }
+        );
+      })
+      .toEqual({ text: "midnight ledger", location: "1", boxes: 1 });
+
+    // Drawn over the page, at a new zoom too, and it opens its note on click.
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    await page.reload();
+    const mark = page.getByRole("button", { name: "Highlight: midnight ledger" });
+    await expect(mark).toBeVisible({ timeout: 15_000 });
+    await mark.click();
+    await expect(page.getByRole("textbox", { name: "Note" })).toBeFocused();
+  });
 });

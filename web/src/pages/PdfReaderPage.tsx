@@ -20,6 +20,8 @@ import {
   ShrinkIcon,
   SunIcon,
 } from "../components/icons";
+import PdfPageHighlights from "../components/PdfPageHighlights";
+import SelectionMenu from "../components/SelectionMenu";
 import ShortcutsDialog from "../components/ShortcutsDialog";
 import TocPanel from "../components/TocPanel";
 import { useAnnotations } from "../hooks/useAnnotations";
@@ -28,6 +30,7 @@ import { useImmersive } from "../hooks/useImmersive";
 import { useProgressSaver } from "../hooks/useProgressSaver";
 import { useSwipe } from "../hooks/useSwipe";
 import { bookmarkAt, newAnnotation } from "../lib/annotations";
+import { selectionRects } from "../lib/pdfHighlights";
 import { searchPdf } from "../lib/pdfSearch";
 import {
   currentOutlineHref,
@@ -40,7 +43,7 @@ import {
   stepZoom,
 } from "../lib/pdfView";
 import { actionForKey, type ReaderAction } from "../lib/readerKeys";
-import type { Annotation, PDFView } from "../types";
+import type { Annotation, HighlightColor, PageRect, PDFView } from "../types";
 
 // Must be set in this same module, before any <Document> renders — react-pdf
 // requires it (module-execution-order footgun documented in its own README:
@@ -89,6 +92,8 @@ function ScrollPage({
   baseSize,
   render,
   textRenderer,
+  highlights,
+  onOpenHighlight,
   root,
   onRatio,
   slotRefs,
@@ -98,6 +103,8 @@ function ScrollPage({
   baseSize: { width: number; height: number };
   render: boolean;
   textRenderer: TextRenderer | undefined;
+  highlights: Annotation[];
+  onOpenHighlight: (id: string) => void;
   root: RefObject<HTMLDivElement | null>;
   onRatio: (page: number, ratio: number) => void;
   slotRefs: RefObject<Map<number, HTMLDivElement>>;
@@ -125,7 +132,12 @@ function ScrollPage({
       className="mx-auto mb-6 bg-white shadow-[0_20px_40px_-20px_rgba(36,28,20,.35)] dark:shadow-[0_20px_40px_-20px_rgba(0,0,0,.6)]"
       style={{ width: baseSize.width * scale, minHeight: baseSize.height * scale }}
     >
-      {render && <Page pageNumber={pageNumber} scale={scale} customTextRenderer={textRenderer} />}
+      {render && (
+        <div className="relative">
+          <Page pageNumber={pageNumber} scale={scale} customTextRenderer={textRenderer} />
+          <PdfPageHighlights highlights={highlights} onOpen={onOpenHighlight} />
+        </div>
+      )}
     </div>
   );
 }
@@ -165,9 +177,9 @@ export default function PdfReaderPage() {
   const slotRefs = useRef(new Map<number, HTMLDivElement>());
   const ratios = useRef(new Map<number, number>());
   const { immersive, controlsVisible, toggle: toggleImmersive, poke } = useImmersive(rootRef);
-  // PDFs get bookmarks (by page) and notes on them; highlights are EPUB-only
-  // for now — the text layer splits a passage into separately positioned
-  // runs, so a stored passage can't be found again reliably.
+  // Bookmarks are by page; highlights are stored as the selection's boxes on
+  // the page (lib/pdfHighlights.ts), since the text layer splits a passage
+  // into separately positioned runs that text matching can't find again.
   const {
     annotations,
     available: annotationsAvailable,
@@ -314,6 +326,93 @@ export default function PdfReaderPage() {
     (a: Annotation) => goToPage(() => Number(a.location)),
     [goToPage],
   );
+  // Highlights: select text on a page to get the highlight/note/copy menu.
+  const readingRef = useRef<HTMLDivElement>(null);
+  const pdfSelection = useRef<{ page: number; text: string; rects: PageRect[] } | null>(null);
+  const [selectionMenu, setSelectionMenu] = useState<{ x: number; y: number } | null>(null);
+  const highlightsOn = useCallback(
+    (page: number) =>
+      annotations.filter((a) => a.kind === "highlight" && a.location === String(page) && a.rects),
+    [annotations],
+  );
+  const openHighlight = useCallback((annotationId: string) => {
+    setAnnotationsOpen(true);
+    setFocusAnnotation(annotationId);
+  }, []);
+  const clearSelectionMenu = useCallback(() => {
+    pdfSelection.current = null;
+    setSelectionMenu(null);
+  }, []);
+  const checkSelection = useCallback(() => {
+    setTimeout(() => {
+      const sel = document.getSelection();
+      const host = readingRef.current;
+      if (!sel || sel.isCollapsed || !sel.toString().trim() || !host) {
+        clearSelectionMenu();
+        return;
+      }
+      const range = sel.getRangeAt(0);
+      const node = range.commonAncestorContainer;
+      const el = node instanceof Element ? node : node.parentElement;
+      const pageEl = el?.closest<HTMLElement>(".react-pdf__Page");
+      const page = Number(pageEl?.dataset.pageNumber);
+      if (!pageEl || !page || !areaRef.current?.contains(pageEl)) {
+        clearSelectionMenu();
+        return;
+      }
+      const rects = selectionRects(range.getClientRects(), pageEl.getBoundingClientRect());
+      if (rects.length === 0) {
+        clearSelectionMenu();
+        return;
+      }
+      const box = range.getBoundingClientRect();
+      const area = host.getBoundingClientRect();
+      pdfSelection.current = {
+        page,
+        text: sel.toString().replace(/\s+/g, " ").trim().slice(0, 4000),
+        rects,
+      };
+      setSelectionMenu({ x: box.left + box.width / 2 - area.left, y: box.top - area.top });
+    }, 0);
+  }, [clearSelectionMenu]);
+  // Native listeners: the reading area is a scroll container, not a control.
+  useEffect(() => {
+    const area = areaRef.current;
+    if (!area) return;
+    area.addEventListener("pointerup", checkSelection);
+    area.addEventListener("keyup", checkSelection);
+    area.addEventListener("scroll", clearSelectionMenu, { passive: true });
+    return () => {
+      area.removeEventListener("pointerup", checkSelection);
+      area.removeEventListener("keyup", checkSelection);
+      area.removeEventListener("scroll", clearSelectionMenu);
+    };
+  }, [checkSelection, clearSelectionMenu]);
+  const highlightSelection = useCallback(
+    (color: HighlightColor, withNote: boolean) => {
+      const sel = pdfSelection.current;
+      if (!sel) return;
+      const a = newAnnotation({
+        kind: "highlight",
+        location: String(sel.page),
+        text: sel.text,
+        color,
+        rects: sel.rects,
+        chapter: outlineLabel(outline, sel.page),
+      });
+      addAnnotation(a);
+      document.getSelection()?.removeAllRanges();
+      clearSelectionMenu();
+      if (withNote) openHighlight(a.id);
+    },
+    [addAnnotation, outline, clearSelectionMenu, openHighlight],
+  );
+  const copySelection = useCallback(() => {
+    const text = pdfSelection.current?.text;
+    if (text) void navigator.clipboard?.writeText(text).catch(() => {});
+    clearSelectionMenu();
+  }, [clearSelectionMenu]);
+
   const closeAnnotations = useCallback(() => {
     setAnnotationsOpen(false);
     setFocusAnnotation(null);
@@ -514,7 +613,7 @@ export default function PdfReaderPage() {
         </button>
       </header>
 
-      <div className="relative flex-1 overflow-hidden">
+      <div ref={readingRef} className="relative flex-1 overflow-hidden">
         <div
           ref={areaRef}
           {...(paged ? swipeHandlers : {})}
@@ -555,7 +654,17 @@ export default function PdfReaderPage() {
               {baseSize &&
                 (paged ? (
                   <div className="shadow-[0_20px_40px_-20px_rgba(36,28,20,.35)] dark:shadow-[0_20px_40px_-20px_rgba(0,0,0,.6)]">
-                    <Page pageNumber={pageNumber} scale={scale} customTextRenderer={textRenderer} />
+                    <div className="relative">
+                      <Page
+                        pageNumber={pageNumber}
+                        scale={scale}
+                        customTextRenderer={textRenderer}
+                      />
+                      <PdfPageHighlights
+                        highlights={highlightsOn(pageNumber)}
+                        onOpen={openHighlight}
+                      />
+                    </div>
                   </div>
                 ) : (
                   Array.from({ length: numPages ?? 0 }, (_, i) => i + 1).map((n) => (
@@ -569,6 +678,8 @@ export default function PdfReaderPage() {
                       root={areaRef}
                       onRatio={onRatio}
                       slotRefs={slotRefs}
+                      highlights={highlightsOn(n)}
+                      onOpenHighlight={openHighlight}
                     />
                   ))
                 ))}
@@ -588,6 +699,15 @@ export default function PdfReaderPage() {
           />
         )}
         {shortcutsOpen && <ShortcutsDialog onClose={closeShortcuts} />}
+        {selectionMenu && annotationsAvailable && (
+          <SelectionMenu
+            x={selectionMenu.x}
+            y={selectionMenu.y}
+            onHighlight={(color) => highlightSelection(color, false)}
+            onNote={() => highlightSelection("yellow", true)}
+            onCopy={copySelection}
+          />
+        )}
         {annotationsOpen && (
           <AnnotationsPanel
             book={{ title, authors }}

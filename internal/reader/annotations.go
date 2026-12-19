@@ -36,9 +36,29 @@ type Annotation struct {
 	// Color is a highlight's colour: "yellow", "green", "blue" or "pink".
 	Color string `json:"color,omitempty"`
 	// Chapter is the chapter label at Location, for grouping.
-	Chapter   string `json:"chapter,omitempty"`
+	Chapter string `json:"chapter,omitempty"`
+	// Rects place a PDF highlight on its page (Location): the selection's
+	// boxes as fractions of the page's width and height, so they hold at any
+	// zoom. EPUB highlights are placed by their CFI instead.
+	Rects     []Rect `json:"rects,omitempty"`
 	CreatedAt string `json:"created_at"`
 	UpdatedAt string `json:"updated_at"`
+}
+
+// Rect is one box of a PDF highlight, in page fractions (0–1).
+type Rect struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+	W float64 `json:"w"`
+	H float64 `json:"h"`
+}
+
+// rectSlack tolerates rounding at the page edge.
+const rectSlack = 0.001
+
+func (r Rect) valid() bool {
+	return r.X >= 0 && r.Y >= 0 && r.W > 0 && r.H > 0 &&
+		r.X+r.W <= 1+rectSlack && r.Y+r.H <= 1+rectSlack
 }
 
 // annotationStore is the whole file: every file's annotations by book ID.
@@ -56,6 +76,7 @@ const (
 	maxNoteLen            = 20000
 	maxChapterLen         = 500
 	maxAnnotationsBody    = 8 << 20 // 8 MiB
+	maxRects              = 500
 )
 
 var highlightColors = []string{"yellow", "green", "blue", "pink"}
@@ -79,6 +100,20 @@ func (a Annotation) validate() error {
 	}
 	if runeLen(a.Chapter) > maxChapterLen {
 		errs = append(errs, fmt.Errorf("chapter is over %d characters", maxChapterLen))
+	}
+	if len(a.Rects) > 0 {
+		if a.Kind != "highlight" {
+			errs = append(errs, errors.New("only highlights have rects"))
+		}
+		if len(a.Rects) > maxRects {
+			errs = append(errs, fmt.Errorf("at most %d rects", maxRects))
+		}
+		for i, r := range a.Rects {
+			if !r.valid() {
+				errs = append(errs, fmt.Errorf("rect %d is outside the page", i))
+				break
+			}
+		}
 	}
 	if a.Kind == "highlight" {
 		errs = append(errs, oneOf("color", a.Color, highlightColors...))

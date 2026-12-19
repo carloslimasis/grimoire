@@ -494,8 +494,7 @@ make desktop-package   # this OS's installers, into build/desktop/dist/
 - Bookmarks (**B**), highlights and notes: select text to highlight it in
   one of four colours or attach a note; **N** lists everything noted in the
   book, by chapter, with **Copy Markdown** / **Download .md** to take it
-  elsewhere. PDFs get bookmarks and notes (highlights are EPUB/MOBI/AZW3
-  only for now).
+  elsewhere. Works in PDFs too.
 - Dark mode (follows the OS by default; the toggle persists).
 
 **What it doesn't do:** it never touches `credentials.toml` or the OS
