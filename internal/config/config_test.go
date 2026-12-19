@@ -81,7 +81,7 @@ func TestSaveCredentials_secretsGoToKeychainNotFile(t *testing.T) {
 		Manning:      PlatformCredentials{Email: "alice@example.com", Password: "manning-pw"},
 		Pragprog:     PlatformCredentials{Email: "bob@example.com", Password: "pragprog-pw"},
 		CasaDoCodigo: CasaDoCodigoCredentials{Email: "carol@example.com", OrderNumber: "ORDER-42"},
-		HumbleBundle: HumbleCredentials{OrderKeys: []string{"k1", "k2"}, SessionCookie: "sess-cookie"},
+		HumbleBundle: HumbleCredentials{SessionCookie: "sess-cookie"},
 	}
 
 	fallback, err := SaveCredentials(in)
@@ -117,7 +117,7 @@ func TestSaveCredentials_secretsGoToKeychainNotFile(t *testing.T) {
 		}
 	}
 	// But the non-sensitive fields must be there.
-	for _, public := range []string{"alice@example.com", "bob@example.com", "carol@example.com", "k1", "k2"} {
+	for _, public := range []string{"alice@example.com", "bob@example.com", "carol@example.com"} {
 		if !strings.Contains(string(raw), public) {
 			t.Errorf("credentials.toml missing non-secret %q:\n%s", public, raw)
 		}
@@ -141,7 +141,7 @@ func TestSaveCredentials_fallbackWhenKeychainUnavailable(t *testing.T) {
 
 	in := &Credentials{
 		Manning:      PlatformCredentials{Email: "a@x", Password: "pw-m"},
-		HumbleBundle: HumbleCredentials{OrderKeys: []string{"k"}, SessionCookie: "ck"},
+		HumbleBundle: HumbleCredentials{SessionCookie: "ck"},
 	}
 	fallback, err := SaveCredentials(in)
 	if err != nil {
@@ -231,6 +231,8 @@ func TestLoadCredentials_fileFallbackWhenKeychainEmpty(t *testing.T) {
 email = "a@x"
 password = "legacy-plaintext"
 [humble_bundle]
+# order_keys is a leftover from the pre-Nov-2026 Humble site; it must be
+# ignored, not rejected.
 order_keys = ["k1", "k2"]
 session_cookie = "legacy-cookie"
 `
@@ -247,9 +249,6 @@ session_cookie = "legacy-cookie"
 	}
 	if creds.HumbleBundle.SessionCookie != "legacy-cookie" {
 		t.Errorf("cookie fallback failed, got %q", creds.HumbleBundle.SessionCookie)
-	}
-	if !equal(creds.HumbleBundle.OrderKeys, []string{"k1", "k2"}) {
-		t.Errorf("order_keys = %v, want [k1 k2]", creds.HumbleBundle.OrderKeys)
 	}
 }
 
@@ -327,7 +326,7 @@ func TestRoundTrip_saveThenLoad(t *testing.T) {
 		Manning:      PlatformCredentials{Email: "a@x", Password: "m-pw"},
 		Pragprog:     PlatformCredentials{Email: "b@x", Password: "p-pw"},
 		CasaDoCodigo: CasaDoCodigoCredentials{Email: "c@x", OrderNumber: "OR-1"},
-		HumbleBundle: HumbleCredentials{OrderKeys: []string{"k"}, SessionCookie: "sc"},
+		HumbleBundle: HumbleCredentials{SessionCookie: "sc"},
 	}
 	if _, err := SaveCredentials(in); err != nil {
 		t.Fatalf("SaveCredentials: %v", err)
@@ -345,8 +344,7 @@ func TestRoundTrip_saveThenLoad(t *testing.T) {
 	if out.CasaDoCodigo != in.CasaDoCodigo {
 		t.Errorf("CasaDoCodigo roundtrip: got %+v, want %+v", out.CasaDoCodigo, in.CasaDoCodigo)
 	}
-	if !equal(out.HumbleBundle.OrderKeys, in.HumbleBundle.OrderKeys) ||
-		out.HumbleBundle.SessionCookie != in.HumbleBundle.SessionCookie {
+	if out.HumbleBundle != in.HumbleBundle {
 		t.Errorf("HumbleBundle roundtrip: got %+v, want %+v", out.HumbleBundle, in.HumbleBundle)
 	}
 }

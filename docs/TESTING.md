@@ -57,9 +57,10 @@ func TestBooks(t *testing.T) {
 }
 ```
 
-This applies to Manning (HTML), Humble Bundle (JSON), and Leanpub (SSR), and
-also to `doctor` (which has its own `var` URLs like `leanpubLibraryURL` and
-`hbHostDoctor`).
+This applies to Manning (HTML), Humble Bundle (Next.js flight payloads — the
+tests build them with `htmlPage`/`flightRow` helpers, including the JS chunk
+and server-action round trip), and Leanpub (SSR), and also to `doctor` (which
+has its own `var` URLs like `leanpubLibraryURL` and `hbLibraryURLDoctor`).
 
 ## Pattern 2 — in-memory `secret.Store`
 

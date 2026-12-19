@@ -50,75 +50,76 @@ func TestCheckHumbleBundle_notConfigured(t *testing.T) {
 	}
 }
 
-func TestCheckHumbleBundle_partialConfig(t *testing.T) {
-	// Only cookie, no keys.
-	got := checkHumbleBundle(context.Background(), config.HumbleCredentials{SessionCookie: "c"})
-	if got.Status != statusFail || !strings.Contains(got.Message, "no order keys") {
-		t.Errorf("cookie-only: status=%v msg=%q", got.Status, got.Message)
-	}
-	// Only keys, no cookie.
-	got = checkHumbleBundle(context.Background(), config.HumbleCredentials{OrderKeys: []string{"k"}})
-	if got.Status != statusFail || !strings.Contains(got.Message, "no session cookie") {
-		t.Errorf("keys-only: status=%v msg=%q", got.Status, got.Message)
+func TestCheckHumbleBundle_oldStyleCookie(t *testing.T) {
+	// A bare value is the pre-Nov-2026 _simpleauth_sess shape: fail without
+	// touching the network, and say what to paste instead.
+	got := checkHumbleBundle(context.Background(), config.HumbleCredentials{SessionCookie: "bare-value"})
+	if got.Status != statusFail || !strings.Contains(got.Message, "ory_session_") {
+		t.Errorf("status=%v msg=%q, want FAIL pointing at ory_session_", got.Status, got.Message)
 	}
 }
 
-func TestCheckHumbleBundle_200(t *testing.T) {
-	withHB(t, 200, "ok")
-	got := checkHumbleBundle(context.Background(), config.HumbleCredentials{
-		OrderKeys:     []string{"k1", "k2"},
-		SessionCookie: "cookie",
-	})
+const hbTestCookie = "ory_session_abc=cookie"
+
+func TestCheckHumbleBundle_libraryListed(t *testing.T) {
+	withHB(t, 200, `0:{"bundleItems":[{"id":"AAA","title":"Some Bundle"}]}`+"\n")
+	got := checkHumbleBundle(context.Background(), config.HumbleCredentials{SessionCookie: hbTestCookie})
 	if got.Status != statusOK {
-		t.Fatalf("status = %v, want OK", got.Status)
+		t.Fatalf("status = %v (%q), want OK", got.Status, got.Message)
 	}
-	if !strings.Contains(got.Message, "2 order key(s)") {
-		t.Errorf("message %q should include order key count", got.Message)
+}
+
+func TestCheckHumbleBundle_guestPageIsExpired(t *testing.T) {
+	// Humble answers a dead session with 200 and a guest payload.
+	withHB(t, 200, `0:{"logged_in":false}`+"\n")
+	got := checkHumbleBundle(context.Background(), config.HumbleCredentials{SessionCookie: hbTestCookie})
+	if got.Status != statusFail || !strings.Contains(got.Message, "expired") {
+		t.Errorf("status=%v msg=%q, want FAIL mentioning expiry", got.Status, got.Message)
+	}
+}
+
+func TestCheckHumbleBundle_loginRedirectIsExpired(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "/login?goto=/home/library", http.StatusFound)
+	}))
+	t.Cleanup(srv.Close)
+	repointHB(t, srv.URL)
+	got := checkHumbleBundle(context.Background(), config.HumbleCredentials{SessionCookie: hbTestCookie})
+	if got.Status != statusFail || !strings.Contains(got.Message, "expired") {
+		t.Errorf("status=%v msg=%q, want FAIL mentioning expiry", got.Status, got.Message)
 	}
 }
 
 func TestCheckHumbleBundle_401SurfacesActionable(t *testing.T) {
 	withHB(t, 401, "unauthorized")
-	got := checkHumbleBundle(context.Background(), config.HumbleCredentials{
-		OrderKeys:     []string{"k"},
-		SessionCookie: "stale",
-	})
-	if got.Status != statusFail {
-		t.Fatalf("status = %v, want FAIL", got.Status)
-	}
-	if !strings.Contains(got.Message, "expired") {
-		t.Errorf("message %q should mention expiry so the user knows to refresh", got.Message)
+	got := checkHumbleBundle(context.Background(), config.HumbleCredentials{SessionCookie: hbTestCookie})
+	if got.Status != statusFail || !strings.Contains(got.Message, "expired") {
+		t.Errorf("status=%v msg=%q, want FAIL mentioning expiry", got.Status, got.Message)
 	}
 }
 
 func TestCheckHumbleBundle_500(t *testing.T) {
 	withHB(t, 500, "boom")
-	got := checkHumbleBundle(context.Background(), config.HumbleCredentials{
-		OrderKeys:     []string{"k"},
-		SessionCookie: "cookie",
-	})
+	got := checkHumbleBundle(context.Background(), config.HumbleCredentials{SessionCookie: hbTestCookie})
 	if got.Status != statusFail || !strings.Contains(got.Message, "500") {
 		t.Errorf("status=%v msg=%q, want FAIL mentioning 500", got.Status, got.Message)
 	}
 }
 
-func TestCheckHumbleBundle_sendsCookie(t *testing.T) {
-	var seen string
+func TestCheckHumbleBundle_sendsCookieAndRSC(t *testing.T) {
+	var cookie, rsc string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if c, err := r.Cookie("_simpleauth_sess"); err == nil {
-			seen = c.Value
-		}
-		_, _ = w.Write([]byte("ok"))
+		cookie, rsc = r.Header.Get("Cookie"), r.Header.Get("RSC")
+		_, _ = w.Write([]byte(`0:{"bundleItems":[]}` + "\n"))
 	}))
 	t.Cleanup(srv.Close)
-
 	repointHB(t, srv.URL)
-	_ = checkHumbleBundle(context.Background(), config.HumbleCredentials{
-		OrderKeys:     []string{"k"},
-		SessionCookie: "the-cookie",
-	})
-	if seen != "the-cookie" {
-		t.Errorf("server saw cookie %q, want %q", seen, "the-cookie")
+	_ = checkHumbleBundle(context.Background(), config.HumbleCredentials{SessionCookie: hbTestCookie})
+	if cookie != hbTestCookie {
+		t.Errorf("server saw Cookie %q, want %q verbatim", cookie, hbTestCookie)
+	}
+	if rsc != "1" {
+		t.Errorf("RSC header = %q, want 1 (asks Next.js for the flight payload)", rsc)
 	}
 }
 
@@ -306,13 +307,10 @@ func withHB(t *testing.T, code int, body string) {
 	repointHB(t, srv.URL)
 }
 
-// repointHB swaps the doctor's HB URL constants so tests can inject any host.
+// repointHB swaps the doctor's HB library URL so tests can inject any host.
 func repointHB(t *testing.T, base string) {
 	t.Helper()
-	origHost, origPath := hbHostDoctor, hbAPIPathDoctor
-	hbHostDoctor = base
-	hbAPIPathDoctor = "/api/v1/order/%s?all_tpkds=true"
-	t.Cleanup(func() {
-		hbHostDoctor, hbAPIPathDoctor = origHost, origPath
-	})
+	orig := hbLibraryURLDoctor
+	hbLibraryURLDoctor = base + "/home/library"
+	t.Cleanup(func() { hbLibraryURLDoctor = orig })
 }

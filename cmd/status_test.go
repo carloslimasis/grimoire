@@ -44,26 +44,9 @@ func TestHumbleBundleDetail(t *testing.T) {
 		in   config.HumbleCredentials
 		want string
 	}{
-		{
-			name: "empty",
-			in:   config.HumbleCredentials{},
-			want: "no order keys, no session cookie",
-		},
-		{
-			name: "one key, cookie present",
-			in:   config.HumbleCredentials{OrderKeys: []string{"k1"}, SessionCookie: "cookie"},
-			want: "1 order key, session cookie present",
-		},
-		{
-			name: "many keys, cookie missing",
-			in:   config.HumbleCredentials{OrderKeys: []string{"k1", "k2", "k3"}},
-			want: "3 order keys, no session cookie",
-		},
-		{
-			name: "cookie without keys",
-			in:   config.HumbleCredentials{SessionCookie: "cookie"},
-			want: "no order keys, session cookie present",
-		},
+		{"empty", config.HumbleCredentials{}, "no session cookie"},
+		{"ory cookie", config.HumbleCredentials{SessionCookie: "ory_session_x=v"}, "session cookie present"},
+		{"bare legacy value", config.HumbleCredentials{SessionCookie: "v"}, "old-style session cookie — re-paste the ory_session_… cookie as name=value"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

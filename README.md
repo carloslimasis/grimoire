@@ -61,12 +61,12 @@ The wizard prompts platform by platform; you can leave any prompt blank to skip 
 | **Manning** | The email + password you use to log into manning.com. |
 | **Pragprog** | The email + password you use to log into pragprog.com. |
 | **Casa do Código** | Your email + the **order number from your first purchase** (it acts as the password, and can be changed later from the library portal at `biblioteca.casadocodigo.com.br/painel`). |
-| **Humble Bundle** | One **order key** per bundle, plus the `_simpleauth_sess` **session cookie**. See below. |
+| **Humble Bundle** | The `ory_session_…` **session cookie** from your browser. See below. |
 | **Leanpub** | The full cookie string from your authenticated browser session (similar to Humble Bundle). See below. |
 
-**Humble Bundle order keys** — open `humblebundle.com/home/orders` while logged in. Click into each bundle you want to sync; the URL becomes `…/downloads?key=AbCdEfGhIjKlMnOp`. That `AbCdEfGhIjKlMnOp` is one order key. Repeat for each bundle.
+**Humble Bundle session cookie** — log in to `humblebundle.com` in your browser, open DevTools (F12), go to **Application → Cookies → `https://www.humblebundle.com`**, find the cookie whose name starts with `ory_session_`, and copy it **with its name** as `ory_session_<suffix>=<value>` (the suffix differs per account, so grimoire needs both). grimoire discovers every purchase from your library on its own — no order keys. The cookie typically lasts months; when it expires `grimoire doctor` and the next sync say so, and you re-do this one step.
 
-**Humble Bundle session cookie** — log in to `humblebundle.com` in your browser, open DevTools (F12), go to **Application → Cookies → `https://www.humblebundle.com`**, and copy the value of `_simpleauth_sess`. The cookie typically lasts months, so this is a rare step. When it expires you'll see a clear 401 error from grimoire and just re-do this one step.
+> Upgrading from before Humble's November 2026 redesign? The old `_simpleauth_sess` cookie and `order_keys` no longer work — re-run `grimoire config set-credentials` and paste the `ory_session_…` cookie. Leftover `order_keys` in `credentials.toml` are ignored.
 
 **Leanpub cookie** — Leanpub's sign-in form is reCAPTCHA-protected and its API is author-only, so grimoire uses the same cookie-paste model as Humble Bundle. Log in to `leanpub.com` in your browser, open DevTools (F12), and either copy each cookie under **Application → Cookies → `leanpub.com`** into a `name=value; name=value; …` string, or right-click the `/library` request in the Network tab and choose **Copy → Copy as cURL** to grab the entire `cookie:` header. Paste the result as `cookie` under `[leanpub]` in `credentials.toml`. The cookie typically lasts months; when it expires `grimoire doctor` reports it and the next sync fails clearly.
 
@@ -82,7 +82,7 @@ On a desktop session this is the only command you need — the wizard walks thro
 - **macOS**: Keychain.
 - **Windows**: Credential Manager.
 
-Non-sensitive identifiers (emails, Humble Bundle order keys) go to `~/.config/grimoire/credentials.toml` (mode 0600). If the keychain isn't available — e.g., a headless SSH session — the wizard prints a warning and falls back to writing those secrets in `credentials.toml` as plain text.
+Non-sensitive identifiers (emails) go to `~/.config/grimoire/credentials.toml` (mode 0600). If the keychain isn't available — e.g., a headless SSH session — the wizard prints a warning and falls back to writing those secrets in `credentials.toml` as plain text.
 
 > Already had credentials in plain-text `credentials.toml` from an earlier version? Run `grimoire config migrate-to-keychain` once to move them.
 
@@ -270,7 +270,7 @@ grimoire doctor --deep   # also runs the Pragprog and Casa do Código browser lo
 | Manning | full CAS login (real auth) | same |
 | Pragprog | credentials present | full browser login |
 | Casa do Código | credentials present | full browser login |
-| Humble Bundle | pings first order key (real auth) | same |
+| Humble Bundle | lists the library with the session cookie (real auth) | same |
 | Chromium in `$PATH` | always | always |
 | `credentials.toml` mode 0600 | always (skipped on Windows) | always |
 
@@ -391,17 +391,11 @@ email        = "you@example.com"
 order_number = "12345"   # your first purchase order number (acts as password)
 
 [humble_bundle]
-# Add one key per bundle. Find these in your Humble Bundle purchase emails
-# or at humblebundle.com/home/orders — each order has a unique key in the URL.
-order_keys = [
-  "AbCdEfGhIjKlMnOp",
-  "QrStUvWxYz123456",
-]
 # Log in to humblebundle.com in your browser, then in DevTools → Application
-# → Cookies copy the value of `_simpleauth_sess`. The cookie typically lasts
-# months, so this is a rare manual step. grimoire fails with a clear 401
-# message when it expires.
-session_cookie = "eyJ1c2VyX2lkIj..."
+# → Cookies copy the `ory_session_…` cookie as name=value (the suffix varies
+# per account). The cookie typically lasts months; grimoire reports an
+# expired session clearly. Every purchase is discovered from your library.
+session_cookie = "ory_session_abc123=MTc2..."
 
 [leanpub]
 # The raw cookie header from your authenticated leanpub.com session.
@@ -540,7 +534,7 @@ The library lives at `biblioteca.casadocodigo.com.br` (separate from the Shopify
 
 ### Humble Bundle
 
-Uses the Humble Bundle order API (`humblebundle.com/api/v1/order/{key}`). The API requires the `_simpleauth_sess` session cookie, which you copy once from your browser into `credentials.toml` — no browser automation, since Humble's anti-bot stack makes scripted login unreliable. grimoire filters to `platform == "ebook"` items only and downloads from the signed CDN URLs in `download_struct[].url.web`. When the cookie expires, the API returns 401 and grimoire prints a clear message to refresh it.
+Humble rebuilt its site on Next.js in November 2026 and removed its JSON API, so grimoire reads the library pages the browser sees, over plain HTTP: `/home/library` lists every purchase, each `/home/library/<id>` lists its products, and download links are signed on demand the way the site's download button does it. Authentication is the `ory_session_…` cookie you copy once from your browser — no browser automation, since Humble's anti-bot stack makes scripted login unreliable. Only DRM-free ebook files (EPUB, PDF, MOBI) are downloaded. This depends on undocumented internals of Humble's site, so a future redesign can break it again; grimoire then fails with a "site may have changed" error. See [ADR-0006](docs/adr/0006-humble-bundle-nextjs-site.md).
 
 ### Leanpub
 

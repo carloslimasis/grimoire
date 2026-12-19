@@ -36,7 +36,7 @@ var migrateKeychainCmd = &cobra.Command{
 	Long: `Re-saves your existing credentials, routing sensitive fields (passwords,
 Casa do Código order number, Humble Bundle session cookie) to the OS keychain
 under the service name "grimoire". After migration, credentials.toml holds only
-non-sensitive identifiers (emails, Humble Bundle order keys).`,
+non-sensitive identifiers (emails).`,
 	RunE: runMigrateKeychain,
 }
 
@@ -111,20 +111,9 @@ func runSetCredentials(_ *cobra.Command, _ []string) error {
 	}
 
 	fmt.Println(ui.Platform("Humble Bundle"))
-	fmt.Println("  Enter order keys one per line (blank line to finish):")
-	var keys []string
-	for {
-		key := prompt(scanner, "  Order key: ")
-		if key == "" {
-			break
-		}
-		keys = append(keys, key)
-	}
-	if len(keys) > 0 {
-		creds.HumbleBundle.OrderKeys = keys
-	}
 	fmt.Println("  Session cookie: log into humblebundle.com, then in DevTools →")
-	fmt.Println("  Application → Cookies copy the value of `_simpleauth_sess`.")
+	fmt.Println("  Application → Cookies find the one named `ory_session_…` and paste")
+	fmt.Println("  it as name=value (e.g. `ory_session_abc123=MTc…`).")
 	cookie := prompt(scanner, "  Session cookie (blank to keep current): ")
 	if cookie != "" {
 		creds.HumbleBundle.SessionCookie = cookie
@@ -212,12 +201,8 @@ func runShowConfig(_ *cobra.Command, _ []string) error {
 	printCred("Manning", creds.Manning.Email)
 	printCred("Pragprog", creds.Pragprog.Email)
 	printCred("Casa do Código", creds.CasaDoCodigo.Email)
-	if len(creds.HumbleBundle.OrderKeys) > 0 || creds.HumbleBundle.SessionCookie != "" {
-		cookieStatus := "no session cookie"
-		if creds.HumbleBundle.SessionCookie != "" {
-			cookieStatus = "session cookie set"
-		}
-		fmt.Printf("  Humble Bundle:  %d order key(s), %s\n", len(creds.HumbleBundle.OrderKeys), cookieStatus)
+	if creds.HumbleBundle.SessionCookie != "" {
+		fmt.Printf("  %-16s session cookie set\n", "Humble Bundle:")
 	} else {
 		fmt.Printf("  Humble Bundle:  %s\n", ui.Dim("not configured"))
 	}

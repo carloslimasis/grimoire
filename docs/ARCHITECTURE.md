@@ -62,7 +62,7 @@ flowchart TB
         M["Manning<br/>(HTTP + CAS login)"]
         P["Pragprog / SendOwl<br/>(Rod browser)"]
         C["Casa do Código<br/>(Rod browser)"]
-        H["Humble Bundle<br/>(JSON API)"]
+        H["Humble Bundle<br/>(HTTP + Next.js payloads)"]
         L["Leanpub<br/>(HTTP + SSR scrape)"]
         N["ntfy.sh<br/>(notification)"]
     end
@@ -235,8 +235,9 @@ classDiagram
         -books []Book
     }
     class HumbleBundle {
-        -client *http.Client
-        -orderKeys []string
+        -site *http.Client
+        -cdn *http.Client
+        -cookie string
     }
     class Leanpub {
         -client *http.Client
@@ -256,7 +257,7 @@ classDiagram
 |---|---|
 | `Title` | Book name; becomes the file name after `sanitize()`. |
 | `Formats` | Available formats (`epub`, `pdf`, `mobi`) discovered while listing. |
-| `ID` | Platform-specific identifier (e.g. Manning's `productId`; Humble's `orderKey:machineName`). |
+| `ID` | Platform-specific identifier (e.g. Manning's `productId`; Humble's `purchaseID:productID`). |
 | `URLs` | `format → direct URL`, populated at discovery when already known (Pragprog, Casa do Código). |
 | `EditionSignal` | Opaque Edition marker, compared for equality only. Empty when the platform exposes no signal. See [ADR-0002](adr/0002-sidecar-edition-metadata.md). |
 
@@ -405,7 +406,7 @@ flowchart LR
     subgraph HTTP["Plain HTTP client"]
         direction TB
         Man["Manning<br/>CAS login + HTML fragment parse"]
-        Hum["Humble Bundle<br/>JSON API + session cookie"]
+        Hum["Humble Bundle<br/>Next.js flight payloads + session cookie"]
         Lean["Leanpub<br/>browser cookie + SSR scrape (Remix)"]
     end
     subgraph Browser["Headless browser (Rod + Chromium)"]
@@ -462,14 +463,26 @@ sequenceDiagram
   `<input id="linkDeDownload" value="signed-S3-url">` — `resolveS3URL()` extracts
   that URL before downloading.
 
-### 7.4 Humble Bundle — JSON API
+### 7.4 Humble Bundle — Next.js flight payloads
 
-- No browser: uses `GET api/v1/order/{key}` with the `_simpleauth_sess` cookie
-  copied from the browser (scripted login is blocked by Humble's anti-bot stack).
-- Filters `subproducts[].downloads[]` where `platform == "ebook"`, then
-  `download_struct[].url.web`.
-- A `401` from the API → a clear message telling the user to refresh the cookie.
-- `book.ID` encodes `orderKey:machineName` to find the right order again in
+Humble removed its JSON API in November 2026 (see ADR-0006).
+
+- No browser: every request carries the `ory_session_…=value` cookie copied
+  from the browser, verbatim (scripted login is blocked by Humble's anti-bot
+  stack).
+- `GET /home/library` with `RSC: 1` → flight payload → `bundleItems[].id`
+  (one per Purchase). No order keys.
+- `GET /home/library/<id>` → `self.__next_f.push(...)` chunks → flight rows →
+  `userLibraryItem.entitlements.downloads[]`; keeps `download_drm_free`
+  entries whose files sit under the `ebook` key (`flight.go`).
+- Paths are relative; `signing.go` gets signed CDN URLs from the page, then
+  `/home/library/content/<product>`, then the `getSignedUrlsForEntitlements`
+  server action (its per-deploy hash is found in the JS chunks once per run).
+  The CDN download sends no cookie; a failed download drops the cached link so
+  the retry re-signs.
+- Expired session = guest payload (no `bundleItems`) or a redirect to the
+  login host, never a 401 → a clear message telling the user to refresh it.
+- `book.ID` encodes `purchaseID:productID` to find the product again in
   `Download()`.
 
 ### 7.5 Leanpub — HTTP + SSR scrape
@@ -526,7 +539,6 @@ flowchart LR
     end
     subgraph NonSensitive["→ credentials.toml (0600)"]
         N1["emails"]
-        N2["humble_bundle.order_keys"]
     end
 ```
 
@@ -654,7 +666,7 @@ be chained: `grimoire doctor && grimoire sync`.
 flowchart TD
     subgraph Config["~/.config/grimoire/  (or the OS equivalent)"]
         cfg["config.toml<br/>(formats, library_dir, delay,<br/>edition_detection, update_policy, notifications)"]
-        cred["credentials.toml (0600)<br/>(emails, order_keys)"]
+        cred["credentials.toml (0600)<br/>(emails)"]
         rprog["reader-progress.json (0600)<br/>(reading position, opened/updated timestamps)"]
         rcov["reader-covers/<br/>(cached EPUB cover images)"]
     end
