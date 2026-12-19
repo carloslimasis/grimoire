@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -57,7 +58,7 @@ func TestSettingsDefaultWhenNothingSaved(t *testing.T) {
 	ts := httptest.NewServer(srv.Handler())
 	defer ts.Close()
 
-	if got := getSettings(t, ts.URL); got != DefaultSettings() {
+	if got := getSettings(t, ts.URL); !reflect.DeepEqual(got, DefaultSettings()) {
 		t.Errorf("got %+v, want the defaults", got)
 	}
 }
@@ -110,7 +111,7 @@ func TestPutSettingsRejectsInvalid(t *testing.T) {
 			}
 		})
 	}
-	if got := getSettings(t, ts.URL); got != DefaultSettings() {
+	if got := getSettings(t, ts.URL); !reflect.DeepEqual(got, DefaultSettings()) {
 		t.Errorf("rejected PUTs changed the settings to %+v", got)
 	}
 }
@@ -125,7 +126,7 @@ func TestLoadSettingsFallsBackToDefaults(t *testing.T) {
 			dir := t.TempDir()
 			mustWriteFile(t, filepath.Join(dir, settingsFileName), content)
 			got, err := loadSettings(dir)
-			if err != nil || got != DefaultSettings() {
+			if err != nil || !reflect.DeepEqual(got, DefaultSettings()) {
 				t.Errorf("got %+v, %v; want defaults and no error", got, err)
 			}
 		})
@@ -141,7 +142,7 @@ func TestLoadSettingsKeepsDefaultsForMissingFields(t *testing.T) {
 	}
 	want := DefaultSettings()
 	want.Typography.FontSize = 120
-	if got != want {
+	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v, want defaults with font_size 120", got)
 	}
 }
@@ -157,5 +158,109 @@ func TestSaveSettingsWritesPrivateFile(t *testing.T) {
 	}
 	if info.Mode().Perm()&0o077 != 0 {
 		t.Errorf("mode = %v, want no group/other access", info.Mode().Perm())
+	}
+}
+
+func putPDFView(t *testing.T, url, id, body string) int {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPut, url+"/api/settings/pdf/"+id, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("PUT pdf view: %v", err)
+	}
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+func newPDFTestServer(t *testing.T) (ts *httptest.Server, libraryDir, configDir string) {
+	t.Helper()
+	libraryDir, configDir = t.TempDir(), t.TempDir()
+	mustWriteFile(t, filepath.Join(libraryDir, "leanpub", "Ledger.pdf"), "pdf-bytes")
+	mustWriteFile(t, filepath.Join(libraryDir, "manning", "Real_Book.epub"), "epub-bytes")
+	srv, err := NewServer(libraryDir, configDir)
+	if err != nil {
+		t.Fatalf("NewServer: %v", err)
+	}
+	ts = httptest.NewServer(srv.Handler())
+	t.Cleanup(ts.Close)
+	return ts, libraryDir, configDir
+}
+
+func TestPDFViewIsSavedPerBookAndSurvivesTypographyChanges(t *testing.T) {
+	ts, libraryDir, configDir := newPDFTestServer(t)
+
+	if code := putPDFView(t, ts.URL, "leanpub/Ledger.pdf", `{"fit":"custom","scale":1.5,"layout":"scroll"}`); code != http.StatusNoContent {
+		t.Fatalf("PUT pdf view status = %d, want 204", code)
+	}
+	// Changing the typography afterwards must not drop it.
+	if code := putSettings(t, ts.URL, settingsJSON(t, func(ty *Typography) { ty.FontSize = 120 })); code != http.StatusNoContent {
+		t.Fatalf("PUT settings status = %d, want 204", code)
+	}
+
+	srv2, err := NewServer(libraryDir, configDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts2 := httptest.NewServer(srv2.Handler())
+	defer ts2.Close()
+	got := getSettings(t, ts2.URL)
+	want := PDFView{Fit: "custom", Scale: 1.5, Layout: "scroll"}
+	if got.PDF["leanpub/Ledger.pdf"] != want || got.Typography.FontSize != 120 {
+		t.Errorf("after restart got %+v, want the PDF view and font size 120", got)
+	}
+}
+
+func TestPutPDFViewRejects(t *testing.T) {
+	ts, _, _ := newPDFTestServer(t)
+	cases := []struct {
+		name, id, body string
+		want           int
+	}{
+		{"unknown book", "leanpub/Nope.pdf", `{"fit":"width","scale":1,"layout":"paged"}`, http.StatusNotFound},
+		{"not a PDF", "manning/Real_Book.epub", `{"fit":"width","scale":1,"layout":"paged"}`, http.StatusNotFound},
+		{"unknown fit", "leanpub/Ledger.pdf", `{"fit":"stretch","scale":1,"layout":"paged"}`, http.StatusBadRequest},
+		{"scale too big", "leanpub/Ledger.pdf", `{"fit":"custom","scale":40,"layout":"paged"}`, http.StatusBadRequest},
+		{"unknown layout", "leanpub/Ledger.pdf", `{"fit":"page","scale":1,"layout":"spiral"}`, http.StatusBadRequest},
+		{"unknown field", "leanpub/Ledger.pdf", `{"fit":"page","scale":1,"layout":"paged","x":1}`, http.StatusBadRequest},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			if code := putPDFView(t, ts.URL, c.id, c.body); code != c.want {
+				t.Errorf("status = %d, want %d", code, c.want)
+			}
+		})
+	}
+}
+
+func TestPutSettingsDoesNotAcceptPDFViews(t *testing.T) {
+	ts, _, _ := newPDFTestServer(t)
+	body := strings.TrimSuffix(settingsJSON(t, func(*Typography) {}), "}") +
+		`,"pdf":{"leanpub/Ledger.pdf":{"fit":"page","scale":1,"layout":"paged"}}}`
+	if code := putSettings(t, ts.URL, body); code != http.StatusBadRequest {
+		t.Errorf("status = %d, want 400 (PDF views have their own route)", code)
+	}
+}
+
+func TestLoadSettingsDropsOnlyInvalidPDFViews(t *testing.T) {
+	dir := t.TempDir()
+	mustWriteFile(t, filepath.Join(dir, settingsFileName), `{
+  "typography": {"font_size": 110},
+  "pdf": {
+    "a/good.pdf": {"fit": "page", "scale": 1, "layout": "scroll"},
+    "a/bad.pdf": {"fit": "stretch", "scale": 1, "layout": "paged"}
+  }
+}`)
+	got, err := loadSettings(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := got.PDF["a/bad.pdf"]; ok {
+		t.Error("kept an invalid PDF view")
+	}
+	if got.PDF["a/good.pdf"].Layout != "scroll" || got.Typography.FontSize != 110 {
+		t.Errorf("got %+v, want the valid view and the typography kept", got)
 	}
 }

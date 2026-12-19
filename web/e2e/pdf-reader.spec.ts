@@ -18,6 +18,11 @@ test.describe("PDF reader", () => {
   test.beforeEach(async ({ request }) => {
     const res = await request.put(`/api/books/progress/${PDF_ID}`, { data: { location: "1" } });
     expect(res.ok()).toBeTruthy();
+    // The view (zoom, fit, layout) is saved per book, on the same server.
+    const view = await request.put(`/api/settings/pdf/${PDF_ID}`, {
+      data: { fit: "width", scale: 1, layout: "paged" },
+    });
+    expect(view.ok()).toBeTruthy();
   });
 
   test("renders the first page and reports the page count", async ({ page }) => {
@@ -76,5 +81,68 @@ test.describe("PDF reader", () => {
     await page.getByRole("button", { name: "Next page" }).click();
     await expect(page.getByText("Page 2 / 2")).toBeVisible();
     expect(violations).toEqual([]);
+  });
+
+  test("the outline lists the bookmarks and jumps to them", async ({ page }) => {
+    await openPdf(page);
+    await expect(page.getByText("Page 1 / 2")).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Table of contents" }).click();
+    const toc = page.getByRole("navigation", { name: "Table of contents" });
+    await expect(toc.getByRole("button", { name: "Chapter One" })).toHaveAttribute(
+      "aria-current",
+      "location",
+    );
+    await toc.getByRole("button", { name: "Chapter Two" }).click();
+    await expect(page.getByText("Page 2 / 2")).toBeVisible();
+  });
+
+  test("zoom changes the page size and is remembered for this book", async ({ page }) => {
+    await openPdf(page);
+    const canvas = page.locator(".react-pdf__Page canvas").first();
+    await expect(canvas).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Fit page" }).click();
+    const fitPage = await page.locator("output[aria-label='Zoom']").textContent();
+    const before = (await canvas.boundingBox())?.width ?? 0;
+
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    await expect.poll(async () => (await canvas.boundingBox())?.width ?? 0).toBeGreaterThan(before);
+    const zoomed = await page.locator("output[aria-label='Zoom']").textContent();
+    expect(zoomed).not.toBe(fitPage);
+
+    // Saved a moment later; the next visit opens at the same zoom.
+    await page.waitForTimeout(800);
+    await page.reload();
+    await expect(page.locator("output[aria-label='Zoom']")).toHaveText(zoomed ?? "", {
+      timeout: 15_000,
+    });
+  });
+
+  test("the + key zooms in", async ({ page }) => {
+    await openPdf(page);
+    await expect(page.locator(".react-pdf__Page canvas").first()).toBeVisible({ timeout: 15_000 });
+    const before = await page.locator("output[aria-label='Zoom']").textContent();
+    await page.keyboard.press("+");
+    await expect(page.locator("output[aria-label='Zoom']")).not.toHaveText(before ?? "");
+  });
+
+  test("continuous layout scrolls through every page", async ({ page }) => {
+    await openPdf(page);
+    await expect(page.getByText("Page 1 / 2")).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("button", { name: "Continuous" }).click();
+    await expect(page.locator("[data-page]")).toHaveCount(2);
+    await expect(page.getByRole("button", { name: "Next page" })).toHaveCount(0);
+
+    await page.getByTestId("pdf-area").evaluate((el) => el.scrollTo(0, el.scrollHeight));
+    await expect(page.getByText("Page 2 / 2")).toBeVisible();
+  });
+
+  test("search marks the matches on the page", async ({ page }) => {
+    await openPdf(page);
+    await expect(page.getByText("Page 1 / 2")).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("searchbox", { name: "Search in book" }).fill("floorboard");
+    await page.getByRole("button", { name: "Search" }).click();
+    await expect(page.locator(".react-pdf__Page__textContent mark").first()).toHaveText(
+      /floorboard/i,
+    );
   });
 });

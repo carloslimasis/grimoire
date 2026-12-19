@@ -1,19 +1,40 @@
 import "../lib/mapPolyfill"; // must run before any pdf.js code — see that file
 import type { PDFDocumentProxy } from "pdfjs-dist";
 import pdfWorkerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
 import { useNavigate, useParams } from "react-router-dom";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
-import { fileURL, getBook, markOpened } from "../api/client";
+import { fileURL, getBook, getSettings, markOpened, savePdfView } from "../api/client";
 import InBookSearch, { type InBookSearchResult } from "../components/InBookSearch";
-import { ChevronLeftIcon, ChevronRightIcon, MoonIcon, SunIcon } from "../components/icons";
+import {
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  ExpandIcon,
+  ListIcon,
+  MoonIcon,
+  ShrinkIcon,
+  SunIcon,
+} from "../components/icons";
+import ShortcutsDialog from "../components/ShortcutsDialog";
+import TocPanel from "../components/TocPanel";
 import { useDarkMode } from "../hooks/useDarkMode";
-import { useKeyboardNav } from "../hooks/useKeyboardNav";
+import { useImmersive } from "../hooks/useImmersive";
 import { useProgressSaver } from "../hooks/useProgressSaver";
 import { useSwipe } from "../hooks/useSwipe";
 import { searchPdf } from "../lib/pdfSearch";
+import {
+  currentOutlineHref,
+  DEFAULT_PDF_VIEW,
+  highlightMatches,
+  type OutlineItem,
+  resolveOutline,
+  scaleFor,
+  stepZoom,
+} from "../lib/pdfView";
+import { actionForKey, type ReaderAction } from "../lib/readerKeys";
+import type { PDFView } from "../types";
 
 // Must be set in this same module, before any <Document> renders — react-pdf
 // requires it (module-execution-order footgun documented in its own README:
@@ -40,6 +61,69 @@ const DOCUMENT_OPTIONS = {
   standardFontDataUrl: "/standard_fonts/",
 };
 
+const VIEW_SAVE_DEBOUNCE_MS = 400;
+/** In continuous scroll, pages this far from the current one aren't drawn. */
+const SCROLL_RENDER_RADIUS = 2;
+
+const iconButton =
+  "flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full border border-parchment-200 bg-white text-ink-700 transition hover:bg-parchment-200/60 dark:border-midnight-600 dark:bg-midnight-700 dark:text-parchment-dark-300 dark:hover:bg-midnight-800";
+const toolButton =
+  "rounded-md px-2 py-1 text-[12px] text-ink-700 transition hover:bg-parchment-200/70 disabled:opacity-40 aria-pressed:bg-parchment-200 aria-pressed:font-semibold aria-pressed:text-ink-900 dark:text-parchment-dark-300 dark:hover:bg-midnight-800 dark:aria-pressed:bg-midnight-600 dark:aria-pressed:text-parchment-dark-100";
+const pageTurnButton =
+  "absolute top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-parchment-200 bg-white/90 text-ink-500 shadow-sm backdrop-blur transition hover:border-arcane-500 hover:bg-arcane-500 hover:text-parchment-100 disabled:pointer-events-none disabled:opacity-30 dark:border-midnight-600 dark:bg-midnight-700/90 dark:text-parchment-dark-500 dark:hover:border-arcane-300 dark:hover:bg-arcane-300 dark:hover:text-midnight-900";
+
+type TextRenderer = (layer: { str: string }) => string;
+
+// One page of the continuous-scroll layout: a box the page's size whether or
+// not the page is drawn, so the scrollbar is right from the start and only
+// pages near the reader cost anything.
+function ScrollPage({
+  pageNumber,
+  scale,
+  baseSize,
+  render,
+  textRenderer,
+  root,
+  onRatio,
+  slotRefs,
+}: {
+  pageNumber: number;
+  scale: number;
+  baseSize: { width: number; height: number };
+  render: boolean;
+  textRenderer: TextRenderer | undefined;
+  root: RefObject<HTMLDivElement | null>;
+  onRatio: (page: number, ratio: number) => void;
+  slotRefs: RefObject<Map<number, HTMLDivElement>>;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    slotRefs.current.set(pageNumber, el);
+    const observer = new IntersectionObserver(
+      ([entry]) => onRatio(pageNumber, entry.isIntersecting ? entry.intersectionRatio : 0),
+      { root: root.current, threshold: [0, 0.1, 0.25, 0.5, 0.75, 1] },
+    );
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      slotRefs.current.delete(pageNumber);
+    };
+  }, [pageNumber, root, onRatio, slotRefs]);
+
+  return (
+    <div
+      ref={ref}
+      data-page={pageNumber}
+      className="mx-auto mb-6 bg-white shadow-[0_20px_40px_-20px_rgba(36,28,20,.35)] dark:shadow-[0_20px_40px_-20px_rgba(0,0,0,.6)]"
+      style={{ width: baseSize.width * scale, minHeight: baseSize.height * scale }}
+    >
+      {render && <Page pageNumber={pageNumber} scale={scale} customTextRenderer={textRenderer} />}
+    </div>
+  );
+}
+
 export default function PdfReaderPage() {
   const { platform = "", filename = "" } = useParams();
   const id = `${platform}/${decodeURIComponent(filename)}`;
@@ -52,28 +136,47 @@ export default function PdfReaderPage() {
   // The page saved last time, fixed once loaded (the progress saver's anchor).
   const [savedPage, setSavedPage] = useState<string | null>(null);
   const [numPages, setNumPages] = useState<number | null>(null);
+  const [baseSize, setBaseSize] = useState<{ width: number; height: number } | null>(null);
+  const [area, setArea] = useState({ width: 0, height: 0 });
+  const [view, setView] = useState<PDFView>(DEFAULT_PDF_VIEW);
+  const [outline, setOutline] = useState<OutlineItem[]>([]);
   const [searchResults, setSearchResults] = useState<InBookSearchResult[]>([]);
   const [searching, setSearching] = useState(false);
+  const [query, setQuery] = useState("");
+  const [tocOpen, setTocOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  // A page to bring into view in the scroll layout (navigation, not the
+  // reader's own scrolling). The nonce repeats a request for the same page.
+  const [scrollRequest, setScrollRequest] = useState<{ page: number; nonce: number } | null>(null);
 
+  const rootRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const areaRef = useRef<HTMLDivElement>(null);
   const docRef = useRef<PDFDocumentProxy | null>(null);
+  const slotRefs = useRef(new Map<number, HTMLDivElement>());
+  const ratios = useRef(new Map<number, number>());
+  const { immersive, controlsVisible, toggle: toggleImmersive, poke } = useImmersive(rootRef);
 
-  // Load the book's title and any saved page before rendering the PDF, so
-  // it opens directly at the right page instead of flashing page 1.
+  // Load the title, saved page and this PDF's view before rendering it, so it
+  // opens directly at the right page and size instead of flashing page 1.
   useEffect(() => {
     let cancelled = false;
-    getBook(id)
-      .then((book) => {
-        if (cancelled) return;
-        setTitle(book.title);
-        const saved = Number(book.progress?.location);
+    Promise.allSettled([getBook(id), getSettings()]).then(([book, settings]) => {
+      if (cancelled) return;
+      if (book.status === "fulfilled") {
+        setTitle(book.value.title);
+        const saved = Number(book.value.progress?.location);
         if (Number.isFinite(saved) && saved >= 1) {
           setPageNumber(saved);
           setSavedPage(String(saved));
         }
-      })
-      .finally(() => {
-        if (!cancelled) setReady(true);
-      });
+      }
+      if (settings.status === "fulfilled") {
+        const saved = settings.value.pdf?.[id];
+        if (saved) setView(saved);
+      }
+      setReady(true);
+    });
     markOpened(id).catch(() => {
       // Best-effort — losing "recently opened" for one visit isn't worth
       // surfacing to the reader.
@@ -82,6 +185,46 @@ export default function PdfReaderPage() {
       cancelled = true;
     };
   }, [id]);
+
+  // The reading area's size drives "fit width" and "fit page".
+  useEffect(() => {
+    const el = areaRef.current;
+    if (!el) return;
+    const observer = new ResizeObserver(([entry]) => {
+      setArea({ width: entry.contentRect.width, height: entry.contentRect.height });
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  // Saves the view a moment after the reader settles on it, and on leaving.
+  const pendingView = useRef<PDFView | null>(null);
+  const viewTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const flushView = useCallback(() => {
+    clearTimeout(viewTimer.current);
+    const next = pendingView.current;
+    pendingView.current = null;
+    if (next) savePdfView(id, next).catch(() => {});
+  }, [id]);
+  useEffect(() => flushView, [flushView]);
+  const changeView = useCallback(
+    (patch: Partial<PDFView>) => {
+      setView((current) => {
+        const next = { ...current, ...patch };
+        pendingView.current = next;
+        return next;
+      });
+      clearTimeout(viewTimer.current);
+      viewTimer.current = setTimeout(flushView, VIEW_SAVE_DEBOUNCE_MS);
+    },
+    [flushView],
+  );
+
+  const scale = baseSize && area.width > 0 ? scaleFor(view, baseSize, area) : 1;
+  const zoomBy = useCallback(
+    (direction: 1 | -1) => changeView({ fit: "custom", scale: stepZoom(scale, direction) }),
+    [changeView, scale],
+  );
 
   // Reported on every page change, driven by pageNumber itself rather than
   // from inside the setPageNumber updater (an updater with side effects is
@@ -99,38 +242,140 @@ export default function PdfReaderPage() {
   const goToPage = useCallback(
     (updater: (current: number) => number) => {
       setPageNumber((current) => {
-        const upperBound = numPages ?? Infinity;
-        return Math.min(Math.max(updater(current), 1), upperBound);
+        const next = Math.min(Math.max(updater(current), 1), numPages ?? Infinity);
+        setScrollRequest({ page: next, nonce: Date.now() });
+        return next;
       });
     },
     [numPages],
   );
 
-  useKeyboardNav({
-    onPrev: () => goToPage((p) => p - 1),
-    onNext: () => goToPage((p) => p + 1),
-  });
+  // Continuous scroll: navigation scrolls the page into view...
+  useEffect(() => {
+    if (view.layout !== "scroll" || !scrollRequest) return;
+    slotRefs.current.get(scrollRequest.page)?.scrollIntoView({ block: "start" });
+  }, [scrollRequest, view.layout]);
+  // ...and reading moves the current page to whichever shows the most.
+  const onRatio = useCallback((page: number, ratio: number) => {
+    ratios.current.set(page, ratio);
+    let best = page;
+    let bestRatio = -1;
+    for (const [p, r] of ratios.current) {
+      if (r > bestRatio || (r === bestRatio && p < best)) {
+        best = p;
+        bestRatio = r;
+      }
+    }
+    if (bestRatio > 0) setPageNumber(best);
+  }, []);
+  // Switching to scroll (or opening in it) starts at the current page.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: only on layout or document change
+  useEffect(() => {
+    if (view.layout === "scroll" && numPages) setScrollRequest({ page: pageNumber, nonce: 0 });
+  }, [view.layout, numPages]);
+
+  const runAction = useCallback(
+    (action: ReaderAction) => {
+      switch (action) {
+        case "prev":
+          goToPage((p) => p - 1);
+          break;
+        case "next":
+          goToPage((p) => p + 1);
+          break;
+        case "toc":
+          setTocOpen((open) => !open);
+          break;
+        case "search":
+          headerRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+          break;
+        case "fullscreen":
+          toggleImmersive();
+          break;
+        case "shortcuts":
+          setShortcutsOpen((open) => !open);
+          break;
+        case "zoomIn":
+          zoomBy(1);
+          break;
+        case "zoomOut":
+          zoomBy(-1);
+          break;
+        case "zoomReset":
+          changeView({ fit: "width" });
+          break;
+        case "settings":
+          break; // no settings panel for PDFs
+      }
+    },
+    [goToPage, toggleImmersive, zoomBy, changeView],
+  );
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const action = actionForKey(e);
+      if (!action) return;
+      // In continuous scroll, Space and Page Up/Down scroll the way they do
+      // everywhere else; the arrows still jump a page.
+      if (view.layout === "scroll" && [" ", "PageUp", "PageDown"].includes(e.key)) return;
+      e.preventDefault();
+      runAction(action);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [runAction, view.layout]);
+
+  // Esc leaves immersive mode when there's no panel for it to close.
+  useEffect(() => {
+    if (!immersive) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !tocOpen && !shortcutsOpen) toggleImmersive();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [immersive, tocOpen, shortcutsOpen, toggleImmersive]);
+
   const swipeHandlers = useSwipe({
     onSwipeLeft: () => goToPage((p) => p + 1),
     onSwipeRight: () => goToPage((p) => p - 1),
   });
 
-  const handleSearch = useCallback(async (query: string) => {
+  const handleSearch = useCallback(async (q: string) => {
     if (!docRef.current) return;
+    setQuery(q);
     setSearching(true);
     try {
-      const matches = await searchPdf(docRef.current, query);
+      const matches = await searchPdf(docRef.current, q);
       setSearchResults(matches.map((m) => ({ target: String(m.pageNumber), excerpt: m.excerpt })));
     } finally {
       setSearching(false);
     }
   }, []);
+  // Matches are marked in the page's text layer while a search is active.
+  const textRenderer = useMemo<TextRenderer | undefined>(
+    () => (query.trim() ? ({ str }) => highlightMatches(str, query) : undefined),
+    [query],
+  );
+
+  const closeToc = useCallback(() => setTocOpen(false), []);
+  const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
 
   const progressPct = numPages ? Math.round((pageNumber / numPages) * 100) : null;
+  const hidden = immersive && !controlsVisible;
+  const chrome = immersive ? "absolute inset-x-0 z-20 transition duration-300" : "relative";
+  const paged = view.layout === "paged";
 
   return (
-    <div className="flex h-screen flex-col bg-[#fbf6ea] dark:bg-[#16110c]">
-      <header className="flex items-center gap-4 border-b border-parchment-200 bg-white px-6 py-3 dark:border-midnight-600 dark:bg-midnight-700">
+    <div
+      ref={rootRef}
+      onPointerMove={poke}
+      className={`relative flex h-screen flex-col bg-[#ece6da] dark:bg-[#0f0b08] ${hidden ? "cursor-none" : ""}`}
+    >
+      <header
+        ref={headerRef}
+        className={`${chrome} top-0 flex items-center gap-4 border-b border-parchment-200 bg-white px-6 py-3 dark:border-midnight-600 dark:bg-midnight-700 ${
+          hidden ? "pointer-events-none -translate-y-full opacity-0" : ""
+        }`}
+      >
         <button
           type="button"
           onClick={() => navigate("/")}
@@ -146,10 +391,20 @@ export default function PdfReaderPage() {
           {title}
         </h1>
         {numPages !== null && (
-          <span className="text-xs text-ink-500 dark:text-parchment-dark-500">
+          <span className="text-xs tabular-nums text-ink-500 dark:text-parchment-dark-500">
             Page {pageNumber} / {numPages}
           </span>
         )}
+        <button
+          type="button"
+          onClick={() => setTocOpen((open) => !open)}
+          aria-label="Table of contents"
+          aria-expanded={tocOpen}
+          title="Table of contents (T)"
+          className={iconButton}
+        >
+          <ListIcon className="h-[15px] w-[15px]" />
+        </button>
         <InBookSearch
           onSearch={handleSearch}
           results={searchResults}
@@ -160,7 +415,7 @@ export default function PdfReaderPage() {
           type="button"
           onClick={toggleTheme}
           aria-label="Toggle dark mode"
-          className="flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full border border-parchment-200 bg-white text-ink-700 transition hover:bg-parchment-200/60 dark:border-midnight-600 dark:bg-midnight-700 dark:text-parchment-dark-300 dark:hover:bg-midnight-800"
+          className={iconButton}
         >
           {theme === "dark" ? (
             <SunIcon className="h-[15px] w-[15px]" />
@@ -168,69 +423,224 @@ export default function PdfReaderPage() {
             <MoonIcon className="h-[15px] w-[15px]" />
           )}
         </button>
+        <button
+          type="button"
+          onClick={toggleImmersive}
+          aria-label={immersive ? "Exit full screen" : "Full screen"}
+          aria-pressed={immersive}
+          title="Full screen (F)"
+          className={iconButton}
+        >
+          {immersive ? (
+            <ShrinkIcon className="h-[15px] w-[15px]" />
+          ) : (
+            <ExpandIcon className="h-[15px] w-[15px]" />
+          )}
+        </button>
       </header>
 
-      <div
-        {...swipeHandlers}
-        className="relative flex flex-1 items-center justify-center overflow-auto bg-[#fbf6ea] py-8 dark:bg-[#16110c]"
-      >
-        {ready && (
-          <Document
-            file={fileURL(id)}
-            options={DOCUMENT_OPTIONS}
-            onLoadSuccess={(doc) => {
-              docRef.current = doc;
-              setNumPages(doc.numPages);
-            }}
-            loading={
-              <p className="font-display text-sm italic text-ink-500 dark:text-parchment-dark-500">
-                Loading PDF…
-              </p>
-            }
-            error={
-              <p className="text-sm text-red-600 dark:text-red-400">Couldn't load this PDF.</p>
-            }
-            className="shadow-[0_20px_40px_-20px_rgba(36,28,20,.35)] dark:shadow-[0_20px_40px_-20px_rgba(0,0,0,.6)]"
-          >
-            <Page pageNumber={pageNumber} />
-          </Document>
-        )}
+      <div className="relative flex-1 overflow-hidden">
+        <div
+          ref={areaRef}
+          {...(paged ? swipeHandlers : {})}
+          data-testid="pdf-area"
+          className={`absolute inset-0 overflow-auto py-6 ${paged ? "flex" : ""}`}
+        >
+          {ready && (
+            <Document
+              file={fileURL(id)}
+              options={DOCUMENT_OPTIONS}
+              onLoadSuccess={(doc) => {
+                docRef.current = doc;
+                setNumPages(doc.numPages);
+                void doc.getPage(1).then((first) => {
+                  const { width, height } = first.getViewport({ scale: 1 });
+                  setBaseSize({ width, height });
+                });
+                void resolveOutline(doc).then(setOutline);
+              }}
+              loading={
+                <p className="m-auto font-display text-sm italic text-ink-500 dark:text-parchment-dark-500">
+                  Loading PDF…
+                </p>
+              }
+              error={
+                <div role="alert" className="m-auto flex flex-col items-center gap-2 text-center">
+                  <p className="text-[15px] font-medium text-ink-900 dark:text-parchment-dark-100">
+                    This PDF couldn't be opened.
+                  </p>
+                  <p className="max-w-sm text-[13px] text-ink-500 dark:text-parchment-dark-500">
+                    The file may be damaged or password-protected. Try another format of this book
+                    from the Shelf.
+                  </p>
+                </div>
+              }
+              className={paged ? "m-auto" : ""}
+            >
+              {baseSize &&
+                (paged ? (
+                  <div className="shadow-[0_20px_40px_-20px_rgba(36,28,20,.35)] dark:shadow-[0_20px_40px_-20px_rgba(0,0,0,.6)]">
+                    <Page pageNumber={pageNumber} scale={scale} customTextRenderer={textRenderer} />
+                  </div>
+                ) : (
+                  Array.from({ length: numPages ?? 0 }, (_, i) => i + 1).map((n) => (
+                    <ScrollPage
+                      key={n}
+                      pageNumber={n}
+                      scale={scale}
+                      baseSize={baseSize}
+                      render={Math.abs(n - pageNumber) <= SCROLL_RENDER_RADIUS}
+                      textRenderer={textRenderer}
+                      root={areaRef}
+                      onRatio={onRatio}
+                      slotRefs={slotRefs}
+                    />
+                  ))
+                ))}
+            </Document>
+          )}
+        </div>
 
-        <button
-          type="button"
-          aria-label="Previous page"
-          onClick={() => goToPage((p) => p - 1)}
-          disabled={pageNumber <= 1}
-          className="absolute left-4 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-parchment-200 bg-white/90 text-ink-500 shadow-sm backdrop-blur transition hover:border-arcane-500 hover:bg-arcane-500 hover:text-parchment-100 disabled:pointer-events-none disabled:opacity-30 dark:border-midnight-600 dark:bg-midnight-700/90 dark:text-parchment-dark-500 dark:hover:border-arcane-300 dark:hover:bg-arcane-300 dark:hover:text-midnight-900"
-        >
-          <ChevronLeftIcon className="h-5 w-5" />
-        </button>
-        <button
-          type="button"
-          aria-label="Next page"
-          onClick={() => goToPage((p) => p + 1)}
-          disabled={numPages !== null && pageNumber >= numPages}
-          className="absolute right-4 top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-parchment-200 bg-white/90 text-ink-500 shadow-sm backdrop-blur transition hover:border-arcane-500 hover:bg-arcane-500 hover:text-parchment-100 disabled:pointer-events-none disabled:opacity-30 dark:border-midnight-600 dark:bg-midnight-700/90 dark:text-parchment-dark-500 dark:hover:border-arcane-300 dark:hover:bg-arcane-300 dark:hover:text-midnight-900"
-        >
-          <ChevronRightIcon className="h-5 w-5" />
-        </button>
+        {tocOpen && (
+          <TocPanel
+            toc={outline}
+            currentHref={currentOutlineHref(outline, pageNumber)}
+            onSelect={(href) => {
+              goToPage(() => Number(href));
+              setTocOpen(false);
+            }}
+            onClose={closeToc}
+          />
+        )}
+        {shortcutsOpen && <ShortcutsDialog onClose={closeShortcuts} />}
+
+        {paged && (
+          <>
+            <button
+              type="button"
+              aria-label="Previous page"
+              onClick={() => goToPage((p) => p - 1)}
+              disabled={pageNumber <= 1}
+              className={`${pageTurnButton} left-4 ${hidden ? "pointer-events-none opacity-0" : ""}`}
+            >
+              <ChevronLeftIcon className="h-5 w-5" />
+            </button>
+            <button
+              type="button"
+              aria-label="Next page"
+              onClick={() => goToPage((p) => p + 1)}
+              disabled={numPages !== null && pageNumber >= numPages}
+              className={`${pageTurnButton} right-4 ${hidden ? "pointer-events-none opacity-0" : ""}`}
+            >
+              <ChevronRightIcon className="h-5 w-5" />
+            </button>
+          </>
+        )}
       </div>
 
-      {progressPct !== null && (
-        <div className="flex flex-none flex-col gap-2 border-t border-parchment-200 bg-white px-6 py-3 dark:border-midnight-600 dark:bg-midnight-700">
-          <div className="flex justify-end">
-            <span className="text-[11px] text-ink-500 dark:text-parchment-dark-500">
-              {progressPct}% · Page {pageNumber} of {numPages}
-            </span>
-          </div>
-          <div className="h-1 overflow-hidden rounded-full bg-parchment-200 dark:bg-midnight-600">
-            <div
-              className="h-full rounded-full bg-arcane-500 dark:bg-arcane-300"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
+      <footer
+        className={`${chrome} bottom-0 flex flex-col border-t border-parchment-200 bg-white dark:border-midnight-600 dark:bg-midnight-700 ${
+          hidden ? "pointer-events-none translate-y-full opacity-0" : ""
+        }`}
+      >
+        <div
+          role="progressbar"
+          aria-label="Progress through the book"
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={progressPct ?? 0}
+          className="h-[3px] w-full bg-parchment-200 dark:bg-midnight-600"
+        >
+          <div
+            className="h-full bg-arcane-500 transition-[width] duration-300 dark:bg-arcane-300"
+            style={{ width: `${progressPct ?? 0}%` }}
+          />
         </div>
-      )}
+        <div className="flex h-10 items-center justify-between gap-4 px-4">
+          <div role="toolbar" aria-label="Page view" className="flex items-center gap-1">
+            <button
+              type="button"
+              aria-label="Zoom out"
+              title="Zoom out (−)"
+              onClick={() => zoomBy(-1)}
+              className={toolButton}
+            >
+              −
+            </button>
+            <output
+              aria-label="Zoom"
+              className="w-12 text-center text-[12px] tabular-nums text-ink-900 dark:text-parchment-dark-100"
+            >
+              {Math.round(scale * 100)}%
+            </output>
+            <button
+              type="button"
+              aria-label="Zoom in"
+              title="Zoom in (+)"
+              onClick={() => zoomBy(1)}
+              className={toolButton}
+            >
+              +
+            </button>
+            <span
+              className="mx-1 h-4 w-px bg-parchment-200 dark:bg-midnight-600"
+              aria-hidden="true"
+            />
+            <button
+              type="button"
+              aria-pressed={view.fit === "width"}
+              onClick={() => changeView({ fit: "width" })}
+              className={toolButton}
+            >
+              Fit width
+            </button>
+            <button
+              type="button"
+              aria-pressed={view.fit === "page"}
+              onClick={() => changeView({ fit: "page" })}
+              className={toolButton}
+            >
+              Fit page
+            </button>
+            <span
+              className="mx-1 h-4 w-px bg-parchment-200 dark:bg-midnight-600"
+              aria-hidden="true"
+            />
+            <button
+              type="button"
+              aria-pressed={paged}
+              onClick={() => changeView({ layout: "paged" })}
+              className={toolButton}
+            >
+              Single page
+            </button>
+            <button
+              type="button"
+              aria-pressed={!paged}
+              onClick={() => changeView({ layout: "scroll" })}
+              className={toolButton}
+            >
+              Continuous
+            </button>
+          </div>
+          <span className="flex items-center gap-3 text-[11.5px] tabular-nums text-ink-500 dark:text-parchment-dark-500">
+            {progressPct !== null && (
+              <span>
+                {progressPct}% · Page {pageNumber} of {numPages}
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setShortcutsOpen(true)}
+              aria-label="Keyboard shortcuts"
+              title="Keyboard shortcuts (?)"
+              className="rounded px-1 font-semibold hover:text-ink-900 dark:hover:text-parchment-dark-100"
+            >
+              ?
+            </button>
+          </span>
+        </div>
+      </footer>
     </div>
   );
 }

@@ -16,10 +16,42 @@ import (
 const settingsFileName = "reader-settings.json"
 
 // Settings is everything the Reader remembers about how the user likes to
-// read. Typography is global — one look for every reflowable book (ROADMAP
-// item 10); per-book PDF view state will live alongside it.
+// read. Typography is global — one look for every reflowable book; a PDF's
+// zoom and layout are per book (ROADMAP item 10), since PDFs differ in page
+// size and design.
 type Settings struct {
 	Typography Typography `json:"typography"`
+	// PDF holds each PDF's own view, keyed by book ID. A PDF without an
+	// entry opens fitted to the window's width, one page at a time.
+	PDF map[string]PDFView `json:"pdf,omitempty"`
+}
+
+// PDFView is how one PDF is shown.
+type PDFView struct {
+	// Fit is "width" or "page" (follow the window), or "custom" (Scale).
+	Fit string `json:"fit"`
+	// Scale is the zoom for Fit "custom", 1 being the PDF's own size.
+	Scale float64 `json:"scale"`
+	// Layout is "paged" (one page at a time) or "scroll" (continuous).
+	Layout string `json:"layout"`
+}
+
+const (
+	minPDFScale = 0.25
+	maxPDFScale = 5.0
+)
+
+func (v PDFView) validate() error {
+	if err := errors.Join(
+		oneOf("fit", v.Fit, "width", "page", "custom"),
+		oneOf("layout", v.Layout, "paged", "scroll"),
+	); err != nil {
+		return err
+	}
+	if v.Fit == "custom" && (v.Scale < minPDFScale || v.Scale > maxPDFScale) {
+		return fmt.Errorf("scale must be %g–%g, got %g", minPDFScale, maxPDFScale, v.Scale)
+	}
+	return nil
 }
 
 // Typography is how reflowable books (EPUB, MOBI, AZW3) are laid out. The
@@ -74,8 +106,7 @@ func oneOf(field, value string, allowed ...string) error {
 	return nil
 }
 
-func (s Settings) validate() error {
-	t := s.Typography
+func (t Typography) validate() error {
 	if err := errors.Join(
 		oneOf("font", t.Font, "publisher", "serif", "sans"),
 		oneOf("margins", t.Margins, "narrow", "normal", "wide"),
@@ -95,9 +126,10 @@ func (s Settings) validate() error {
 }
 
 // loadSettings reads configDir's settings file. A missing file means
-// defaults; so does a file that no longer validates (say, written by a newer
-// version with values this one doesn't know) — preferences are never worth
-// refusing to start over.
+// defaults; so does typography that no longer validates (say, written by a
+// newer version with values this one doesn't know), and a PDF entry that
+// doesn't is dropped on its own — preferences are never worth refusing to
+// start over.
 func loadSettings(configDir string) (Settings, error) {
 	data, err := os.ReadFile(filepath.Join(configDir, settingsFileName))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -108,8 +140,16 @@ func loadSettings(configDir string) (Settings, error) {
 	}
 	// Decoding over the defaults keeps them for any field the file lacks.
 	s := DefaultSettings()
-	if err := json.Unmarshal(data, &s); err != nil || s.validate() != nil {
+	if err := json.Unmarshal(data, &s); err != nil {
 		return DefaultSettings(), nil
+	}
+	if s.Typography.validate() != nil {
+		s.Typography = DefaultSettings().Typography
+	}
+	for id, v := range s.PDF {
+		if v.validate() != nil {
+			delete(s.PDF, id)
+		}
 	}
 	return s, nil
 }

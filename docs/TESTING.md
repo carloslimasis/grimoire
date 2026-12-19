@@ -126,7 +126,8 @@ The frontend has its own test layers, run by its own tools rather than
   (`lib/shelf.test.ts` — grouping files into Books, sorting, accent-folding
   search — `lib/coverPlaceholder.test.ts`, `routes.test.ts`,
   `api/client.test.ts`), hooks (`useDarkMode.test.ts`,
-  `useKeyboardNav.test.ts`, `useSwipe.test.ts`), and component behavior
+  `useSwipe.test.ts`, `useReaderSettings.test.ts`), the key map
+  (`lib/readerKeys.test.ts`), and component behavior
   (`ShelfCard.test.tsx`'s formats, cover fallback and progress;
   `pages/ShelfPage.test.tsx` with a mocked API client;
   `FilterBar`/`SearchBar`). `setupTests.ts` stubs
