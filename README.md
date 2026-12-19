@@ -485,12 +485,35 @@ uses a local build by default.
 The same reader is becoming a native desktop app, **Grimoire Reader**, for
 macOS, Linux and Windows ([ADR-0004](docs/adr/0004-desktop-reader-app.md)).
 It opens in its own window, uses the same `config.toml`/library and reading
-progress as the CLI, and opens no network port. Installers aren't published
-yet; to try it from a checkout (Go, Node and a C toolchain; on Linux also
+progress as the CLI, and opens no network port.
+
+Each [release](https://github.com/carloslimasis/grimoire/releases) attaches
+installers next to the CLI archives (`GrimoireReader-checksums.txt` has their
+SHA-256 sums):
+
+| OS | File | Notes |
+|---|---|---|
+| macOS 13+ (Apple Silicon and Intel) | `GrimoireReader-<version>-macos-universal.dmg` | Drag the app to Applications. |
+| Ubuntu 24.04+ / Debian 13+ | `grimoire-reader_<version>_amd64.deb` | `sudo apt install ./grimoire-reader_*.deb` pulls in GTK 4 and WebKitGTK 6.0. |
+| Fedora 40+ | `grimoire-reader-<version>-1.x86_64.rpm` | `sudo dnf install ./grimoire-reader-*.rpm` |
+| Other Linux | `GrimoireReader-<version>-linux-x86_64.tar.gz` | The binary, a `.desktop` entry and the icon; needs GTK 4 + WebKitGTK 6.0. |
+| Windows 10/11 (x64) | `GrimoireReader-<version>-windows-x86_64-setup.exe` | Installs for your user only (no admin prompt); needs the WebView2 runtime, which Windows 11 includes — setup offers the download if it's missing. |
+
+The builds aren't code-signed yet, so the OS warns on first launch:
+
+- **macOS** says the app "can't be opened" / "Apple could not verify" it.
+  Open it once, then **System Settings → Privacy & Security → Open Anyway**.
+  (Or, after copying it to Applications:
+  `xattr -dr com.apple.quarantine "/Applications/Grimoire Reader.app"`.)
+- **Windows** SmartScreen says it "protected your PC": **More info → Run
+  anyway**.
+
+To build it from a checkout instead (Go, Node and a C toolchain; on Linux also
 `libgtk-4-dev` and `libwebkitgtk-6.0-dev`):
 
 ```sh
 make desktop-run       # builds build/desktop/grimoire-reader and launches it
+make desktop-package   # this OS's installers, into build/desktop/dist/
 ```
 
 ---

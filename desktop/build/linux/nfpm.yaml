@@ -1,0 +1,50 @@
+# nfpm config for the desktop Reader's .deb and .rpm (package.sh linux).
+# ${VERSION} and ${ARCH} come from the environment package.sh sets; the
+# binary is expected at build/desktop/grimoire-reader (paths are relative to
+# the repo root, where package.sh runs nfpm).
+#
+# Dependencies are the runtime halves of the -dev packages CI builds against
+# (GTK 4 + WebKitGTK 6.0). Built on Ubuntu 24.04, so the packages need its
+# glibc or newer: Ubuntu 24.04+, Debian 13+, Fedora 40+.
+name: grimoire-reader
+arch: ${ARCH}
+platform: linux
+version: ${VERSION}
+version_schema: semver
+section: text
+priority: optional
+maintainer: Carlos Lima
+# First line is the package synopsis (apt/dnf list it alone; keep < 80 chars).
+description: |-
+  Desktop ebook reader for the books grimoire syncs
+  Grimoire Reader opens the Local Library that the grimoire CLI downloads
+  (EPUB, MOBI/AZW3 and PDF) in a native window.
+vendor: grimoire
+homepage: https://github.com/carloslimasis/grimoire
+license: MIT
+
+contents:
+  - src: build/desktop/grimoire-reader
+    dst: /usr/bin/grimoire-reader
+    file_info:
+      mode: 0755
+  - src: desktop/build/linux/io.github.carloslimasis.grimoire.Reader.desktop
+    dst: /usr/share/applications/io.github.carloslimasis.grimoire.Reader.desktop
+  - src: desktop/build/appicon.svg
+    dst: /usr/share/icons/hicolor/scalable/apps/io.github.carloslimasis.grimoire.Reader.svg
+  - src: LICENSE
+    dst: /usr/share/doc/grimoire-reader/copyright
+    packager: deb
+  - src: LICENSE
+    dst: /usr/share/licenses/grimoire-reader/LICENSE
+    packager: rpm
+
+overrides:
+  deb:
+    depends:
+      - libgtk-4-1
+      - libwebkitgtk-6.0-4
+  rpm:
+    depends:
+      - gtk4
+      - webkitgtk6.0

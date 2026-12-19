@@ -21,8 +21,8 @@ Scope boundaries that follow from that:
 - The localhost web mode (`grimoire reader`, `docker compose`) is **retired once
   the desktop app reaches feature parity**; until then both ship. The
   `/api/*` handler survives internally as the desktop app's asset server.
-- Distribution is GitHub Releases only (via goreleaser); package managers
-  (Homebrew cask, winget, Flathub) come later.
+- Distribution is GitHub Releases only; package managers (Homebrew cask,
+  winget, Flathub) come later.
 
 ## Considered Options
 
@@ -53,3 +53,15 @@ Scope boundaries that follow from that:
   need cgo or webview libraries; CI builds the app natively per OS.
 - On macOS and Linux the UI runs in WebKit, not Chromium, so the e2e suite
   runs on both engines.
+- goreleaser can't build it: it cross-compiles from one Linux runner, and
+  the app needs cgo against each OS's webview. The release workflow builds
+  the installers on native runners (`desktop/build/package.sh`) and attaches
+  them to the release goreleaser created: a universal `.dmg`; `.deb`, `.rpm`
+  and a `.tar.gz` for Linux (an AppImage was dropped — WebKitGTK spawns
+  helper processes from fixed system paths, which AppImages handle poorly);
+  a per-user NSIS setup `.exe`, cross-built on Linux since Wails is pure Go
+  on Windows. Linux is x86_64 only for now: cgo against WebKitGTK means an
+  arm64 package needs an arm64 runner.
+- Releases ship unsigned (macOS: ad-hoc signature only), so the README
+  documents the Gatekeeper and SmartScreen prompts; Developer ID signing and
+  notarization need a paid Apple account and come later.

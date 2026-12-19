@@ -23,7 +23,15 @@ import (
 	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
-const appName = "Grimoire Reader"
+const (
+	appName = "Grimoire Reader"
+	// appID is the reverse-DNS id the packaged app is known by: the macOS
+	// CFBundleIdentifier (build/darwin/Info.plist) and, on Linux, the GTK
+	// application id — which becomes the Wayland app_id, so it must match the
+	// installed .desktop file's name (build/linux/) for the window to get its
+	// icon and group under the launcher entry.
+	appID = "io.github.carloslimasis.grimoire.Reader"
+)
 
 func main() {
 	if err := run(); err != nil {
@@ -71,6 +79,9 @@ func run() error {
 		},
 		Mac: application.MacOptions{
 			ApplicationShouldTerminateAfterLastWindowClosed: true,
+		},
+		Linux: application.LinuxOptions{
+			ApplicationID: appID,
 		},
 	})
 

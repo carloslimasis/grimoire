@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Grimoire Reader
+GenericName=Ebook Reader
+Comment=Read the books grimoire synced to your Local Library
+Exec=grimoire-reader
+Icon=io.github.carloslimasis.grimoire.Reader
+Terminal=false
+Categories=Office;Viewer;
+Keywords=ebook;epub;pdf;mobi;reader;book;
+StartupWMClass=io.github.carloslimasis.grimoire.Reader

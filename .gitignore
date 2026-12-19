@@ -47,3 +47,4 @@ credentials.toml
 *.bak
 *.bak.*
 
+/desktop/rsrc_*.syso
