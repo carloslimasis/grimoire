@@ -53,9 +53,11 @@ func TestCheckHumbleBundle_notConfigured(t *testing.T) {
 func TestCheckHumbleBundle_oldStyleCookie(t *testing.T) {
 	// A bare value is the pre-Nov-2026 _simpleauth_sess shape: fail without
 	// touching the network, and say what to paste instead.
-	got := checkHumbleBundle(context.Background(), config.HumbleCredentials{SessionCookie: "bare-value"})
-	if got.Status != statusFail || !strings.Contains(got.Message, "ory_session_") {
-		t.Errorf("status=%v msg=%q, want FAIL pointing at ory_session_", got.Status, got.Message)
+	for _, cookie := range []string{"bare-value", "MTc5NzY4abc=", "_simpleauth_sess=x"} {
+		got := checkHumbleBundle(context.Background(), config.HumbleCredentials{SessionCookie: cookie})
+		if got.Status != statusFail || !strings.Contains(got.Message, "ory_session_") {
+			t.Errorf("%q: status=%v msg=%q, want FAIL pointing at ory_session_", cookie, got.Status, got.Message)
+		}
 	}
 }
 

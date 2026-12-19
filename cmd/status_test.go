@@ -46,7 +46,8 @@ func TestHumbleBundleDetail(t *testing.T) {
 	}{
 		{"empty", config.HumbleCredentials{}, "no session cookie"},
 		{"ory cookie", config.HumbleCredentials{SessionCookie: "ory_session_x=v"}, "session cookie present"},
-		{"bare legacy value", config.HumbleCredentials{SessionCookie: "v"}, "old-style session cookie — re-paste the ory_session_… cookie as name=value"},
+		{"bare value", config.HumbleCredentials{SessionCookie: "v"}, "session cookie unusable — re-paste it as ory_session_…=<value> (run `grimoire doctor` for details)"},
+		{"value with base64 padding", config.HumbleCredentials{SessionCookie: "MTc5abc="}, "session cookie unusable — re-paste it as ory_session_…=<value> (run `grimoire doctor` for details)"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

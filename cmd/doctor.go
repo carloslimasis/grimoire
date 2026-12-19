@@ -17,6 +17,7 @@ import (
 
 	"github.com/carloslimasis/grimoire/internal/config"
 	"github.com/carloslimasis/grimoire/internal/platform/casadocodigo"
+	"github.com/carloslimasis/grimoire/internal/platform/humblebundle"
 	"github.com/carloslimasis/grimoire/internal/platform/manning"
 	"github.com/carloslimasis/grimoire/internal/platform/pragprog"
 	"github.com/charmbracelet/lipgloss"
@@ -164,7 +165,8 @@ func checkCasaDoCodigoDeep(c config.CasaDoCodigoCredentials) check {
 
 // hbLibraryURLDoctor is inlined here rather than reused from the humblebundle
 // package because doctor only needs one request (the library listing) and
-// exporting a Ping helper would widen that package's API for one caller. A
+// exporting a Ping helper would widen that package's API for one caller. The
+// cookie's shape check is shared (humblebundle.CheckCookieShape). A
 // var (not a const) so tests can repoint it at an httptest server.
 var hbLibraryURLDoctor = "https://www.humblebundle.com/home/library"
 
@@ -177,11 +179,11 @@ var errHBLogin = errors.New("redirected to login")
 func checkHumbleBundle(ctx context.Context, c config.HumbleCredentials) check {
 	const category = "humble-bundle"
 	expired := check{Category: category, Status: statusFail, Message: "session cookie expired or invalid (refresh: see README → Humble Bundle)"}
-	switch {
-	case c.SessionCookie == "":
+	if c.SessionCookie == "" {
 		return check{Category: category, Status: statusSkip, Message: "not configured"}
-	case !strings.Contains(c.SessionCookie, "="):
-		return check{Category: category, Status: statusFail, Message: "old-style session cookie — since Humble's Nov 2026 redesign, paste the ory_session_… cookie as name=value (see README)"}
+	}
+	if err := humblebundle.CheckCookieShape(c.SessionCookie); err != nil {
+		return check{Category: category, Status: statusFail, Message: err.Error()}
 	}
 
 	client := &http.Client{
