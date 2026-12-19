@@ -38,8 +38,8 @@ Releases are automated ([ADR-0006](adr/0006-automated-releases-with-release-plea
    release.
 2. When you want to ship, merge that PR. It creates the `vX.Y.Z` tag and the
    GitHub Release (body = the changelog section), then calls `release.yml`:
-   `verify` → goreleaser (CLI + reader archives, ghcr.io image) → desktop
-   installers, all uploaded into that release.
+   `verify` → goreleaser (CLI archives) → desktop installers, all uploaded
+   into that release.
 3. To force a version, add `Release-As: X.Y.Z` to a commit body on `main`.
 
 The release PR shows no CI checks. That's expected: it's opened with
@@ -111,29 +111,25 @@ commands (like `status`) must not touch the network; verification commands (like
 
 ---
 
-## Work on the web reader
+## Work on the Reader
 
-The reader is a Go backend (`internal/reader/`) plus a React/Tailwind
-frontend (`web/`), wired together by an optional build tag rather than a
-separate binary — see [ADR-0003](adr/0003-reader-catalog-and-progress-storage.md)
-for the design rationale.
+The Reader is a Go backend (`internal/reader/`), a React/Tailwind frontend
+(`web/`) embedded into it by the `embedweb` build tag, and a desktop shell
+(`desktop/`, Wails v3) that mounts the backend's handler in a native window —
+see [ADR-0003](adr/0003-reader-catalog-and-progress-storage.md) and
+[ADR-0004](adr/0004-desktop-reader-app.md).
 
 ```sh
-make reader-web-install   # npm ci in web/
-make reader-web-build     # builds web/ → web/dist
-make reader                # builds the frontend, then `go build -tags embedweb`
-./grimoire reader          # serves the UI + API at http://127.0.0.1:8080
+make desktop-run          # builds web/, embeds it, opens the desktop app
+make reader-dev           # the same UI + API on http://127.0.0.1:8080, in a browser
 ```
 
-For backend-only iteration (no UI), just `go run . reader` without the
-`embedweb` tag — the API serves fine on its own, useful for `curl`-ing
-endpoints while working on `internal/reader/`. For frontend-only iteration,
-`cd web && npm run dev` runs Vite's dev server proxied to a separately
-running backend.
-
-Docker is the containerized path (`docker compose up` / `make docker-reader-up`)
-and always builds the frontend and embeds it — see `Dockerfile` and
-`docker-compose.yml`.
+`make reader-dev` runs `internal/reader/devserver`, a loopback-only server
+that exists for development and the e2e suite — it isn't released. Use it
+with browser devtools, or for frontend iteration with hot reload:
+`make reader-dev` in one terminal and `cd web && npm run dev` in another
+(Vite proxies `/api` to it). For backend-only work,
+`go run ./internal/reader/devserver` (no `embedweb`) serves just the API.
 
 **Testing/lint/e2e for `web/`** — see
 [`docs/TESTING.md` Pattern 6](TESTING.md#pattern-6--the-frontend-web) for
@@ -146,7 +142,7 @@ npm run typecheck    # tsc --noEmit
 npm run lint         # Biome (lint + format check)
 npm run deadcode      # knip
 npm run e2e:install   # one-time: installs Playwright's Chromium and WebKit
-npm run e2e           # builds fixtures, runs Playwright against a real built binary
+npm run e2e           # builds fixtures, runs Playwright against the built dev server
 ```
 
 Or via the Makefile from the repo root: `make reader-web-audit` runs

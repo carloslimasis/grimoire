@@ -287,11 +287,11 @@ jobs:
       - name: Install Playwright's Chromium and WebKit
         run: cd web && npm run e2e:install
 
-      - name: Build the reader binary (-tags embedweb)
-        run: make reader
+      - name: Build the reader dev server (-tags embedweb)
+        run: make reader-dev-build
 
       - name: E2E tests
-        run: cd web && GRIMOIRE_READER_BIN=${{ github.workspace }}/grimoire-reader npm run e2e
+        run: cd web && GRIMOIRE_READER_BIN=${{ github.workspace }}/build/reader-dev npm run e2e
 
   # The desktop Reader (desktop/, ADR-0004) is its own Go module — Wails needs
   # cgo and per-OS webview libraries — so none of the root-module jobs above
@@ -473,23 +473,6 @@ jobs:
       # lints the shell in `run:` steps here.
       - name: Lint workflows
         run: make workflows
-
-  # Smoke-tests the multi-stage Dockerfile (web/ build -> Go build with the
-  # UI embedded -> distroless runtime) on every PR, catching a broken
-  # frontend build or embed step before it only shows up at release time.
-  # No push, no registry — see docs/adr/0003 and .goreleaser.yaml for the
-  # separate, later decision of whether/how to publish this image.
-  docker-smoke:
-    name: docker-smoke
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          persist-credentials: false # read-only job — don't leave the token in .git/config
-
-      - name: Build reader image
-        run: docker build -t grimoire-reader:ci .
 
   release-check:
     name: release-check

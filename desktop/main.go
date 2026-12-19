@@ -1,8 +1,6 @@
 // Command grimoire-reader is the desktop Reader (ADR-0004): a native window
-// (Wails v3, the OS's own webview) showing the same UI the localhost web mode
-// serves. The webview is fed by internal/reader's HTTP handler through Wails'
-// in-process asset server, so — unlike `grimoire reader` — no TCP port is
-// ever opened.
+// (Wails v3, the OS's own webview) showing the React UI in web/. The webview is fed by internal/reader's HTTP handler through Wails'
+// in-process asset server, so no TCP port is ever opened.
 //
 // It lives in its own Go module so that the CLI module stays cgo-free: Wails
 // needs cgo (WebKit on macOS, GTK4 + WebKitGTK on Linux), and keeping it out
@@ -47,7 +45,7 @@ func run() error {
 	}
 
 	// Same config and progress files as the CLI (ADR-0004). The env override
-	// mirrors `grimoire reader`, for pointing the app at another library.
+	// points the app at another library (development, demos).
 	cfg, err := config.Load()
 	if err != nil {
 		return fmt.Errorf("loading config: %w", err)

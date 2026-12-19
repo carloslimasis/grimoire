@@ -1,12 +1,12 @@
 //go:build embedweb
 
 // Package webdist embeds the built frontend (web/dist, produced by `npm run
-// build`) into the grimoire binary. It only does so when built with
-// "-tags embedweb" (see webdist_stub.go for the default, UI-less build) —
-// see the Makefile's `reader` target and docs/adr/0003 for why: embedding
-// gives `grimoire reader` a working UI natively with zero extra files to
-// misplace, at the cost of requiring web/dist to exist (be built) before
-// `go build -tags embedweb` runs.
+// build`) into the binary that serves it — the desktop app, and the
+// development server. It only does so when built with "-tags embedweb" (see
+// webdist_stub.go for the default, UI-less build, which is what the grimoire
+// CLI compiles): embedding means no extra files to ship or misplace, at the
+// cost of requiring web/dist to exist (be built, `make reader-web-embed`)
+// before `go build -tags embedweb` runs.
 package webdist
 
 import "embed"

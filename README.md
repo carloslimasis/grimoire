@@ -13,7 +13,7 @@ Built with Go and [Charmbracelet](https://github.com/charmbracelet) tools.
 - [Commands](#commands)
 - [Configuration](#configuration)
 - [Local library layout](#local-library-layout)
-- [Web reader](#web-reader)
+- [Reading your books: Grimoire Reader](#reading-your-books-grimoire-reader)
 - [Platform notes](#platform-notes)
 - [Sync behaviour](#sync-behaviour)
 - [Caveats](#caveats)
@@ -427,72 +427,16 @@ cookie = "_session=abc123; csrf=xyz"
 
 ---
 
-## Web reader
+## Reading your books: Grimoire Reader
 
-grimoire can also serve the books it has already downloaded in a small,
-self-contained web UI — no Calibre or other third-party reader needed. It's
-optional and off by default; the CLI/`sync` workflow above works exactly the
-same with or without it.
+**Grimoire Reader** is grimoire's desktop app for reading what `sync`
+downloaded — no Calibre or other third-party reader needed. It runs on
+macOS, Linux and Windows in a native window
+([ADR-0004](docs/adr/0004-desktop-reader-app.md)), reads the same
+`config.toml` and `library_dir` as the CLI, and opens no network port.
+It's optional: the CLI and `sync` work exactly the same without it.
 
-```sh
-docker compose up      # builds and serves at http://127.0.0.1:8080
-```
-
-or natively, if you already have Go and Node:
-
-```sh
-make reader            # builds the frontend once, then `grimoire reader`
-```
-
-Either way, it binds to `127.0.0.1` only, with no authentication — this is a
-deliberate v1 boundary, not an oversight (see
-[ADR-0003](docs/adr/0003-reader-catalog-and-progress-storage.md)). Don't
-expose the port beyond localhost without adding real authentication first.
-
-**What it does:**
-
-- Shows your library as a Shelf: one entry per book with all its formats,
-  the title, author and cover the book itself declares (EPUB, MOBI/AZW3;
-  PDFs get a client-side thumbnail), sortable and groupable by platform.
-- Reads EPUB and Kindle MOBI/AZW3 ([foliate-js](https://github.com/johnfactotum/foliate-js))
-  and PDF (`react-pdf`/pdf.js) in the browser, with a table of contents,
-  keyboard, wheel and swipe navigation. JavaScript embedded in a book never
-  runs (blocked by the server's Content-Security-Policy).
-- Remembers your reading position per file and shows a "Continue reading"
-  row with how far along each book is.
-- Full-text search inside a book, and an accent-insensitive search (title,
-  author, publisher, platform) and filters across the Shelf.
-- Dark mode (`prefers-color-scheme` by default, toggle persists).
-- While reading EPUB/MOBI/AZW3: footnotes open in a popup, pictures enlarge
-  on click, the footer shows the time left in the chapter (and the book, on
-  hover) with a progress bar, **F** goes full screen with controls that hide
-  while you read, and **?** lists every keyboard shortcut.
-- PDFs: zoom (+/−, fit width, fit page), single page or continuous scroll,
-  the PDF's own bookmarks as a table of contents, and search matches
-  highlighted on the page. Each PDF remembers its own zoom and layout.
-- Reading settings for EPUB/MOBI/AZW3 (the **Aa** button): page colour
-  (auto, light, sepia, dark), font, text size, line spacing, margins,
-  justification, pages or scrolling, one or two pages per screen. They apply
-  to every book and are saved in `reader-settings.json` next to the config.
-
-**What it doesn't do:** it never touches `credentials.toml` or the OS
-keychain — the Docker container only mounts your library directory
-(read-only), not the config directory. It reads the same `library_dir` and
-`{platform}/{title}.{ext}` layout `sync` already produces; nothing new to
-configure. See [ADR-0003](docs/adr/0003-reader-catalog-and-progress-storage.md)
-for the full design rationale (catalog scanning, progress storage, and why
-localhost-only stays the boundary).
-
-Pre-built multi-arch images are published to
-`ghcr.io/carloslimasis/grimoire-reader` on each release; `docker-compose.yml`
-uses a local build by default.
-
-### Desktop app (preview)
-
-The same reader is becoming a native desktop app, **Grimoire Reader**, for
-macOS, Linux and Windows ([ADR-0004](docs/adr/0004-desktop-reader-app.md)).
-It opens in its own window, uses the same `config.toml`/library and reading
-progress as the CLI, and opens no network port.
+### Install
 
 Each [release](https://github.com/carloslimasis/grimoire/releases) attaches
 installers next to the CLI archives (`GrimoireReader-checksums.txt` has their
@@ -522,6 +466,45 @@ To build it from a checkout instead (Go, Node and a C toolchain; on Linux also
 make desktop-run       # builds build/desktop/grimoire-reader and launches it
 make desktop-package   # this OS's installers, into build/desktop/dist/
 ```
+
+### What it does
+
+- Shows your library as a Shelf: one entry per book with all its formats,
+  the title, author and cover the book itself declares (EPUB, MOBI/AZW3;
+  PDFs get a thumbnail of their first page), sortable and groupable by
+  platform, with an accent-insensitive search (title, author, publisher,
+  platform) and filters.
+- Reads EPUB and Kindle MOBI/AZW3 ([foliate-js](https://github.com/johnfactotum/foliate-js))
+  and PDF (pdf.js), with a table of contents, full-text search inside the
+  book, and keyboard, wheel and swipe navigation. JavaScript embedded in a
+  book never runs (blocked by a Content-Security-Policy).
+- Remembers your reading position per file and shows a "Continue reading"
+  row with how far along each book is.
+- While reading EPUB/MOBI/AZW3: footnotes open in a popup, pictures enlarge
+  on click, the footer shows the time left in the chapter (and the book, on
+  hover) with a progress bar, **F** goes full screen with controls that hide
+  while you read, and **?** lists every keyboard shortcut.
+- Reading settings for EPUB/MOBI/AZW3 (the **Aa** button): page colour
+  (auto, light, sepia, dark), font, text size, line spacing, margins,
+  justification, pages or scrolling, one or two pages per screen. They apply
+  to every book.
+- PDFs: zoom (+/−, fit width, fit page), single page or continuous scroll,
+  the PDF's own bookmarks as a table of contents, and search matches
+  highlighted on the page. Each PDF remembers its own zoom and layout.
+- Dark mode (follows the OS by default; the toggle persists).
+
+**What it doesn't do:** it never touches `credentials.toml` or the OS
+keychain. It reads the same `library_dir` and `{platform}/{title}.{ext}`
+layout `sync` already produces; nothing new to configure. Its own state —
+`reader-progress.json`, `reader-settings.json` and a cover cache — lives in
+grimoire's config directory, never in the library. See
+[ADR-0003](docs/adr/0003-reader-catalog-and-progress-storage.md) for the
+catalog and progress design.
+
+> Earlier releases also shipped a browser-based reader (`grimoire reader`,
+> a `grimoire-reader` archive and a Docker image). The desktop app replaced
+> them once it reached feature parity (ADR-0004); the reading progress they
+> saved carries over, since it lives in the same config directory.
 
 ---
 

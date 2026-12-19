@@ -29,9 +29,9 @@ Read in order as you need more detail:
 | `internal/platform/platform.go` | The `Platform` interface every store implements |
 | `internal/secret/` | OS keychain abstraction (with an in-memory implementation for tests) |
 | `internal/notify/` | Post-sync summary sent to an external channel |
-| `internal/reader/` | `grimoire reader` backend — catalog scan, progress store, cover cache, HTTP API (see ADR-0003) |
+| `internal/reader/` | The Reader's backend — catalog scan, metadata, progress/settings stores, cover cache, HTTP handler the desktop app mounts (see ADR-0003); `devserver/` serves it on loopback for development and e2e (not distributed) |
 | `internal/ui/` | Lipgloss output helpers |
-| `web/` | React + Tailwind frontend for the web reader, built separately (`make reader-web-build`) and optionally embedded via the `embedweb` build tag |
+| `web/` | React + Tailwind UI of the Reader, built separately (`make reader-web-build`) and embedded via the `embedweb` build tag |
 | `desktop/` | The desktop Reader (Wails v3) — a **separate Go module** (cgo) that serves `internal/reader` in a native window; see ADR-0004 |
 
 ## Common commands
@@ -55,7 +55,7 @@ Read in order as you need more detail:
 | Frontend lint/typecheck | `make reader-web-lint` (Biome) / `make reader-web-typecheck` (`tsc --noEmit`) |
 | Frontend vuln/dead code | `make reader-web-vuln` (`npm audit`) / `make reader-web-deadcode` (knip) |
 | Frontend all-in-one | `make reader-web-audit` (typecheck + lint + vuln + deadcode + test, no e2e) |
-| Frontend e2e | `make reader-web-e2e` (builds the real `-tags embedweb` binary + fixtures, runs Playwright on Chromium and WebKit) |
+| Frontend e2e | `make reader-web-e2e` (builds the `-tags embedweb` dev server + fixtures, runs Playwright on Chromium and WebKit) |
 | Desktop app | `make desktop` / `make desktop-run` (cgo; Linux needs GTK4 + WebKitGTK 6.0 dev packages), `make desktop-vet`, `make desktop-vuln` |
 | Desktop installers | `make desktop-package` (this OS: `.dmg`, or `.deb`/`.rpm`/`.tar.gz`) / `make desktop-package-windows` (setup `.exe`, needs `makensis`) → `build/desktop/dist/` |
 
@@ -106,9 +106,10 @@ Full procedures in [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md):
 - **Add a new secret field** — add it to the struct in
   `internal/config/config.go`, append to `secretFields`, update the wizard in
   `cmd/config.go` and the docs.
-- **Work on the web reader** — backend lives in `internal/reader/`, frontend
-  in `web/`. `make reader` builds the frontend and runs the native binary;
-  `docker compose up` is the containerized path. `make reader-web-audit` /
+- **Work on the Reader** — backend lives in `internal/reader/`, frontend
+  in `web/`, the desktop shell in `desktop/`. `make desktop-run` builds and
+  opens the app; `make reader-dev` serves the UI + API on 127.0.0.1:8080
+  for `npm run dev` and browser devtools. `make reader-web-audit` /
   `make reader-web-e2e` run the frontend's tests (see
   [`docs/TESTING.md` Pattern 6](docs/TESTING.md#pattern-6--the-frontend-web)).
   See ADR-0003 for the design rationale and `docs/CONTRIBUTING.md` for the

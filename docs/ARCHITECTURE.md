@@ -30,7 +30,7 @@ for specific design decisions see the ADRs in [`docs/adr/`](adr/).
 12. [Filesystem layout](#12-filesystem-layout)
 13. [Data model](#13-data-model)
 14. [Cross-cutting decisions](#14-cross-cutting-decisions)
-15. [The web reader](#15-the-web-reader)
+15. [The Reader](#15-the-reader)
 
 ---
 
@@ -73,8 +73,7 @@ flowchart TB
         FS[("~/.config/grimoire<br/>config.toml + credentials.toml")]
         BOOKS[("~/Books/grimoire/{platform}<br/>files + .grimoire/ sidecars")]
         CHR["Chromium / Chrome<br/>(runtime dependency)"]
-        R["grimoire reader<br/>(optional, same binary,<br/>127.0.0.1 only)"]
-        BR(["Browser<br/>(reading UI)"])
+        R["Grimoire Reader<br/>(optional desktop app,<br/>separate binary)"]
     end
 
     User([User]) --> G
@@ -88,10 +87,9 @@ flowchart TB
     G <--> H
     G <--> L
     G --> N
-    User -.->|grimoire reader| R
+    User -.->|opens| R
     R -->|read-only scan| BOOKS
     R -.->|never touches| KC
-    BR <-->|127.0.0.1:8080| R
 ```
 
 **Key points:**
@@ -102,10 +100,10 @@ flowchart TB
 - Secrets go to the **OS keychain**; non-sensitive identifiers live in
   `credentials.toml` (mode `0600`). See
   [section 8](#8-credentials-keychain--toml).
-- The **web reader** is optional, off unless you run `grimoire reader` /
-  `docker compose up`, binds to `127.0.0.1` only, and only ever reads the
-  Library directory — it never opens `credentials.toml` or the keychain. See
-  [section 15](#15-the-web-reader).
+- The **Reader** is an optional desktop app (Wails v3, the OS's own webview)
+  that opens no network port and only ever reads the Library directory — it
+  never opens `credentials.toml` or the keychain. See
+  [section 15](#15-the-reader).
 
 ---
 
@@ -195,7 +193,7 @@ flowchart TD
 - **`internal/reader` never depends on `internal/platform` or any
   `internal/platform/<name>` package.** It only needs `config.LibraryDir` and
   re-derives everything else (which books exist, their titles) by scanning
-  the filesystem — see [section 15](#15-the-web-reader). It also never
+  the filesystem — see [section 15](#15-the-reader). It also never
   imports `internal/secret`: the reader has no reason to ever see a
   credential.
 
@@ -786,9 +784,9 @@ mindmap
   [ADR-0001](adr/0001-hybrid-scraping-strategy.md).
 - Why JSON sidecars instead of a central index / mtime / xattr →
   [ADR-0002](adr/0002-sidecar-edition-metadata.md).
-- Why the reader scans on demand, stores progress as JSON, and stays
-  localhost-only with no auth →
-  [ADR-0003](adr/0003-reader-catalog-and-progress-storage.md).
+- Why the Reader scans on demand and stores progress as JSON →
+  [ADR-0003](adr/0003-reader-catalog-and-progress-storage.md); why it's a
+  desktop app → [ADR-0004](adr/0004-desktop-reader-app.md).
 - Glossary of every domain term → [`CONTEXT.md`](../CONTEXT.md).
 - Code conventions, build/lint/test commands → [`CLAUDE.md`](../CLAUDE.md).
 - Planned features → [`docs/ROADMAP.md`](ROADMAP.md).
@@ -802,14 +800,18 @@ flowchart LR
 
 ---
 
-## 15. The web reader
+## 15. The Reader
 
-An optional, localhost-only web UI (`grimoire reader` / `docker compose up`)
-that reads the same `library_dir` `sync` already populates, so EPUB, MOBI/AZW3
-and PDF books are readable without a third-party app. See
-[ADR-0003](adr/0003-reader-catalog-and-progress-storage.md) for the design
-rationale (including the explicit Calibre-Web comparison) behind every
-decision below.
+**Grimoire Reader**, an optional desktop app (`desktop/`, Wails v3 — see
+[ADR-0004](adr/0004-desktop-reader-app.md)), reads the same `library_dir`
+`sync` already populates, so EPUB, MOBI/AZW3 and PDF books are readable
+without a third-party app. Its backend is `internal/reader`: an HTTP handler
+the app mounts as its webview's in-process asset server, so no TCP port is
+ever opened. The UI is the React app in `web/`, embedded with the `embedweb`
+tag. See [ADR-0003](adr/0003-reader-catalog-and-progress-storage.md) for the
+catalog and progress design behind the sections below. (It began as a
+localhost web mode, `grimoire reader` plus a Docker image; those were
+retired once the desktop app reached parity.)
 
 ### 15.1 Catalog: on-demand scan, not a persisted index
 
@@ -930,35 +932,28 @@ directory):
   (`GET .../cover` always 404s for them) — the thumbnail is rendered
   client-side instead, in the browser, and cached in IndexedDB. See
   ADR-0003 for why: a real PDF rasterizer needs cgo or an external binary,
-  which would break the CLI's `CGO_ENABLED=0` single-binary build and behave
-  inconsistently between the native and Docker distribution paths.
+  which the Reader's cross-platform backend avoids.
 
-### 15.5 One binary, two build outputs
+### 15.5 Who builds what
 
 ```mermaid
 flowchart LR
-    subgraph NoTag["go build   (default — CLI only)"]
-        B1["grimoire<br/>no UI files embedded"]
-    end
-    subgraph Tag["go build -tags embedweb"]
-        B2["grimoire<br/>(same source)<br/>web/dist embedded via go:embed"]
-    end
-    Src["cmd/, internal/ — identical source"] --> B1
-    Src --> B2
-    WebBuild["web/dist<br/>(npm run build)"] -.->|must exist first| B2
+    WebBuild["web/dist<br/>(npm run build)"] -->|make reader-web-embed| Embed["internal/reader/webdist<br/>(//go:build embedweb)"]
+    Embed --> Desktop["desktop/ — Grimoire Reader<br/>cgo, separate Go module,<br/>native installers"]
+    Embed --> Dev["internal/reader/devserver<br/>loopback HTTP, dev + e2e only"]
+    CLI["grimoire CLI<br/>CGO_ENABLED=0, no tag"] -.->|never embeds the UI| Embed
 ```
 
-`cmd/reader.go` is part of the same `main` package as every other command —
-there is no separate `reader` binary. `internal/reader/webdist/` holds the
-`//go:build embedweb` embed; without the tag, the package has no embedded
-files at all, so `grimoire reader` serves the API only and fails loudly
-rather than serving an empty UI. `make build` (the default binary,
-goreleaser build id `grimoire`) never carries the tag — size and behavior for
-CLI-only users are unchanged. `make reader` / the goreleaser build id
-`grimoire-reader` builds `web/dist` first, then compiles with the tag.
+The CLI (`make build`, goreleaser) never carries the `embedweb` tag and has
+no reader command — its size and behavior are unaffected by the Reader. The
+desktop app and the development server are the only builds with the tag.
+`internal/reader/webdist/` holds the `//go:build embedweb` embed; without the
+tag the handler serves the API only and answers `/` with an explanation
+rather than an empty UI.
 
-Distribution: `grimoire reader` (native) or `docker compose up` (embeds the
-UI, binds `127.0.0.1:8080:8080`, mounts only the Library directory
-read-only — the config directory and its secrets never enter the container).
-A published `ghcr.io/carloslimasis/grimoire-reader` multi-arch image ships
-via the same goreleaser run that builds the CLI release.
+The development server (`make reader-dev`) serves the same handler on a
+loopback port so a browser can drive it: Vite's dev server proxies to it, and
+the Playwright e2e suite runs against it on Chromium and WebKit. It refuses
+any non-loopback address — the API has no authentication — and isn't part
+of any release. Releases attach the desktop installers next to the CLI
+archives (`.github/workflows/release.yml`, `desktop/build/README.md`).

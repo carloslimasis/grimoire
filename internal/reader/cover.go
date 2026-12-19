@@ -34,8 +34,8 @@ const maxCoverBytes = 20 << 20 // 20 MiB
 var errNoCover = errors.New("no cover available")
 
 // extContentTypes is checked before mime.TypeByExtension so cover responses
-// don't depend on an OS mime.types file being present — the final Docker
-// runtime image (M7) is a from-scratch/distroless base with no such file.
+// don't depend on an OS mime.types file being present (minimal Linux
+// installs and Windows don't have one).
 var extContentTypes = map[string]string{
 	".jpg":  "image/jpeg",
 	".jpeg": "image/jpeg",

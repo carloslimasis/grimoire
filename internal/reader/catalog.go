@@ -1,9 +1,12 @@
-// Package reader implements grimoire's localhost-only web reader: an HTTP API
-// that serves the EPUB/PDF books grimoire has already downloaded, plus
-// per-book reading progress. It never touches credentials or the OS
-// keychain — it only reads config.LibraryDir and the books/sidecars under
-// it. See docs/adr/0003-reader-catalog-and-progress-storage.md for the
-// design rationale.
+// Package reader is the Reader's backend: an HTTP handler that serves the
+// books grimoire has already downloaded (EPUB, MOBI/AZW3, PDF), their
+// covers and metadata, reading progress and settings, plus the embedded UI.
+// The desktop app (desktop/, ADR-0004) mounts it as its webview's in-process
+// asset server; devserver/ serves it on loopback for development and e2e.
+// It never touches credentials or the OS keychain — it only reads
+// config.LibraryDir and the books/sidecars under it. See
+// docs/adr/0003-reader-catalog-and-progress-storage.md for the catalog and
+// progress design.
 package reader
 
 import (

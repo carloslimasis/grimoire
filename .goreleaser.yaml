@@ -5,12 +5,6 @@ project_name: grimoire
 before:
   hooks:
     - go mod tidy
-    # Builds web/ and copies it into internal/reader/webdist/dist — the
-    # fixed path //go:embed all:dist in that package reads — before the
-    # grimoire-reader build below runs. Same target `make reader` uses
-    # locally; see that target and internal/reader/webdist for why the
-    # copy step exists instead of embedding web/dist directly.
-    - make reader-web-embed
 
 builds:
   - id: grimoire
@@ -35,36 +29,6 @@ builds:
     ldflags:
       - -s -w -X github.com/carloslimasis/grimoire/cmd.Version={{.Version}}
 
-  # Same program as the `grimoire` build above (identical main package, so
-  # every existing command — sync/list/config/status/doctor — still works),
-  # built a second time with the "embedweb" tag so `reader` also serves the
-  # bundled web UI. Kept as a second build id rather than always tagging the
-  # main one so the everyday `grimoire` binary never pays for the embedded
-  # frontend's size. Doesn't need Rod/Chromium itself, but keeps the same
-  # windows/arm64 exclusion as the main build for consistency with the rest
-  # of this release's matrix.
-  - id: grimoire-reader
-    main: .
-    binary: grimoire-reader
-    env:
-      - CGO_ENABLED=0
-    goos:
-      - linux
-      - darwin
-      - windows
-    goarch:
-      - amd64
-      - arm64
-    ignore:
-      - goos: windows
-        goarch: arm64
-    flags:
-      - -trimpath
-    tags:
-      - embedweb
-    ldflags:
-      - -s -w -X github.com/carloslimasis/grimoire/cmd.Version={{.Version}}
-
 archives:
   - id: default
     ids: [grimoire]
@@ -83,48 +47,9 @@ archives:
       - README.md
       - CONTEXT.md
 
-  - id: reader
-    ids: [grimoire-reader]
-    formats: [tar.gz]
-    format_overrides:
-      - goos: windows
-        formats: [zip]
-    name_template: >-
-      {{ .ProjectName }}-reader_
-      {{- .Version }}_
-      {{- .Os }}_
-      {{- if eq .Arch "amd64" }}x86_64
-      {{- else }}{{ .Arch }}{{ end }}
-    files:
-      - LICENSE
-      - README.md
-
 checksum:
   name_template: checksums.txt
   algorithm: sha256
-
-# Publishes the reader as a multi-arch (amd64+arm64, linux only — this is a
-# server image, not a desktop tool) image to GHCR, from the *already
-# cross-compiled* grimoire-reader binaries above (via ids:) — unlike the
-# root Dockerfile, which builds Go and the frontend from source for
-# local/dev use via docker-compose.yml, .goreleaser.docker.Dockerfile just
-# copies whichever binary goreleaser already built for each target
-# platform. dockers_v2 (goreleaser's current docker pipe — the classic
-# dockers:/docker_manifests: pair `goreleaser check` flags as being phased
-# out) handles the multi-platform build and manifest assembly as one unit
-# instead of needing a manual per-arch entry + a separate manifest-stitching
-# section.
-dockers_v2:
-  - ids: [grimoire-reader]
-    dockerfile: .goreleaser.docker.Dockerfile
-    images:
-      - "ghcr.io/carloslimasis/grimoire-reader"
-    tags:
-      - "{{ .Version }}"
-      - latest
-    platforms:
-      - linux/amd64
-      - linux/arm64
 
 snapshot:
   version_template: "{{ incpatch .Version }}-snapshot-{{ .ShortCommit }}"

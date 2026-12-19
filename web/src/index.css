@@ -5,11 +5,11 @@
    src/hooks/useDarkMode.ts. */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* Self-hosted, not loaded from Google Fonts at runtime: grimoire reader is a
+/* Self-hosted, not loaded from Google Fonts at runtime: Grimoire Reader is a
    localhost-only tool that never phones out on its own, and a <link> to
    fonts.googleapis.com on every page load would be a real exception to that.
    Each file below is Google's own *variable* font instance for the weight
-   range grimoire reader uses (confirmed by fetching the family's css2
+   range Grimoire Reader uses (confirmed by fetching the family's css2
    response and diffing the returned URLs — Fraunces and IBM Plex Sans both
    serve one physical file per style covering the whole weight axis), so
    three files cover every weight referenced anywhere in this app. */
