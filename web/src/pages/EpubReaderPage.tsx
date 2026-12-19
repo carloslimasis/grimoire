@@ -12,12 +12,16 @@ import {
   MoonIcon,
   SunIcon,
 } from "../components/icons";
+import ReaderSettingsPanel from "../components/ReaderSettingsPanel";
 import TocPanel from "../components/TocPanel";
 import { useDarkMode } from "../hooks/useDarkMode";
 import { useKeyboardNav } from "../hooks/useKeyboardNav";
 import { useProgressSaver } from "../hooks/useProgressSaver";
+import { useReaderSettings } from "../hooks/useReaderSettings";
 import { loadBook } from "../lib/foliateBook";
+import { rendererAttributes, resolvePalette } from "../lib/readerSettings";
 import { readerCSS } from "../lib/readerStyles";
+import { READING_COLORS } from "../lib/readingColors";
 import { createWheelPager } from "../lib/wheelPager";
 
 // The reader for reflowable books — EPUB, plus MOBI/AZW3 — rendered by
@@ -30,11 +34,22 @@ type LoadState = "loading" | "ready" | "error";
 
 const IFRAME_KEYS: Record<string, "prev" | "next"> = { ArrowLeft: "prev", ArrowRight: "next" };
 
+// Sets only the paginator attributes that changed: each set makes foliate-js
+// lay the section out again.
+function applyLayout(renderer: Element, attrs: Record<string, string>) {
+  for (const [name, value] of Object.entries(attrs)) {
+    if (renderer.getAttribute(name) !== value) renderer.setAttribute(name, value);
+  }
+}
+
 export default function EpubReaderPage() {
   const { platform = "", filename = "" } = useParams();
   const id = `${platform}/${decodeURIComponent(filename)}`;
   const navigate = useNavigate();
   const [theme, toggleTheme] = useDarkMode();
+  const { typography, loaded: settingsLoaded, update: updateTypography } = useReaderSettings();
+  const palette = resolvePalette(typography.theme, theme);
+  const [settingsOpen, setSettingsOpen] = useState(false);
 
   const [metaReady, setMetaReady] = useState(false);
   const [title, setTitle] = useState("");
@@ -51,8 +66,11 @@ export default function EpubReaderPage() {
 
   const containerRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<View | null>(null);
-  const themeRef = useRef(theme);
-  themeRef.current = theme;
+  // Read when the book opens, without making the open effect depend on them.
+  const paletteRef = useRef(palette);
+  paletteRef.current = palette;
+  const typographyRef = useRef(typography);
+  typographyRef.current = typography;
   const searchToken = useRef(0);
   const progress = useProgressSaver(id, savedLocation, metaReady);
 
@@ -83,7 +101,7 @@ export default function EpubReaderPage() {
   // there instead of flashing the first page and then jumping.
   useEffect(() => {
     const container = containerRef.current;
-    if (!metaReady || !container) return;
+    if (!metaReady || !settingsLoaded || !container) return;
 
     let cancelled = false;
     const view = document.createElement("foliate-view") as View;
@@ -95,10 +113,14 @@ export default function EpubReaderPage() {
     const turn = (direction: "prev" | "next") => {
       void (direction === "prev" ? view.goLeft() : view.goRight());
     };
-    const onWheel = createWheelPager({
+    const pageByWheel = createWheelPager({
       onNext: () => void view.next(),
       onPrev: () => void view.prev(),
     });
+    // In scroll mode the wheel scrolls; page turns are for paginated mode.
+    const onWheel = (e: WheelEvent) => {
+      if (typographyRef.current.flow === "paginated") pageByWheel(e);
+    };
     // Keys and wheel events inside a section's iframe never reach the page's
     // own listeners, so each loaded section gets them too.
     const onSectionKeyDown = (e: KeyboardEvent) => {
@@ -127,12 +149,8 @@ export default function EpubReaderPage() {
         if (cancelled) return;
 
         const { renderer } = view;
-        renderer.setAttribute("flow", "paginated");
-        renderer.setAttribute("margin", "48px");
-        renderer.setAttribute("gap", "6%");
-        renderer.setAttribute("max-inline-size", "720px");
-        renderer.setAttribute("max-column-count", "2");
-        renderer.setStyles(readerCSS(themeRef.current));
+        applyLayout(renderer, rendererAttributes(typographyRef.current));
+        renderer.setStyles(readerCSS(paletteRef.current, typographyRef.current));
         // Persist only real navigation. When the window resizes, the
         // paginator re-lays out the section and scrolls back to its anchor
         // (reason "anchor"); the visible range it then reports starts
@@ -161,11 +179,14 @@ export default function EpubReaderPage() {
       view.remove();
       if (viewRef.current === view) viewRef.current = null;
     };
-  }, [id, metaReady, savedLocation, progress]);
+  }, [id, metaReady, settingsLoaded, savedLocation, progress]);
 
   useEffect(() => {
-    viewRef.current?.renderer?.setStyles(readerCSS(theme));
-  }, [theme]);
+    const renderer = viewRef.current?.renderer;
+    if (!renderer) return;
+    applyLayout(renderer, rendererAttributes(typography));
+    renderer.setStyles(readerCSS(palette, typography));
+  }, [palette, typography]);
 
   const goPrev = useCallback(() => void viewRef.current?.goLeft(), []);
   const goNext = useCallback(() => void viewRef.current?.goRight(), []);
@@ -175,6 +196,7 @@ export default function EpubReaderPage() {
     void viewRef.current?.goTo(target);
   }, []);
   const closeToc = useCallback(() => setTocOpen(false), []);
+  const closeSettings = useCallback(() => setSettingsOpen(false), []);
 
   // foliate-js walks every section and yields matches grouped by chapter; it
   // also draws an outline around each match in the text.
@@ -207,9 +229,10 @@ export default function EpubReaderPage() {
   }, []);
 
   const percent = fraction === null ? null : Math.round(fraction * 100);
+  const pageColors = READING_COLORS[palette];
 
   return (
-    <div className="flex h-screen flex-col bg-[#fbf6ea] dark:bg-[#16110c]">
+    <div className="flex h-screen flex-col" style={{ background: pageColors.background }}>
       <header className="flex items-center gap-4 border-b border-parchment-200 bg-white px-6 py-3 dark:border-midnight-600 dark:bg-midnight-700">
         <button
           type="button"
@@ -233,6 +256,16 @@ export default function EpubReaderPage() {
           className="flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full border border-parchment-200 bg-white text-ink-700 transition hover:bg-parchment-200/60 dark:border-midnight-600 dark:bg-midnight-700 dark:text-parchment-dark-300 dark:hover:bg-midnight-800"
         >
           <ListIcon className="h-[15px] w-[15px]" />
+        </button>
+        <button
+          type="button"
+          data-settings-toggle
+          onClick={() => setSettingsOpen((open) => !open)}
+          aria-label="Reading settings"
+          aria-expanded={settingsOpen}
+          className="flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full border border-parchment-200 bg-white font-display text-[14px] font-semibold text-ink-700 transition hover:bg-parchment-200/60 dark:border-midnight-600 dark:bg-midnight-700 dark:text-parchment-dark-300 dark:hover:bg-midnight-800"
+        >
+          Aa
         </button>
         <InBookSearch
           onSearch={handleSearch}
@@ -258,7 +291,10 @@ export default function EpubReaderPage() {
         <div ref={containerRef} className="absolute inset-0" />
 
         {loadState === "loading" && (
-          <p className="absolute inset-0 flex items-center justify-center text-[13px] text-ink-500 dark:text-parchment-dark-500">
+          <p
+            className="absolute inset-0 flex items-center justify-center text-[13px]"
+            style={{ color: pageColors.color }}
+          >
             Opening book…
           </p>
         )}
@@ -276,6 +312,14 @@ export default function EpubReaderPage() {
               Back to the Shelf
             </button>
           </div>
+        )}
+
+        {settingsOpen && (
+          <ReaderSettingsPanel
+            typography={typography}
+            onChange={updateTypography}
+            onClose={closeSettings}
+          />
         )}
 
         {tocOpen && (
@@ -308,7 +352,11 @@ export default function EpubReaderPage() {
         </button>
       </div>
 
-      <footer className="flex h-8 items-center justify-between gap-4 border-t border-parchment-200 px-6 text-[12px] text-ink-500 dark:border-midnight-600 dark:text-parchment-dark-500">
+      {/* On the page, so it takes the page's colours, not the app chrome's. */}
+      <footer
+        className="flex h-8 items-center justify-between gap-4 border-t px-6 text-[12px]"
+        style={{ color: pageColors.color, borderColor: pageColors.rule, opacity: 0.75 }}
+      >
         <span className="truncate">{chapter?.label ?? ""}</span>
         {percent !== null && <span className="flex-none tabular-nums">{percent}%</span>}
       </footer>

@@ -28,6 +28,9 @@ type Server struct {
 
 	progressMu sync.Mutex
 	progress   *Progress
+
+	settingsMu sync.Mutex
+	settings   Settings
 }
 
 // NewServer builds a Server for the given library directory, performing an
@@ -43,6 +46,11 @@ func NewServer(libraryDir, configDir string) (*Server, error) {
 		return nil, err
 	}
 	s.progress = progress
+	settings, err := loadSettings(configDir)
+	if err != nil {
+		return nil, err
+	}
+	s.settings = settings
 	return s, nil
 }
 
@@ -190,6 +198,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/books/opened/{id...}", s.handlePostOpened)
 	mux.HandleFunc("GET /api/books/{id...}", s.handleGetBook)
 	mux.HandleFunc("POST /api/rescan", s.handleRescan)
+	mux.HandleFunc("GET /api/settings", s.handleGetSettings)
+	mux.HandleFunc("PUT /api/settings", s.handlePutSettings)
 	// A catch-all specifically for the /api/ subtree, registered *before*
 	// the bare "/" SPA fallback below. Without it, any /api/... request
 	// that doesn't match one of the exact patterns above — including one
@@ -254,7 +264,7 @@ func (s *Server) handleHealthz(w http.ResponseWriter, _ *http.Request) {
 }
 
 func (s *Server) handleListBooks(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, s.booksWithProgressSnapshot())
+	writeJSON(w, s.booksWithProgressSnapshot())
 }
 
 func (s *Server) handleGetBook(w http.ResponseWriter, r *http.Request) {
@@ -263,7 +273,7 @@ func (s *Server) handleGetBook(w http.ResponseWriter, r *http.Request) {
 		http.NotFound(w, r)
 		return
 	}
-	writeJSON(w, http.StatusOK, s.withProgress(book))
+	writeJSON(w, s.withProgress(book))
 }
 
 // handlePutProgress records a reading-position update. Body:
@@ -355,11 +365,43 @@ func (s *Server) handleRescan(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "rescan failed", http.StatusInternalServerError)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]int{"books": len(s.booksSnapshot())})
+	writeJSON(w, map[string]int{"books": len(s.booksSnapshot())})
 }
 
-func writeJSON(w http.ResponseWriter, status int, v any) {
+func (s *Server) handleGetSettings(w http.ResponseWriter, _ *http.Request) {
+	s.settingsMu.Lock()
+	settings := s.settings
+	s.settingsMu.Unlock()
+	writeJSON(w, settings)
+}
+
+// handlePutSettings replaces the settings wholesale. Body: a complete
+// Settings object; anything out of range is rejected rather than clamped,
+// since the UI only ever sends values it offered.
+func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
+	var settings Settings
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&settings); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	if err := settings.validate(); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.settingsMu.Lock()
+	defer s.settingsMu.Unlock()
+	if err := saveSettings(s.configDir, settings); err != nil {
+		http.Error(w, "saving settings failed", http.StatusInternalServerError)
+		return
+	}
+	s.settings = settings
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// writeJSON sends v as a 200 JSON response (errors go through http.Error).
+func writeJSON(w http.ResponseWriter, v any) {
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }

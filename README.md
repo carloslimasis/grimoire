@@ -469,6 +469,10 @@ expose the port beyond localhost without adding real authentication first.
 - Full-text search inside a book, and an accent-insensitive search (title,
   author, publisher, platform) and filters across the Shelf.
 - Dark mode (`prefers-color-scheme` by default, toggle persists).
+- Reading settings for EPUB/MOBI/AZW3 (the **Aa** button): page colour
+  (auto, light, sepia, dark), font, text size, line spacing, margins,
+  justification, pages or scrolling, one or two pages per screen. They apply
+  to every book and are saved in `reader-settings.json` next to the config.
 
 **What it doesn't do:** it never touches `credentials.toml` or the OS
 keychain — the Docker container only mounts your library directory

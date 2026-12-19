@@ -896,6 +896,13 @@ directory):
   independently, since opening a book doesn't imply reading progressed (the
   Shelf counts either as activity when picking which file of a Book to
   reopen).
+- **`reader-settings.json`** — the Reader's global typography (page colour,
+  font, size, line spacing, margins, justification, flow, spread), `GET`/`PUT
+  /api/settings`. Validated against closed sets on write; an unreadable or
+  out-of-range file reads as the defaults instead of failing startup. The
+  frontend maps each value onto foliate-js's paginator attributes and the
+  stylesheet it injects into every section (`lib/readerSettings.ts`,
+  `lib/readerStyles.ts`).
 - **Declared metadata** — title, authors and publisher, read from the EPUB
   package document or the MOBI/AZW3 EXTH header at scan time
   (`metadata.go`, `mobi.go`) and kept in memory per file while its size and

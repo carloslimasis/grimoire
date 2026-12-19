@@ -1,4 +1,5 @@
-// The reflowable reading canvas's light/dark colours — used both inside the
+// The reflowable reading canvas's colours (the page themes the settings
+// panel offers) — used both inside the
 // book (readerStyles.ts, injected into every section) and by the page around
 // it (EpubReaderPage), so the two layers never drift apart into two slightly
 // different "off-white". codeBackground / link / rule replace the publisher's
@@ -11,6 +12,13 @@ export const READING_COLORS = {
     codeBackground: "#f1e8d6",
     link: "#5b3a8e",
     rule: "#e0d3bb",
+  },
+  sepia: {
+    color: "#4a3622",
+    background: "#f1e3c6",
+    codeBackground: "#e6d3ae",
+    link: "#6a3f8a",
+    rule: "#d6c19a",
   },
   dark: {
     color: "#e7dac0",
