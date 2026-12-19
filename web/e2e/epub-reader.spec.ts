@@ -85,6 +85,8 @@ test.describe("EPUB reader", () => {
     await expect(page.locator("html")).toHaveClass(/dark/);
   });
 
+  // Also leaves right away, before the book may have laid out — which used
+  // to crash the app (foliate-js destroying a view it never created).
   test("the Shelf button returns to the Shelf", async ({ page }) => {
     const errors: string[] = [];
     page.on("pageerror", (e) => errors.push(e.message));

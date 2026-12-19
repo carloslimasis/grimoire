@@ -59,6 +59,19 @@ import type { Annotation, HighlightColor } from "../types";
 
 type LoadState = "loading" | "ready" | "error";
 
+// Closes a foliate view without letting it throw. Leaving the reader before
+// the first section has laid out makes foliate-js's paginator destroy() a
+// view it never created (TypeError on `undefined.destroy`); thrown during
+// React's unmount, that would take the whole app down to a blank page.
+function closeView(view: View) {
+  try {
+    view.close();
+  } catch {
+    // Nothing was rendered yet, so there's nothing left to release.
+  }
+  view.remove();
+}
+
 // Sets only the paginator attributes that changed: each set makes foliate-js
 // lay the section out again.
 function applyLayout(renderer: Element, attrs: Record<string, string>) {
@@ -168,8 +181,7 @@ export default function EpubReaderPage() {
 
   const closeFootnote = useCallback(() => {
     setFootnoteOpen(false);
-    footnoteViewRef.current?.close();
-    footnoteViewRef.current?.remove();
+    if (footnoteViewRef.current) closeView(footnoteViewRef.current);
     footnoteViewRef.current = null;
   }, []);
 
@@ -378,7 +390,7 @@ export default function EpubReaderPage() {
     };
     footnotes.addEventListener("before-render", (e) => {
       const { view: noteView } = (e as CustomEvent<FootnoteBeforeRenderDetail>).detail;
-      footnoteViewRef.current?.close();
+      if (footnoteViewRef.current) closeView(footnoteViewRef.current);
       footnoteViewRef.current = noteView;
       noteView.style.display = "block";
       noteView.style.height = "100%";
@@ -452,8 +464,7 @@ export default function EpubReaderPage() {
       view.removeEventListener("show-annotation", onShowAnnotation);
       container.removeEventListener("wheel", onWheel);
       closeFootnote();
-      view.close();
-      view.remove();
+      closeView(view);
       if (viewRef.current === view) viewRef.current = null;
     };
   }, [id, metaReady, settingsLoaded, savedLocation, progress, closeFootnote]);
