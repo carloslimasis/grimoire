@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.7.0](https://github.com/carloslimasis/grimoire/compare/v0.6.0...v0.7.0) (2026-12-19)
+
+
+### Features
+
+* **reader:** Interface Language — Portuguese or English, following the OS ([#84](https://github.com/carloslimasis/grimoire/issues/84)) ([de3f5e2](https://github.com/carloslimasis/grimoire/commit/de3f5e21ccce3e779c505fcc8ae0fbc89027b9cc))
+* **reader:** Notebooks in the Obsidian vault ([#85](https://github.com/carloslimasis/grimoire/issues/85)) ([63c7631](https://github.com/carloslimasis/grimoire/commit/63c76312dca1142ad7113707eb23c8341ab1a217))
+
 ## [0.6.0](https://github.com/carloslimasis/grimoire/compare/v0.5.0...v0.6.0) (2026-12-19)
 
 
