@@ -83,14 +83,3 @@
 body {
   font-family: var(--font-sans);
 }
-
-/* Used by the welcome screen's sparkle accents (src/pages/WelcomePage.tsx). */
-@keyframes drift {
-  0%,
-  100% {
-    transform: translateY(0);
-  }
-  50% {
-    transform: translateY(-8px);
-  }
-}

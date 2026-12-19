@@ -22,6 +22,8 @@ const COVER_PNG_BASE64 =
 const EPUB_PLATFORM = "manning";
 const EPUB_FILENAME = "The_Hidden_Passage.epub";
 export const EPUB_TITLE = "The Hidden Passage";
+// Declared in the OPF: the Shelf shows it (internal/reader/metadata.go).
+export const EPUB_AUTHOR = "Ada Quill";
 export const EPUB_ID = `${EPUB_PLATFORM}/${EPUB_FILENAME}`;
 
 const PDF_PLATFORM = "leanpub";
@@ -62,6 +64,7 @@ function buildEPUB(destPath: string) {
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
     <dc:identifier id="BookId">grimoire-e2e-hidden-passage</dc:identifier>
     <dc:title>${EPUB_TITLE}</dc:title>
+    <dc:creator>${EPUB_AUTHOR}</dc:creator>
     <dc:language>en</dc:language>
   </metadata>
   <manifest>

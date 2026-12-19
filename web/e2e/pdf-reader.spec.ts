@@ -1,12 +1,12 @@
 import { expect, test } from "@playwright/test";
 import { PDF_ID, PDF_TITLE } from "./build-fixtures";
-import { collectCspViolations, gotoLibrary } from "./helpers";
+import { collectCspViolations, gotoShelf } from "./helpers";
 
 async function openPdf(page: import("@playwright/test").Page) {
-  await gotoLibrary(page);
+  await gotoShelf(page);
   await page
     .getByRole("region", { name: "All books" })
-    .getByRole("link", { name: `${PDF_TITLE} Leanpub pdf` })
+    .getByRole("link", { name: new RegExp(`^${PDF_TITLE}`) })
     .click();
   await expect(page.getByRole("heading", { name: PDF_TITLE })).toBeVisible();
 }
@@ -61,9 +61,9 @@ test.describe("PDF reader", () => {
     await expect(page.locator("html")).toHaveClass(/dark/);
   });
 
-  test("the Library button returns to the library", async ({ page }) => {
+  test("the Shelf button returns to the Shelf", async ({ page }) => {
     await openPdf(page);
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "Shelf" }).click();
     await expect(page.getByRole("region", { name: "All books" })).toBeVisible();
   });
 

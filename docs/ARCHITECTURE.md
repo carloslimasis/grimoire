@@ -891,10 +891,18 @@ directory):
 - **`reader-progress.json`** — one JSON file, loaded into memory at start,
   rewritten atomically (temp + rename, [ADR-0002](adr/0002-sidecar-edition-metadata.md)'s
   pattern) on every save. Tracks `Location` (CFI for EPUB, page number for
-  PDF) + `UpdatedAt` per book for "Continue reading", and a separate
-  `OpenedAt` for "Recently opened" — updated independently, since opening a
-  book doesn't imply reading progressed.
-- **`reader-covers/`** — EPUB covers only, extracted server-side
+  PDF), `Fraction` (0–1, the Shelf's progress bar) and `UpdatedAt` per file
+  for "Continue reading", and a separate `OpenedAt` — updated
+  independently, since opening a book doesn't imply reading progressed (the
+  Shelf counts either as activity when picking which file of a Book to
+  reopen).
+- **Declared metadata** — title, authors and publisher, read from the EPUB
+  package document or the MOBI/AZW3 EXTH header at scan time
+  (`metadata.go`, `mobi.go`) and kept in memory per file while its size and
+  mtime are unchanged. PDFs keep the filename-derived title; the Shelf groups
+  a title's formats by `book_key` (`{platform}/{filename without
+  extension}`), so a PDF shows its EPUB sibling's metadata.
+- **`reader-covers/`** — EPUB, MOBI and AZW3 covers, extracted server-side
   (`archive/zip` + `encoding/xml`, no new dependency) and cached to disk
   keyed by the source file's mtime. PDFs never get a server-side cover
   (`GET .../cover` always 404s for them) — the thumbnail is rendered

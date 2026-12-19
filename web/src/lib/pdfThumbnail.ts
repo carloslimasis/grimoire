@@ -6,7 +6,7 @@ import type { Book } from "../types";
 // Rendering a real PDF page-1 thumbnail needs pdf.js itself, which is only
 // otherwise loaded once someone opens the PDF reader (see App.tsx's
 // React.lazy split) — importing it here dynamically, only when a PDF
-// BookCard actually needs a thumbnail, keeps the library grid's initial
+// BookCover actually needs a thumbnail, keeps the Shelf's initial
 // load free of that weight for anyone who never opens a PDF. See
 // docs/adr/0003 for why this thumbnail is generated client-side at all
 // (the server never rasterizes PDF pages — that needs a real rasterizer,

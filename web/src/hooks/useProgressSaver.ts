@@ -16,8 +16,8 @@ export function useProgressSaver(
 
   useEffect(() => {
     if (!ready) return;
-    const saver = new ProgressSaver((location, { keepalive }) => {
-      saveProgress(id, location, { keepalive }).catch(() => {
+    const saver = new ProgressSaver((location, opts) => {
+      saveProgress(id, location, opts).catch(() => {
         // Best-effort — a transient save failure isn't worth interrupting
         // reading; the next page turn will just try again.
       });

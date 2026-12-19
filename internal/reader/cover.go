@@ -65,14 +65,26 @@ type ocfContainer struct {
 }
 
 // opfPackage models just enough of the package document to find the cover
-// image, under either convention in use in the wild: the EPUB3
-// manifest item property="cover-image", or the older EPUB2
-// <meta name="cover" content="{manifest item id}"/>.
+// image — under either convention in use in the wild: the EPUB3 manifest
+// item property="cover-image", or the older EPUB2
+// <meta name="cover" content="{manifest item id}"/> — and the Shelf's
+// metadata (metadata.go). Field tags carry no namespace, so they match the
+// dc:/opf: elements and attributes by local name.
 type opfPackage struct {
 	Metadata struct {
-		Meta []struct {
-			Name    string `xml:"name,attr"`
-			Content string `xml:"content,attr"`
+		Title   []string `xml:"title"`
+		Creator []struct {
+			ID    string `xml:"id,attr"`
+			Role  string `xml:"role,attr"` // EPUB2 opf:role
+			Value string `xml:",chardata"`
+		} `xml:"creator"`
+		Publisher []string `xml:"publisher"`
+		Meta      []struct {
+			Name     string `xml:"name,attr"`
+			Content  string `xml:"content,attr"`
+			Refines  string `xml:"refines,attr"`  // EPUB3 refinements...
+			Property string `xml:"property,attr"` // ...e.g. property="role"
+			Value    string `xml:",chardata"`
 		} `xml:"meta"`
 	} `xml:"metadata"`
 	Manifest struct {
@@ -85,29 +97,38 @@ type opfPackage struct {
 	} `xml:"manifest"`
 }
 
+// openEPUBPackage opens an EPUB and parses its package document. On
+// success the caller owns (and must close) the returned zip reader.
+func openEPUBPackage(bookPath string) (zr *zip.ReadCloser, opfPath string, pkg opfPackage, err error) {
+	zr, err = zip.OpenReader(bookPath)
+	if err != nil {
+		return nil, "", pkg, err
+	}
+	var container ocfContainer
+	if err = decodeZipXML(&zr.Reader, "META-INF/container.xml", &container); err == nil {
+		if len(container.RootFiles.RootFile) == 0 {
+			err = errors.New("container.xml names no package document")
+		} else {
+			opfPath = container.RootFiles.RootFile[0].FullPath
+			err = decodeZipXML(&zr.Reader, opfPath, &pkg)
+		}
+	}
+	if err != nil {
+		zr.Close()
+		return nil, "", pkg, err
+	}
+	return zr, opfPath, pkg, nil
+}
+
 // ExtractEPUBCover reads bookPath (an EPUB, which is a zip file) and returns
 // its declared cover image. An EPUB with no declared cover, or one that
 // fails to parse as a well-formed OCF container, returns errNoCover.
 func ExtractEPUBCover(bookPath string) (data []byte, contentType string, err error) {
-	zr, err := zip.OpenReader(bookPath)
+	zr, opfPath, pkg, err := openEPUBPackage(bookPath)
 	if err != nil {
 		return nil, "", errNoCover
 	}
 	defer zr.Close()
-
-	var container ocfContainer
-	if err := decodeZipXML(&zr.Reader, "META-INF/container.xml", &container); err != nil {
-		return nil, "", errNoCover
-	}
-	if len(container.RootFiles.RootFile) == 0 {
-		return nil, "", errNoCover
-	}
-	opfPath := container.RootFiles.RootFile[0].FullPath
-
-	var pkg opfPackage
-	if err := decodeZipXML(&zr.Reader, opfPath, &pkg); err != nil {
-		return nil, "", errNoCover
-	}
 
 	href, mediaType := findCoverHref(pkg)
 	if href == "" {
@@ -249,7 +270,12 @@ func saveCachedCover(configDir, key string, c cachedCover) error {
 // filesystem beyond that — see docs/adr/0003 for why PDF cover generation
 // happens client-side instead.
 func (s *Server) coverFor(book Book) (data []byte, contentType string, err error) {
-	if book.Format != "epub" {
+	extract := ExtractEPUBCover
+	switch book.Format {
+	case "epub":
+	case "mobi", "azw3":
+		extract = ExtractMOBICover
+	default:
 		return nil, "", errNoCover
 	}
 
@@ -274,7 +300,7 @@ func (s *Server) coverFor(book Book) (data []byte, contentType string, err error
 		return nil, "", errNoCover
 	}
 
-	raw, contentType, extractErr := ExtractEPUBCover(bookPath)
+	raw, contentType, extractErr := extract(bookPath)
 	if extractErr != nil {
 		_ = saveCachedCover(s.configDir, key, cachedCover{}) // negative cache
 		return nil, "", errNoCover

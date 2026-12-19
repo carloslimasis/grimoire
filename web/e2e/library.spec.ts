@@ -1,92 +1,105 @@
 import { expect, type Page, test } from "@playwright/test";
-import { EPUB_TITLE, PDF_TITLE } from "./build-fixtures";
-import { collectCspViolations, gotoLibrary } from "./helpers";
+import { EPUB_AUTHOR, EPUB_ID, EPUB_TITLE, PDF_TITLE } from "./build-fixtures";
+import { collectCspViolations, gotoShelf } from "./helpers";
 
 function allBooks(page: Page) {
   return page.getByRole("region", { name: "All books" });
 }
 
-test.describe("library", () => {
-  test("lists every book in the fixture library", async ({ page }) => {
-    await gotoLibrary(page);
+// The cover-and-title link of a Book (its format links read "Open … as …").
+function bookLink(page: Page, title: string) {
+  return allBooks(page).getByRole("link", { name: new RegExp(`^${title}`) });
+}
+
+test.describe("Shelf", () => {
+  test.beforeEach(async ({ request }) => {
+    // Every test shares one server; start each from the same EPUB position.
+    await request.put(`/api/books/progress/${EPUB_ID}`, {
+      data: { location: "epubcfi(/6/2!/4/2/1:0)", fraction: 0 },
+    });
+  });
+
+  test("lists every Book, with the author the book declares", async ({ page }) => {
+    await gotoShelf(page);
+    await expect(bookLink(page, EPUB_TITLE)).toBeVisible();
+    await expect(bookLink(page, EPUB_TITLE)).toContainText(EPUB_AUTHOR);
+    await expect(bookLink(page, PDF_TITLE)).toBeVisible();
     await expect(
-      allBooks(page).getByRole("link", { name: `${EPUB_TITLE} Manning epub` }),
-    ).toBeVisible();
-    await expect(
-      allBooks(page).getByRole("link", { name: `${PDF_TITLE} Leanpub pdf` }),
+      allBooks(page).getByRole("link", { name: `Open ${PDF_TITLE} as PDF` }),
     ).toBeVisible();
   });
 
-  test("search narrows the grid to matching titles", async ({ page }) => {
-    await gotoLibrary(page);
-    await page.getByRole("searchbox", { name: "Search your library" }).fill("midnight");
+  test("search matches authors as well as titles", async ({ page }) => {
+    await gotoShelf(page);
+    await page.getByRole("searchbox", { name: "Search your library" }).fill("quill");
 
-    await expect(
-      allBooks(page).getByRole("link", { name: `${PDF_TITLE} Leanpub pdf` }),
-    ).toBeVisible();
-    await expect(
-      allBooks(page).getByRole("link", { name: `${EPUB_TITLE} Manning epub` }),
-    ).not.toBeVisible();
+    await expect(bookLink(page, EPUB_TITLE)).toBeVisible();
+    await expect(bookLink(page, PDF_TITLE)).not.toBeVisible();
   });
 
-  test("search with no matches shows the empty state", async ({ page }) => {
-    await gotoLibrary(page);
+  test("search with no matches says so", async ({ page }) => {
+    await gotoShelf(page);
     await page.getByRole("searchbox", { name: "Search your library" }).fill("no such book");
 
     await expect(page.getByText("No books match your search/filter.")).toBeVisible();
   });
 
   test("the platform filter chip narrows the grid", async ({ page }) => {
-    await gotoLibrary(page);
+    await gotoShelf(page);
     await page.getByRole("button", { name: "Leanpub" }).click();
 
-    await expect(
-      allBooks(page).getByRole("link", { name: `${PDF_TITLE} Leanpub pdf` }),
-    ).toBeVisible();
-    await expect(
-      allBooks(page).getByRole("link", { name: `${EPUB_TITLE} Manning epub` }),
-    ).not.toBeVisible();
+    await expect(bookLink(page, PDF_TITLE)).toBeVisible();
+    await expect(bookLink(page, EPUB_TITLE)).not.toBeVisible();
 
     await page.getByRole("button", { name: "Leanpub" }).click();
-    await expect(
-      allBooks(page).getByRole("link", { name: `${EPUB_TITLE} Manning epub` }),
-    ).toBeVisible();
+    await expect(bookLink(page, EPUB_TITLE)).toBeVisible();
   });
 
   test("the format filter chip narrows the grid", async ({ page }) => {
-    await gotoLibrary(page);
+    await gotoShelf(page);
     await page.getByRole("button", { name: "PDF" }).click();
 
-    await expect(
-      allBooks(page).getByRole("link", { name: `${PDF_TITLE} Leanpub pdf` }),
-    ).toBeVisible();
-    await expect(
-      allBooks(page).getByRole("link", { name: `${EPUB_TITLE} Manning epub` }),
-    ).not.toBeVisible();
+    await expect(bookLink(page, PDF_TITLE)).toBeVisible();
+    await expect(bookLink(page, EPUB_TITLE)).not.toBeVisible();
   });
 
-  test("opening a book and returning shows it under 'Recently opened'", async ({ page }) => {
-    await gotoLibrary(page);
-    await allBooks(page)
-      .getByRole("link", { name: `${EPUB_TITLE} Manning epub` })
-      .click();
+  test("grouping by platform splits the grid", async ({ page }) => {
+    await gotoShelf(page);
+    await page.getByRole("combobox", { name: "Group by" }).selectOption("platform");
 
-    await expect(page.getByRole("heading", { name: EPUB_TITLE })).toBeVisible();
-
-    await page.getByRole("button", { name: "Library" }).click();
     await expect(
-      page.getByRole("region", { name: "Recently opened" }).getByRole("link", {
-        name: new RegExp(`^${EPUB_TITLE}`),
-      }),
+      allBooks(page)
+        .getByRole("list", { name: "Manning" })
+        .getByRole("link", {
+          name: new RegExp(`^${EPUB_TITLE}`),
+        }),
     ).toBeVisible();
+    await expect(
+      allBooks(page)
+        .getByRole("list", { name: "Leanpub" })
+        .getByRole("link", {
+          name: new RegExp(`^${PDF_TITLE}`),
+        }),
+    ).toBeVisible();
+  });
+
+  test("a book read part-way shows under 'Continue reading' with its progress", async ({
+    page,
+  }) => {
+    await page.request.put(`/api/books/progress/${EPUB_ID}`, {
+      data: { location: "epubcfi(/6/4!/4/2/1:0)", fraction: 0.37 },
+    });
+    await gotoShelf(page);
+
+    const row = page.getByRole("region", { name: "Continue reading" });
+    await expect(row.getByRole("link", { name: new RegExp(`^${EPUB_TITLE}`) })).toBeVisible();
+    await expect(row.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "37");
   });
 
   test("renders covers and fonts under the Content-Security-Policy", async ({ page }) => {
     const violations = collectCspViolations(page);
-    await gotoLibrary(page);
-    await expect(
-      allBooks(page).getByRole("link", { name: `${PDF_TITLE} Leanpub pdf` }),
-    ).toBeVisible();
+    await gotoShelf(page);
+    await expect(bookLink(page, PDF_TITLE)).toBeVisible();
     // The PDF thumbnail is rendered client-side with pdf.js (ADR-0003).
     await page.waitForLoadState("networkidle");
     expect(violations).toEqual([]);

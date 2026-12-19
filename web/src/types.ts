@@ -7,7 +7,11 @@ export type BookFormat = "epub" | "pdf" | "mobi" | "azw3";
 
 export interface Book {
   id: string;
+  /** Groups a title's formats: "{platform}/{filename without extension}". */
+  book_key: string;
   title: string;
+  authors?: string[];
+  publisher?: string;
   platform: string;
   format: BookFormat;
   size_bytes: number;
@@ -19,6 +23,8 @@ export interface Book {
 export interface BookProgress {
   format: BookFormat;
   location?: string;
+  /** How far through the file `location` is, 0–1. */
+  fraction?: number;
   updated_at?: string;
   opened_at?: string;
 }

@@ -457,15 +457,17 @@ expose the port beyond localhost without adding real authentication first.
 
 **What it does:**
 
-- Renders your EPUB, MOBI/AZW3 and PDF library as a grid with real cover thumbnails
-  (extracted from the EPUB itself; PDFs get a client-side thumbnail).
+- Shows your library as a Shelf: one entry per book with all its formats,
+  the title, author and cover the book itself declares (EPUB, MOBI/AZW3;
+  PDFs get a client-side thumbnail), sortable and groupable by platform.
 - Reads EPUB and Kindle MOBI/AZW3 ([foliate-js](https://github.com/johnfactotum/foliate-js))
   and PDF (`react-pdf`/pdf.js) in the browser, with a table of contents,
   keyboard, wheel and swipe navigation. JavaScript embedded in a book never
   runs (blocked by the server's Content-Security-Policy).
-- Remembers your reading position per book and shows "Continue reading" and
-  "Recently opened" rails on the library page.
-- Full-text search inside a book, and a search/filter bar across the library.
+- Remembers your reading position per file and shows a "Continue reading"
+  row with how far along each book is.
+- Full-text search inside a book, and an accent-insensitive search (title,
+  author, publisher, platform) and filters across the Shelf.
 - Dark mode (`prefers-color-scheme` by default, toggle persists).
 
 **What it doesn't do:** it never touches `credentials.toml` or the OS

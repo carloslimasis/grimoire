@@ -1,0 +1,282 @@
+import { useEffect, useId, useMemo, useState } from "react";
+import { listBooks, rescanLibrary } from "../api/client";
+import FilterBar from "../components/FilterBar";
+import { BookIcon, MoonIcon, RefreshIcon, SunIcon } from "../components/icons";
+import SearchBar from "../components/SearchBar";
+import ShelfCard from "../components/ShelfCard";
+import { platformLabel } from "../lib/platforms";
+import {
+  continueReading,
+  groupBooks,
+  matchesQuery,
+  type ShelfBook,
+  type SortKey,
+  sortBooks,
+} from "../lib/shelf";
+import type { BookWithProgress } from "../types";
+
+type GroupKey = "none" | "platform";
+
+const SORT_LABELS: Record<SortKey, string> = {
+  recent: "Recently read",
+  title: "Title",
+  author: "Author",
+  added: "Recently added",
+};
+
+const iconButton =
+  "flex h-9 w-9 items-center justify-center rounded-full text-ink-700 transition hover:bg-parchment-200/70 disabled:opacity-50 dark:text-parchment-dark-300 dark:hover:bg-midnight-700";
+
+const selectClass =
+  "rounded-lg border border-parchment-200 bg-transparent px-2.5 py-1.5 text-[12.5px] text-ink-700 focus:border-arcane-500 focus:outline-none dark:border-midnight-600 dark:text-parchment-dark-300 dark:[color-scheme:dark]";
+
+const GRID =
+  "grid grid-cols-2 gap-x-6 gap-y-9 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6";
+
+function SectionHeading({ id, children }: { id: string; children: React.ReactNode }) {
+  return (
+    <h2
+      id={id}
+      className="font-display text-lg font-semibold text-ink-900 dark:text-parchment-dark-100"
+    >
+      {children}
+    </h2>
+  );
+}
+
+// Shown when the library has no books at all: the Reader only reads what
+// `grimoire sync` downloaded (ADR-0004), so that's the way forward.
+function EmptyShelf({ onRescan, rescanning }: { onRescan: () => void; rescanning: boolean }) {
+  return (
+    <section className="mx-auto flex max-w-md flex-col items-center gap-4 py-20 text-center">
+      <BookIcon className="h-10 w-10 text-ink-400 dark:text-parchment-dark-500" />
+      <h2 className="font-display text-2xl font-semibold text-ink-900 dark:text-parchment-dark-100">
+        Your Shelf is empty
+      </h2>
+      <p className="text-sm leading-relaxed text-ink-700 dark:text-parchment-dark-300">
+        Grimoire Reader shows the books the <code className="font-mono text-[13px]">grimoire</code>{" "}
+        CLI downloaded. Run{" "}
+        <code className="rounded bg-parchment-200/70 px-1.5 py-0.5 font-mono text-[13px] dark:bg-midnight-700">
+          grimoire sync
+        </code>{" "}
+        to fetch your purchases, then rescan.
+      </p>
+      <button
+        type="button"
+        onClick={onRescan}
+        disabled={rescanning}
+        className="rounded-full bg-arcane-500 px-4 py-2 text-sm font-medium text-parchment-100 transition hover:bg-arcane-600 disabled:opacity-50 dark:bg-arcane-300 dark:text-midnight-900"
+      >
+        {rescanning ? "Rescanning…" : "Rescan library"}
+      </button>
+    </section>
+  );
+}
+
+function BookGrid({ books, label }: { books: ShelfBook[]; label?: string }) {
+  return (
+    <ul className={GRID} aria-label={label}>
+      {books.map((book) => (
+        <li key={book.key}>
+          <ShelfCard book={book} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export default function ShelfPage({
+  theme,
+  onToggleTheme,
+}: {
+  theme: "light" | "dark";
+  onToggleTheme: () => void;
+}) {
+  const [files, setFiles] = useState<BookWithProgress[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [rescanning, setRescanning] = useState(false);
+  const [search, setSearch] = useState("");
+  const [platform, setPlatform] = useState<string | null>(null);
+  const [format, setFormat] = useState<string | null>(null);
+  const [sortBy, setSortBy] = useState<SortKey>("recent");
+  const [groupBy, setGroupBy] = useState<GroupKey>("none");
+  const continueId = useId();
+  const allId = useId();
+
+  useEffect(() => {
+    listBooks()
+      .then(setFiles)
+      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+  }, []);
+
+  const handleRescan = async () => {
+    setRescanning(true);
+    setError(null);
+    try {
+      await rescanLibrary();
+      setFiles(await listBooks());
+    } catch (err) {
+      setError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setRescanning(false);
+    }
+  };
+
+  const books = useMemo(() => groupBooks(files ?? []), [files]);
+  const platforms = useMemo(
+    () => Array.from(new Set(books.map((b) => b.platform))).sort(),
+    [books],
+  );
+  const formats = useMemo(
+    () => Array.from(new Set((files ?? []).map((f) => f.format))).sort(),
+    [files],
+  );
+  const reading = useMemo(() => continueReading(books).slice(0, 12), [books]);
+
+  const shown = useMemo(
+    () =>
+      sortBooks(
+        books.filter(
+          (b) =>
+            (!platform || b.platform === platform) &&
+            (!format || b.files.some((f) => f.format === format)) &&
+            matchesQuery(b, search),
+        ),
+        sortBy,
+      ),
+    [books, platform, format, search, sortBy],
+  );
+
+  const groups = useMemo(() => {
+    if (groupBy === "none") return null;
+    const byPlatform = new Map<string, ShelfBook[]>();
+    for (const b of shown) byPlatform.set(b.platform, [...(byPlatform.get(b.platform) ?? []), b]);
+    return Array.from(byPlatform).sort(([a], [b]) =>
+      platformLabel(a).localeCompare(platformLabel(b)),
+    );
+  }, [shown, groupBy]);
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+      <header className="mb-8 flex items-center justify-between gap-4">
+        <h1 className="font-display text-2xl font-semibold tracking-tight text-ink-900 dark:text-parchment-dark-100">
+          Shelf
+        </h1>
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={handleRescan}
+            disabled={rescanning}
+            aria-label="Rescan library"
+            title="Rescan library"
+            className={iconButton}
+          >
+            <RefreshIcon className={`h-[15px] w-[15px] ${rescanning ? "animate-spin" : ""}`} />
+          </button>
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            aria-label="Toggle dark mode"
+            title="Toggle dark mode"
+            className={iconButton}
+          >
+            {theme === "dark" ? (
+              <SunIcon className="h-[15px] w-[15px]" />
+            ) : (
+              <MoonIcon className="h-[15px] w-[15px]" />
+            )}
+          </button>
+        </div>
+      </header>
+
+      {error && (
+        <p className="mb-4 rounded-md border border-red-300 bg-red-50 px-3 py-2 text-sm text-red-700 dark:border-red-900 dark:bg-red-950 dark:text-red-300">
+          {error}
+        </p>
+      )}
+
+      {files === null && !error ? (
+        <p className="text-sm text-ink-500 dark:text-parchment-dark-500">Loading your Shelf…</p>
+      ) : files !== null && files.length === 0 ? (
+        <EmptyShelf onRescan={handleRescan} rescanning={rescanning} />
+      ) : (
+        <div className="flex flex-col gap-12">
+          {reading.length > 0 && (
+            <section aria-labelledby={continueId} className="flex flex-col gap-4">
+              <SectionHeading id={continueId}>Continue reading</SectionHeading>
+              <div className="-mx-1 flex gap-6 overflow-x-auto px-1 pb-2">
+                {reading.map((book) => (
+                  <div key={book.key} className="w-32 flex-none sm:w-36">
+                    <ShelfCard book={book} showProgress />
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section aria-labelledby={allId} className="flex flex-col gap-5">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div className="flex items-baseline gap-3">
+                <SectionHeading id={allId}>All books</SectionHeading>
+                <span className="text-[12px] tabular-nums text-ink-500 dark:text-parchment-dark-500">
+                  {shown.length === books.length
+                    ? books.length
+                    : `${shown.length} of ${books.length}`}
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <SearchBar value={search} onChange={setSearch} />
+                <select
+                  aria-label="Sort by"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as SortKey)}
+                  className={selectClass}
+                >
+                  {(Object.keys(SORT_LABELS) as SortKey[]).map((k) => (
+                    <option key={k} value={k}>
+                      {SORT_LABELS[k]}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Group by"
+                  value={groupBy}
+                  onChange={(e) => setGroupBy(e.target.value as GroupKey)}
+                  className={selectClass}
+                >
+                  <option value="none">No grouping</option>
+                  <option value="platform">By platform</option>
+                </select>
+              </div>
+            </div>
+            <FilterBar
+              platforms={platforms}
+              formats={formats}
+              activePlatform={platform}
+              onPlatformChange={setPlatform}
+              activeFormat={format}
+              onFormatChange={setFormat}
+            />
+
+            {shown.length === 0 ? (
+              <p className="py-12 text-center text-sm text-ink-500 dark:text-parchment-dark-500">
+                No books match your search/filter.
+              </p>
+            ) : groups ? (
+              groups.map(([slug, group]) => (
+                <div key={slug} className="flex flex-col gap-4">
+                  <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500 dark:text-parchment-dark-500">
+                    {platformLabel(slug)}
+                  </h3>
+                  <BookGrid books={group} label={platformLabel(slug)} />
+                </div>
+              ))
+            ) : (
+              <BookGrid books={shown} />
+            )}
+          </section>
+        </div>
+      )}
+    </div>
+  );
+}

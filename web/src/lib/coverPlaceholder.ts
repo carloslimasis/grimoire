@@ -1,5 +1,5 @@
 // A book without a real cover (no declared EPUB cover, or a PDF whose
-// client-side thumbnail hasn't rendered yet — see BookCard) gets a
+// client-side thumbnail hasn't rendered yet — see BookCover) gets a
 // gradient-plus-title placeholder instead of a flat gray box. The gradient
 // is picked deterministically from the title so the same book always shows
 // the same "cover" across renders and sessions, without persisting

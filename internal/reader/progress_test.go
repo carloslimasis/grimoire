@@ -103,7 +103,7 @@ func TestConcurrentProgressWrites(t *testing.T) {
 			wg.Add(1)
 			go func(b Book) {
 				defer wg.Done()
-				_ = srv.saveLocation(b, "loc")
+				_ = srv.saveLocation(b, "loc", nil)
 				_ = srv.saveOpened(b)
 			}(b)
 		}

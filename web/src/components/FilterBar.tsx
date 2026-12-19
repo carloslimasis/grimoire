@@ -1,10 +1,4 @@
-const platformLabels: Record<string, string> = {
-  manning: "Manning",
-  pragprog: "Pragprog",
-  "casa-do-codigo": "Casa do Código",
-  "humble-bundle": "Humble Bundle",
-  leanpub: "Leanpub",
-};
+import { platformLabel } from "../lib/platforms";
 
 function chipClass(active: boolean): string {
   const base = "rounded-full border px-3.5 py-1.5 text-xs font-medium transition";
@@ -46,7 +40,7 @@ export default function FilterBar({
           className={chipClass(activePlatform === p)}
           onClick={() => onPlatformChange(activePlatform === p ? null : p)}
         >
-          {platformLabels[p] ?? p}
+          {platformLabel(p)}
         </button>
       ))}
       <span className="mx-1 h-4 w-px bg-parchment-200 dark:bg-midnight-600" aria-hidden="true" />
