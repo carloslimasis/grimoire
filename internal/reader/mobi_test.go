@@ -8,7 +8,7 @@ import (
 )
 
 // testPNG is enough of a PNG for http.DetectContentType.
-var testPNG = append([]byte("\x89PNG\r\n\x1a\n"), bytes.Repeat([]byte{0}, 16)...)
+var testPNG = append([]byte("\x89PNG\r\n\x1a\n"), make([]byte, 16)...)
 
 type exthRecord struct {
 	typ  uint32
@@ -31,15 +31,6 @@ func (m testMOBI) build() []byte {
 	be := binary.BigEndian
 	const mobiHeaderLen = 232 // a real KF8-era header length
 
-	rec0 := make([]byte, 16+mobiHeaderLen)
-	copy(rec0[16:], "MOBI")
-	be.PutUint32(rec0[20:], mobiHeaderLen)
-	be.PutUint32(rec0[28:], m.encoding)
-	be.PutUint32(rec0[108:], 1) // first image record
-	if !m.noEXTHFlag {
-		be.PutUint32(rec0[128:], 0x40)
-	}
-
 	var exth bytes.Buffer
 	exth.WriteString("EXTH")
 	body := new(bytes.Buffer)
@@ -51,6 +42,15 @@ func (m testMOBI) build() []byte {
 	_ = binary.Write(&exth, be, uint32(12+body.Len()))
 	_ = binary.Write(&exth, be, uint32(len(m.exth)))
 	exth.Write(body.Bytes())
+
+	rec0 := make([]byte, 16+mobiHeaderLen, 16+mobiHeaderLen+exth.Len()+len(m.fullName)+2)
+	copy(rec0[16:], "MOBI")
+	be.PutUint32(rec0[20:], mobiHeaderLen)
+	be.PutUint32(rec0[28:], m.encoding)
+	be.PutUint32(rec0[108:], 1) // first image record
+	if !m.noEXTHFlag {
+		be.PutUint32(rec0[128:], 0x40)
+	}
 	rec0 = append(rec0, exth.Bytes()...)
 
 	be.PutUint32(rec0[84:], uint32(len(rec0)))
