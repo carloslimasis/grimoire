@@ -138,7 +138,7 @@ func neutralizeMarkers(s string) string {
 	lines := strings.Split(s, "\n")
 	for i, l := range lines {
 		if t := strings.TrimSpace(l); t == notebookStart || t == notebookEnd {
-			lines[i] = strings.Replace(l, "grimoire:", "grimoire‍:", 1)
+			lines[i] = strings.Replace(l, "grimoire:", "grimoire\u200d:", 1)
 		}
 	}
 	return strings.Join(lines, "\n")
@@ -188,7 +188,7 @@ func yamlList(key string, values []string) []string {
 // file should be left alone — no rewrite, no new "updated" time, nothing for
 // iCloud to sync. Otherwise the Reader's own frontmatter keys are refreshed
 // and every other key, and everything outside the region, is kept as is.
-func updateNotebook(content string, book notebookBook, region, updated string) (string, bool, error) {
+func updateNotebook(content string, book notebookBook, region, updated string) (updatedContent string, changed bool, err error) {
 	lines := strings.Split(content, "\n")
 	start, end := -1, -1
 	for i, l := range lines {
@@ -241,7 +241,7 @@ func frontmatterEnd(lines []string) int {
 // frontmatterEntry finds the top-level key in the frontmatter that ends at
 // line fmEnd: the span of its line and any continuation lines (indented, or
 // list items), as [from, to).
-func frontmatterEntry(lines []string, fmEnd int, key string) (int, int, bool) {
+func frontmatterEntry(lines []string, fmEnd int, key string) (from, to int, ok bool) {
 	for i := 1; i < fmEnd; i++ {
 		k, _, ok := strings.Cut(lines[i], ":")
 		if !ok || k != key {
