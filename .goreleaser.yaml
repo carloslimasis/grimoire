@@ -129,31 +129,11 @@ dockers_v2:
 snapshot:
   version_template: "{{ incpatch .Version }}-snapshot-{{ .ShortCommit }}"
 
+# Release notes come from release-please (CHANGELOG.md and the release body,
+# ADR-0006), which creates the release before goreleaser runs. goreleaser only
+# uploads artifacts into it.
 changelog:
-  sort: asc
-  use: github
-  filters:
-    exclude:
-      - "^docs:"
-      - "^test:"
-      - "^chore:"
-      - "^ci:"
-      - "^style:"
-      - "^refactor:"
-      - "Merge pull request"
-      - "Merge branch"
-  groups:
-    - title: Features
-      regexp: "^.*feat[(\\w)]*:+.*$"
-      order: 0
-    - title: Bug fixes
-      regexp: "^.*fix[(\\w)]*:+.*$"
-      order: 1
-    - title: Performance
-      regexp: "^.*perf[(\\w)]*:+.*$"
-      order: 2
-    - title: Other
-      order: 999
+  disable: true
 
 release:
   github:
@@ -161,11 +141,5 @@ release:
     name: grimoire
   draft: false
   prerelease: auto # rc/beta/alpha tags become pre-releases automatically
-  mode: replace
-  header: |
-    ## grimoire {{ .Tag }}
-
-    Download your purchased ebooks from Manning, Pragprog, Casa do Código, and Humble Bundle.
-  footer: |
-    ---
-    **Full changelog**: https://github.com/carloslimasis/grimoire/compare/{{ .PreviousTag }}...{{ .Tag }}
+  # keep-existing: never touch the notes release-please wrote; only upload.
+  mode: keep-existing

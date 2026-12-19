@@ -1,0 +1,49 @@
+name: Release Please
+
+# Keeps a bot-maintained release PR open on main (ADR-0006). The PR bumps
+# .release-please-manifest.json and CHANGELOG.md from the Conventional Commit
+# titles merged since the last release. Merging it creates the vX.Y.Z tag and
+# the GitHub Release; the `release` job below then builds and uploads every
+# artifact by calling release.yml directly. That call is needed because tags
+# and releases created with GITHUB_TOKEN never trigger other workflows, so
+# release.yml's `push: tags` trigger would not fire on its own.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# Never run two release-please passes at once: they would race on the same
+# release PR / tag. Don't cancel an in-flight run, since it may be mid-release.
+concurrency:
+  group: ${{ github.workflow }}
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # create the tag and the GitHub Release
+      pull-requests: write # open and update the release PR
+    outputs:
+      release_created: ${{ steps.rp.outputs.release_created }}
+      tag_name: ${{ steps.rp.outputs.tag_name }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  release:
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    permissions:
+      contents: write # goreleaser + desktop-publish upload to the release
+      packages: write # goreleaser pushes the reader image to ghcr.io
+    uses: ./.github/workflows/release.yml
+    with:
+      tag: ${{ needs.release-please.outputs.tag_name }}
