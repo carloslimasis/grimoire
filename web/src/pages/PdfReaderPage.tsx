@@ -29,6 +29,7 @@ import { useDarkMode } from "../hooks/useDarkMode";
 import { useImmersive } from "../hooks/useImmersive";
 import { useProgressSaver } from "../hooks/useProgressSaver";
 import { useSwipe } from "../hooks/useSwipe";
+import { useI18n } from "../i18n";
 import { bookmarkAt, newAnnotation } from "../lib/annotations";
 import { selectionRects } from "../lib/pdfHighlights";
 import { searchPdf } from "../lib/pdfSearch";
@@ -146,6 +147,7 @@ export default function PdfReaderPage() {
   const { platform = "", filename = "" } = useParams();
   const id = `${platform}/${decodeURIComponent(filename)}`;
   const navigate = useNavigate();
+  const { t } = useI18n();
   const [theme, toggleTheme] = useDarkMode();
 
   const [ready, setReady] = useState(false);
@@ -532,7 +534,7 @@ export default function PdfReaderPage() {
           className="flex items-center gap-1.5 text-[13.5px] font-medium text-arcane-500 hover:text-arcane-600 dark:text-arcane-300 dark:hover:text-arcane-200"
         >
           <ChevronLeftIcon className="h-[15px] w-[15px]" />
-          Shelf
+          {t.common.shelf}
         </button>
         <span className="text-parchment-300 dark:text-midnight-600" aria-hidden="true">
           /
@@ -542,15 +544,15 @@ export default function PdfReaderPage() {
         </h1>
         {numPages !== null && (
           <span className="text-xs tabular-nums text-ink-500 dark:text-parchment-dark-500">
-            Page {pageNumber} / {numPages}
+            {t.pdf.pageOf(pageNumber, numPages)}
           </span>
         )}
         <button
           type="button"
           onClick={() => setTocOpen((open) => !open)}
-          aria-label="Table of contents"
+          aria-label={t.reader.toc}
           aria-expanded={tocOpen}
-          title="Table of contents (T)"
+          title={t.reader.tocTitle}
           className={iconButton}
         >
           <ListIcon className="h-[15px] w-[15px]" />
@@ -566,9 +568,9 @@ export default function PdfReaderPage() {
             <button
               type="button"
               onClick={toggleBookmark}
-              aria-label={bookmarkHere ? "Remove bookmark" : "Bookmark this page"}
+              aria-label={bookmarkHere ? t.reader.removeBookmark : t.reader.bookmarkThisPage}
               aria-pressed={Boolean(bookmarkHere)}
-              title="Bookmark (B)"
+              title={t.reader.bookmarkTitle}
               className={iconButton}
             >
               <BookmarkIcon filled={Boolean(bookmarkHere)} className="h-[15px] w-[15px]" />
@@ -576,9 +578,9 @@ export default function PdfReaderPage() {
             <button
               type="button"
               onClick={() => setAnnotationsOpen((open) => !open)}
-              aria-label="Notes and highlights"
+              aria-label={t.reader.annotations}
               aria-expanded={annotationsOpen}
-              title="Notes & bookmarks (N)"
+              title={t.reader.annotationsTitle}
               className={iconButton}
             >
               <NotesIcon className="h-[15px] w-[15px]" />
@@ -588,7 +590,7 @@ export default function PdfReaderPage() {
         <button
           type="button"
           onClick={toggleTheme}
-          aria-label="Toggle dark mode"
+          aria-label={t.common.toggleDarkMode}
           className={iconButton}
         >
           {theme === "dark" ? (
@@ -600,9 +602,9 @@ export default function PdfReaderPage() {
         <button
           type="button"
           onClick={toggleImmersive}
-          aria-label={immersive ? "Exit full screen" : "Full screen"}
+          aria-label={immersive ? t.reader.exitFullScreen : t.reader.fullScreen}
           aria-pressed={immersive}
-          title="Full screen (F)"
+          title={t.reader.fullScreenTitle}
           className={iconButton}
         >
           {immersive ? (
@@ -635,17 +637,16 @@ export default function PdfReaderPage() {
               }}
               loading={
                 <p className="m-auto font-display text-sm italic text-ink-500 dark:text-parchment-dark-500">
-                  Loading PDF…
+                  {t.pdf.loading}
                 </p>
               }
               error={
                 <div role="alert" className="m-auto flex flex-col items-center gap-2 text-center">
                   <p className="text-[15px] font-medium text-ink-900 dark:text-parchment-dark-100">
-                    This PDF couldn't be opened.
+                    {t.pdf.failed}
                   </p>
                   <p className="max-w-sm text-[13px] text-ink-500 dark:text-parchment-dark-500">
-                    The file may be damaged or password-protected. Try another format of this book
-                    from the Shelf.
+                    {t.pdf.failedHint}
                   </p>
                 </div>
               }
@@ -725,7 +726,7 @@ export default function PdfReaderPage() {
           <>
             <button
               type="button"
-              aria-label="Previous page"
+              aria-label={t.reader.previousPage}
               onClick={() => goToPage((p) => p - 1)}
               disabled={pageNumber <= 1}
               className={`${pageTurnButton} left-4 ${hidden ? "pointer-events-none opacity-0" : ""}`}
@@ -734,7 +735,7 @@ export default function PdfReaderPage() {
             </button>
             <button
               type="button"
-              aria-label="Next page"
+              aria-label={t.reader.nextPage}
               onClick={() => goToPage((p) => p + 1)}
               disabled={numPages !== null && pageNumber >= numPages}
               className={`${pageTurnButton} right-4 ${hidden ? "pointer-events-none opacity-0" : ""}`}
@@ -752,7 +753,7 @@ export default function PdfReaderPage() {
       >
         <div
           role="progressbar"
-          aria-label="Progress through the book"
+          aria-label={t.reader.progress}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={progressPct ?? 0}
@@ -764,26 +765,26 @@ export default function PdfReaderPage() {
           />
         </div>
         <div className="flex h-10 items-center justify-between gap-4 px-4">
-          <div role="toolbar" aria-label="Page view" className="flex items-center gap-1">
+          <div role="toolbar" aria-label={t.pdf.pageView} className="flex items-center gap-1">
             <button
               type="button"
-              aria-label="Zoom out"
-              title="Zoom out (−)"
+              aria-label={t.pdf.zoomOut}
+              title={t.pdf.zoomOutTitle}
               onClick={() => zoomBy(-1)}
               className={toolButton}
             >
               −
             </button>
             <output
-              aria-label="Zoom"
+              aria-label={t.pdf.zoom}
               className="w-12 text-center text-[12px] tabular-nums text-ink-900 dark:text-parchment-dark-100"
             >
               {Math.round(scale * 100)}%
             </output>
             <button
               type="button"
-              aria-label="Zoom in"
-              title="Zoom in (+)"
+              aria-label={t.pdf.zoomIn}
+              title={t.pdf.zoomInTitle}
               onClick={() => zoomBy(1)}
               className={toolButton}
             >
@@ -799,7 +800,7 @@ export default function PdfReaderPage() {
               onClick={() => changeView({ fit: "width" })}
               className={toolButton}
             >
-              Fit width
+              {t.pdf.fitWidth}
             </button>
             <button
               type="button"
@@ -807,7 +808,7 @@ export default function PdfReaderPage() {
               onClick={() => changeView({ fit: "page" })}
               className={toolButton}
             >
-              Fit page
+              {t.pdf.fitPage}
             </button>
             <span
               className="mx-1 h-4 w-px bg-parchment-200 dark:bg-midnight-600"
@@ -819,7 +820,7 @@ export default function PdfReaderPage() {
               onClick={() => changeView({ layout: "paged" })}
               className={toolButton}
             >
-              Single page
+              {t.pdf.singlePage}
             </button>
             <button
               type="button"
@@ -827,7 +828,7 @@ export default function PdfReaderPage() {
               onClick={() => changeView({ layout: "scroll" })}
               className={toolButton}
             >
-              Continuous
+              {t.pdf.continuous}
             </button>
           </div>
           <span className="flex items-center gap-3 text-[11.5px] tabular-nums text-ink-500 dark:text-parchment-dark-500">
@@ -839,8 +840,8 @@ export default function PdfReaderPage() {
             <button
               type="button"
               onClick={() => setShortcutsOpen(true)}
-              aria-label="Keyboard shortcuts"
-              title="Keyboard shortcuts (?)"
+              aria-label={t.reader.shortcuts}
+              title={t.reader.shortcutsTitle}
               className="rounded px-1 font-semibold hover:text-ink-900 dark:hover:text-parchment-dark-100"
             >
               ?

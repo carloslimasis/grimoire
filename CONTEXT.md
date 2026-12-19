@@ -5,6 +5,7 @@ The CLI tool. Downloads ebooks from supported Platforms into the Local Library.
 
 ## Platform
 One of the supported ebook stores. Currently four: Manning, Pragprog, Casa do Código, Humble Bundle. Leanpub is the planned fifth, authenticating via a manually-copied browser cookie (same shape as Humble Bundle) because the Leanpub sign-in page is reCAPTCHA-protected and the Leanpub API exposes only author-side endpoints — readers cannot list or download their library through it. Each Platform has its own authentication mechanism and Scraping Strategy.
+pt-BR (Interface Language): **Loja**
 
 ## Library
 The set of books a user has purchased on a given Platform. Grimoire reads the Library to determine what to sync.
@@ -41,6 +42,7 @@ A list of desired ebook formats (e.g., `["epub", "pdf"]`) configured globally in
 
 ## Local Library
 The on-disk directory at `~/Books/grimoire/{platform}/{title}.{ext}` where synced books are stored. Organized by Platform, flat within each Platform directory.
+pt-BR (Interface Language): **Biblioteca local**
 
 ## Reader
 The grimoire app for reading the books in the Local Library. It only reads what Sync already downloaded — it never Syncs, logs into a Platform, or handles Credentials. See ADR-0004.
@@ -49,14 +51,21 @@ _Avoid_: viewer, web reader, reader app
 ## Book
 One title from one Platform as it exists in the Local Library: one or more files, at most one per format (e.g. `Kubernetes in Action.epub` and `.pdf`). Reading progress belongs to each file, not to the Book; the Book shows the progress of the file read last.
 _Avoid_: file, title, edition (an **Edition** is a revision over time, not a format)
+pt-BR (Interface Language): **Livro**
 
 ## Shelf
 The Reader's home screen: one entry per **Book** in the Local Library, with the ones in progress first. Not to be confused with a Platform's **Library** (what the user bought there).
 _Avoid_: library page, home, bookshelf
+pt-BR (Interface Language): **Estante**
+
+## Interface Language
+The language of the Reader's own text (labels, buttons, messages, dates and numbers): Brazilian Portuguese or English. By default it follows the operating system's language, falling back to English. Never the language of a **Book**: the Reader doesn't translate or change book content. Grimoire, the CLI, is English only. Every glossary term shown in the Reader has exactly one pt-BR name, given in its entry.
+_Avoid_: locale, language (alone, ambiguous with a Book's language), translation
 
 ## Annotation
 A reader's mark in one file of a **Book**: a **bookmark** (a place) or a **highlight** (a passage), either of which can carry a **note** (the reader's own text). Like reading progress, it belongs to the file, not the Book — a location only means something in the format it was taken in. Exportable as Markdown.
 _Avoid_: comment, annotation layer
+pt-BR (Interface Language): **Anotação**; bookmark **Marcador**, highlight **Destaque**, note **Nota**
 
 ## Download Retry
 On failure, grimoire retries a book download up to 3 times with exponential backoff before skipping it. Failed books are collected and printed as a summary at the end of Sync. Does not abort the Sync.

@@ -1,3 +1,4 @@
+import { useI18n } from "../i18n";
 import { HIGHLIGHT_COLORS } from "../lib/annotations";
 import type { HighlightColor } from "../types";
 
@@ -19,10 +20,11 @@ export default function SelectionMenu({
   onNote: () => void;
   onCopy: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <div
       role="toolbar"
-      aria-label="Selection"
+      aria-label={t.annotations.selection}
       className="absolute z-30 flex -translate-x-1/2 -translate-y-full items-center gap-1 rounded-xl border border-parchment-200 bg-white px-2 py-1.5 shadow-lg dark:border-midnight-600 dark:bg-midnight-700"
       style={{ left: x, top: Math.max(y - 8, 44) }}
       // Keeps the click from collapsing the book's selection first.
@@ -32,7 +34,7 @@ export default function SelectionMenu({
         <button
           key={c}
           type="button"
-          aria-label={`Highlight ${c}`}
+          aria-label={t.annotations.highlightIn(t.annotations.colors[c])}
           onClick={() => onHighlight(c)}
           className="h-5 w-5 rounded-full border border-black/10 transition hover:scale-110"
           style={{ background: HIGHLIGHT_COLORS[c] }}
@@ -44,14 +46,14 @@ export default function SelectionMenu({
         onClick={onNote}
         className="rounded px-1.5 py-0.5 text-[12px] font-medium text-ink-700 hover:bg-parchment-200/70 dark:text-parchment-dark-300 dark:hover:bg-midnight-800"
       >
-        Note
+        {t.annotations.note}
       </button>
       <button
         type="button"
         onClick={onCopy}
         className="rounded px-1.5 py-0.5 text-[12px] font-medium text-ink-700 hover:bg-parchment-200/70 dark:text-parchment-dark-300 dark:hover:bg-midnight-800"
       >
-        Copy
+        {t.common.copy}
       </button>
     </div>
   );

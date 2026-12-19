@@ -131,6 +131,14 @@ with browser devtools, or for frontend iteration with hot reload:
 (Vite proxies `/api` to it). For backend-only work,
 `go run ./internal/reader/devserver` (no `embedweb`) serves just the API.
 
+**Text in the UI** is never written inline: every label, message and
+`aria-label` comes from `web/src/i18n/` (`useI18n().t`). Add the English text
+to `en.ts` and its Brazilian Portuguese to `pt-BR.ts`; `tsc` fails if
+`pt-BR.ts` misses a key. Domain words use the pt-BR names `CONTEXT.md` gives
+(Estante, Livro, Marcador…). Dates, numbers and durations follow the same
+Interface Language. The e2e suite pins the browser to `en-US`; only
+`interface-language.spec.ts` changes it.
+
 **Testing/lint/e2e for `web/`** — see
 [`docs/TESTING.md` Pattern 6](TESTING.md#pattern-6--the-frontend-web) for
 what each layer covers and why. Day to day:

@@ -1,38 +1,46 @@
 import { useEffect, useId, useRef } from "react";
+import { useI18n } from "../i18n";
+import type { Messages } from "../i18n/en";
 import { LINE_HEIGHTS, MAX_FONT_SIZE, MIN_FONT_SIZE, stepFontSize } from "../lib/readerSettings";
 import { READING_COLORS } from "../lib/readingColors";
 import type { Typography } from "../types";
+import LanguageSetting from "./LanguageSetting";
 
 type Option<V> = { value: V; label: string };
 
-const FONTS: Option<Typography["font"]>[] = [
-  { value: "serif", label: "Serif" },
-  { value: "sans", label: "Sans" },
-  { value: "publisher", label: "Book's own" },
-];
-const MARGINS: Option<Typography["margins"]>[] = [
-  { value: "narrow", label: "Narrow" },
-  { value: "normal", label: "Normal" },
-  { value: "wide", label: "Wide" },
-];
-const ALIGNMENT: Option<boolean>[] = [
-  { value: false, label: "Left" },
-  { value: true, label: "Justified" },
-];
-const FLOW: Option<Typography["flow"]>[] = [
-  { value: "paginated", label: "Pages" },
-  { value: "scrolled", label: "Scroll" },
-];
-const SPREAD: Option<Typography["spread"]>[] = [
-  { value: "auto", label: "Two pages" },
-  { value: "single", label: "One page" },
-];
-const THEMES: Option<Typography["theme"]>[] = [
-  { value: "auto", label: "Auto" },
-  { value: "light", label: "Light" },
-  { value: "sepia", label: "Sepia" },
-  { value: "dark", label: "Dark" },
-];
+function options(t: Messages["settings"]) {
+  return {
+    fonts: [
+      { value: "serif", label: t.fonts.serif },
+      { value: "sans", label: t.fonts.sans },
+      { value: "publisher", label: t.fonts.publisher },
+    ] as Option<Typography["font"]>[],
+    margins: [
+      { value: "narrow", label: t.marginOptions.narrow },
+      { value: "normal", label: t.marginOptions.normal },
+      { value: "wide", label: t.marginOptions.wide },
+    ] as Option<Typography["margins"]>[],
+    alignment: [
+      { value: false, label: t.alignLeft },
+      { value: true, label: t.alignJustified },
+    ] as Option<boolean>[],
+    flow: [
+      { value: "paginated", label: t.flow.paginated },
+      { value: "scrolled", label: t.flow.scrolled },
+    ] as Option<Typography["flow"]>[],
+    spread: [
+      { value: "auto", label: t.spread.auto },
+      { value: "single", label: t.spread.single },
+    ] as Option<Typography["spread"]>[],
+    themes: [
+      { value: "auto", label: t.themes.auto },
+      { value: "light", label: t.themes.light },
+      { value: "sepia", label: t.themes.sepia },
+      { value: "dark", label: t.themes.dark },
+    ] as Option<Typography["theme"]>[],
+    lineHeights: LINE_HEIGHTS.map((l) => ({ value: l.value, label: t.lineHeights[l.key] })),
+  };
+}
 
 const legendClass =
   "mb-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-ink-500 dark:text-parchment-dark-500";
@@ -87,11 +95,13 @@ function PageColour({
   onChange: (theme: Typography["theme"]) => void;
 }) {
   const name = useId();
+  const { t } = useI18n();
+  const themes = options(t.settings).themes;
   return (
     <fieldset>
-      <legend className={legendClass}>Page colour</legend>
+      <legend className={legendClass}>{t.settings.pageColour}</legend>
       <div className="flex gap-2">
-        {THEMES.map((o) => {
+        {themes.map((o) => {
           const swatch = o.value === "auto" ? null : READING_COLORS[o.value];
           return (
             <label key={o.value} className="flex-1">
@@ -140,6 +150,9 @@ export default function ReaderSettingsPanel({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const titleId = useId();
+  const { t: m } = useI18n();
+  const s = m.settings;
+  const o = options(s);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -166,23 +179,23 @@ export default function ReaderSettingsPanel({
       className="absolute right-4 top-2 z-30 flex max-h-[calc(100%-1rem)] w-80 flex-col gap-4 overflow-y-auto rounded-2xl border border-parchment-200 bg-white p-4 shadow-[0_18px_40px_-16px_rgba(20,14,8,.45)] dark:border-midnight-600 dark:bg-midnight-700"
     >
       <h2 id={titleId} className="sr-only">
-        Reading settings
+        {m.reader.settings}
       </h2>
 
       <PageColour value={t.theme} onChange={(theme) => onChange({ theme })} />
       <Segmented
-        label="Font"
-        options={FONTS}
+        label={s.font}
+        options={o.fonts}
         value={t.font}
         onChange={(font) => onChange({ font })}
       />
 
       <div>
-        <span className={`block ${legendClass}`}>Text size</span>
+        <span className={`block ${legendClass}`}>{s.textSize}</span>
         <div className="flex items-center gap-2">
           <button
             type="button"
-            aria-label="Smaller text"
+            aria-label={s.smallerText}
             disabled={t.font_size <= MIN_FONT_SIZE}
             onClick={() => onChange({ font_size: stepFontSize(t.font_size, -1) })}
             className={stepButton}
@@ -197,7 +210,7 @@ export default function ReaderSettingsPanel({
           </output>
           <button
             type="button"
-            aria-label="Larger text"
+            aria-label={s.largerText}
             disabled={t.font_size >= MAX_FONT_SIZE}
             onClick={() => onChange({ font_size: stepFontSize(t.font_size, 1) })}
             className={stepButton}
@@ -208,37 +221,38 @@ export default function ReaderSettingsPanel({
       </div>
 
       <Segmented
-        label="Line spacing"
-        options={LINE_HEIGHTS}
+        label={s.lineSpacing}
+        options={o.lineHeights}
         value={t.line_height}
         onChange={(line_height) => onChange({ line_height })}
       />
       <Segmented
-        label="Margins"
-        options={MARGINS}
+        label={s.margins}
+        options={o.margins}
         value={t.margins}
         onChange={(margins) => onChange({ margins })}
       />
       <Segmented
-        label="Alignment"
-        options={ALIGNMENT}
+        label={s.alignment}
+        options={o.alignment}
         value={t.justify}
         onChange={(justify) => onChange({ justify })}
       />
       <Segmented
-        label="Layout"
-        options={FLOW}
+        label={s.layout}
+        options={o.flow}
         value={t.flow}
         onChange={(flow) => onChange({ flow })}
       />
       {t.flow === "paginated" && (
         <Segmented
-          label="Pages per screen"
-          options={SPREAD}
+          label={s.pagesPerScreen}
+          options={o.spread}
           value={t.spread}
           onChange={(spread) => onChange({ spread })}
         />
       )}
+      <LanguageSetting />
     </div>
   );
 }

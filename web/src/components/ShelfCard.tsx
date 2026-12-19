@@ -1,4 +1,5 @@
 import { Link } from "react-router-dom";
+import { useI18n } from "../i18n";
 import type { ShelfBook } from "../lib/shelf";
 import { readerPath } from "../routes";
 import BookCover from "./BookCover";
@@ -13,6 +14,7 @@ export default function ShelfCard({
   book: ShelfBook;
   showProgress?: boolean;
 }) {
+  const { t } = useI18n();
   const percent =
     showProgress && book.fraction !== undefined ? Math.round(book.fraction * 100) : null;
 
@@ -39,7 +41,7 @@ export default function ShelfCard({
         <div className="flex items-center gap-2">
           <div
             role="progressbar"
-            aria-label={`${book.title} progress`}
+            aria-label={t.shelf.progressOf(book.title)}
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={percent}
@@ -56,12 +58,12 @@ export default function ShelfCard({
         </div>
       )}
 
-      <ul className="flex flex-wrap gap-1.5" aria-label={`${book.title} formats`}>
+      <ul className="flex flex-wrap gap-1.5" aria-label={t.shelf.formatsOf(book.title)}>
         {book.files.map((f) => (
           <li key={f.id}>
             <Link
               to={readerPath(f)}
-              aria-label={`Open ${book.title} as ${f.format.toUpperCase()}`}
+              aria-label={t.shelf.openAs(book.title, f.format.toUpperCase())}
               className="rounded border border-parchment-200 px-1.5 py-px text-[10px] font-medium uppercase tracking-wide text-ink-500 transition hover:border-arcane-500 hover:text-arcane-500 dark:border-midnight-600 dark:text-parchment-dark-500 dark:hover:border-arcane-300 dark:hover:text-arcane-200"
             >
               {f.format}

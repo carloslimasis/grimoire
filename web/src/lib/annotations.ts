@@ -1,4 +1,5 @@
 import { collapse, compare } from "foliate-js/epubcfi.js";
+import en, { type Messages } from "../i18n/en";
 import type { Annotation, HighlightColor } from "../types";
 
 // Bookmarks, highlights and notes (ROADMAP item 10, v1.1): ordering, the
@@ -73,6 +74,7 @@ const quote = (text: string) =>
 export function annotationsToMarkdown(
   book: { title: string; authors?: string[] },
   list: Annotation[],
+  t: Messages["annotations"] = en.annotations,
 ): string {
   const out: string[] = [`# ${book.title}`];
   if (book.authors?.length) out.push(`*${book.authors.join(", ")}*`);
@@ -86,7 +88,7 @@ export function annotationsToMarkdown(
       out.push(quote(a.text || "…"));
       if (a.note?.trim()) out.push(a.note.trim());
     } else {
-      const where = isPage(a.location) ? `page ${a.location}` : a.text?.trim() || "bookmark";
+      const where = isPage(a.location) ? t.mdPage(a.location) : a.text?.trim() || t.mdBookmark;
       out.push(`- 🔖 ${where}${a.note?.trim() ? ` — ${a.note.trim()}` : ""}`);
     }
   }

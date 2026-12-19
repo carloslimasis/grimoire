@@ -35,6 +35,7 @@ import { useDarkMode } from "../hooks/useDarkMode";
 import { useImmersive } from "../hooks/useImmersive";
 import { useProgressSaver } from "../hooks/useProgressSaver";
 import { useReaderSettings } from "../hooks/useReaderSettings";
+import { useI18n } from "../i18n";
 import { bookmarkAt, HIGHLIGHT_COLORS, newAnnotation } from "../lib/annotations";
 import { loadBook } from "../lib/foliateBook";
 import { actionForKey, type ReaderAction } from "../lib/readerKeys";
@@ -94,6 +95,7 @@ export default function EpubReaderPage() {
   const { platform = "", filename = "" } = useParams();
   const id = `${platform}/${decodeURIComponent(filename)}`;
   const navigate = useNavigate();
+  const { t } = useI18n();
   const [theme, toggleTheme] = useDarkMode();
   const { typography, loaded: settingsLoaded, update: updateTypography } = useReaderSettings();
   const palette = resolvePalette(typography.theme, theme);
@@ -632,7 +634,7 @@ export default function EpubReaderPage() {
           className="flex items-center gap-1.5 text-[13.5px] font-medium text-arcane-500 hover:text-arcane-600 dark:text-arcane-300 dark:hover:text-arcane-200"
         >
           <ChevronLeftIcon className="h-[15px] w-[15px]" />
-          Shelf
+          {t.common.shelf}
         </button>
         <span className="text-parchment-300 dark:text-midnight-600" aria-hidden="true">
           /
@@ -643,9 +645,9 @@ export default function EpubReaderPage() {
         <button
           type="button"
           onClick={() => setTocOpen((open) => !open)}
-          aria-label="Table of contents"
+          aria-label={t.reader.toc}
           aria-expanded={tocOpen}
-          title="Table of contents (T)"
+          title={t.reader.tocTitle}
           className={iconButton}
         >
           <ListIcon className="h-[15px] w-[15px]" />
@@ -654,9 +656,9 @@ export default function EpubReaderPage() {
           type="button"
           data-settings-toggle
           onClick={() => setSettingsOpen((open) => !open)}
-          aria-label="Reading settings"
+          aria-label={t.reader.settings}
           aria-expanded={settingsOpen}
-          title="Reading settings (A)"
+          title={t.reader.settingsTitle}
           className={`${iconButton} font-display text-[14px] font-semibold`}
         >
           Aa
@@ -672,9 +674,9 @@ export default function EpubReaderPage() {
             <button
               type="button"
               onClick={toggleBookmark}
-              aria-label={bookmarkHere ? "Remove bookmark" : "Bookmark this page"}
+              aria-label={bookmarkHere ? t.reader.removeBookmark : t.reader.bookmarkThisPage}
               aria-pressed={Boolean(bookmarkHere)}
-              title="Bookmark (B)"
+              title={t.reader.bookmarkTitle}
               className={iconButton}
             >
               <BookmarkIcon filled={Boolean(bookmarkHere)} className="h-[15px] w-[15px]" />
@@ -682,9 +684,9 @@ export default function EpubReaderPage() {
             <button
               type="button"
               onClick={() => setAnnotationsOpen((open) => !open)}
-              aria-label="Notes and highlights"
+              aria-label={t.reader.annotations}
               aria-expanded={annotationsOpen}
-              title="Notes & highlights (N)"
+              title={t.reader.annotationsTitle}
               className={iconButton}
             >
               <NotesIcon className="h-[15px] w-[15px]" />
@@ -694,7 +696,7 @@ export default function EpubReaderPage() {
         <button
           type="button"
           onClick={toggleTheme}
-          aria-label="Toggle dark mode"
+          aria-label={t.common.toggleDarkMode}
           className={iconButton}
         >
           {theme === "dark" ? (
@@ -706,9 +708,9 @@ export default function EpubReaderPage() {
         <button
           type="button"
           onClick={toggleImmersive}
-          aria-label={immersive ? "Exit full screen" : "Full screen"}
+          aria-label={immersive ? t.reader.exitFullScreen : t.reader.fullScreen}
           aria-pressed={immersive}
-          title="Full screen (F)"
+          title={t.reader.fullScreenTitle}
           className={iconButton}
         >
           {immersive ? (
@@ -727,7 +729,7 @@ export default function EpubReaderPage() {
             className="absolute inset-0 flex items-center justify-center text-[13px]"
             style={{ color: pageColors.color }}
           >
-            Opening book…
+            {t.reader.openingBook}
           </p>
         )}
         {loadState === "error" && (
@@ -736,17 +738,14 @@ export default function EpubReaderPage() {
             className="absolute inset-0 flex flex-col items-center justify-center gap-3"
             style={{ color: pageColors.color }}
           >
-            <p className="text-[15px] font-medium">This book couldn't be opened.</p>
-            <p className="max-w-sm text-center text-[13px] opacity-75">
-              The file may be damaged, or protected by DRM. Try another format of this book from the
-              Shelf.
-            </p>
+            <p className="text-[15px] font-medium">{t.reader.bookFailed}</p>
+            <p className="max-w-sm text-center text-[13px] opacity-75">{t.reader.bookFailedHint}</p>
             <button
               type="button"
               onClick={() => navigate("/")}
               className="text-[13px] font-medium text-arcane-500 hover:text-arcane-600 dark:text-arcane-300"
             >
-              Back to the Shelf
+              {t.common.backToShelf}
             </button>
           </div>
         )}
@@ -804,7 +803,7 @@ export default function EpubReaderPage() {
 
         <button
           type="button"
-          aria-label="Previous page"
+          aria-label={t.reader.previousPage}
           onClick={goPrev}
           className={`${pageTurnButton} left-4 ${hidden ? "pointer-events-none opacity-0" : ""}`}
         >
@@ -812,7 +811,7 @@ export default function EpubReaderPage() {
         </button>
         <button
           type="button"
-          aria-label="Next page"
+          aria-label={t.reader.nextPage}
           onClick={goNext}
           className={`${pageTurnButton} right-4 ${hidden ? "pointer-events-none opacity-0" : ""}`}
         >
@@ -829,7 +828,7 @@ export default function EpubReaderPage() {
       >
         <div
           role="progressbar"
-          aria-label="Progress through the book"
+          aria-label={t.reader.progress}
           aria-valuemin={0}
           aria-valuemax={100}
           aria-valuenow={percent ?? 0}
@@ -848,16 +847,16 @@ export default function EpubReaderPage() {
           <span className="truncate">{chapter?.label ?? ""}</span>
           <span className="flex flex-none items-center gap-3 tabular-nums">
             {timeLeft && (
-              <span title={`About ${formatMinutes(timeLeft.total)} left in the book`}>
-                {formatMinutes(timeLeft.section)} left in chapter
+              <span title={t.reader.leftInBook(formatMinutes(timeLeft.total, t.time))}>
+                {t.reader.leftInChapter(formatMinutes(timeLeft.section, t.time))}
               </span>
             )}
             {percent !== null && <span>{percent}%</span>}
             <button
               type="button"
               onClick={() => setShortcutsOpen(true)}
-              aria-label="Keyboard shortcuts"
-              title="Keyboard shortcuts (?)"
+              aria-label={t.reader.shortcuts}
+              title={t.reader.shortcutsTitle}
               className="rounded px-1 font-semibold hover:opacity-100"
             >
               ?

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useI18n } from "../i18n";
 import { annotationsToMarkdown, HIGHLIGHT_COLORS, sortAnnotations } from "../lib/annotations";
 import type { Annotation, HighlightColor } from "../types";
 import { BookmarkIcon } from "./icons";
@@ -34,13 +35,15 @@ function AnnotationItem({
     textareaRef.current?.focus();
   }, [editing, a.note]);
 
-  const label = a.kind === "bookmark" ? "Bookmark" : "Highlight";
+  const { t: m } = useI18n();
+  const t = m.annotations;
+  const label = a.kind === "bookmark" ? t.bookmark : t.highlight;
   return (
     <li ref={ref} className="border-b border-parchment-200 px-4 py-3 dark:border-midnight-600">
       <button
         type="button"
         onClick={() => onGo(a)}
-        aria-label={`Go to ${label.toLowerCase()}: ${a.text ?? a.location}`}
+        aria-label={t.goTo(label, a.text ?? a.location)}
         className="flex w-full gap-2.5 text-left"
       >
         {a.kind === "highlight" ? (
@@ -56,7 +59,7 @@ function AnnotationItem({
           />
         )}
         <span className="line-clamp-4 text-[13px] leading-snug text-ink-900 dark:text-parchment-dark-100">
-          {a.text || (/^\d+$/.test(a.location) ? `Page ${a.location}` : label)}
+          {a.text || (/^\d+$/.test(a.location) ? t.page(a.location) : label)}
         </span>
       </button>
 
@@ -64,11 +67,11 @@ function AnnotationItem({
         <div className="mt-2 flex flex-col gap-2">
           <textarea
             ref={textareaRef}
-            aria-label="Note"
+            aria-label={t.note}
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             rows={3}
-            placeholder="Write a note…"
+            placeholder={t.notePlaceholder}
             className="w-full resize-y rounded-lg border border-parchment-200 bg-white p-2 text-[13px] text-ink-900 focus:border-arcane-500 focus:outline-none dark:border-midnight-600 dark:bg-midnight-800 dark:text-parchment-dark-100"
           />
           <div className="flex items-center gap-1">
@@ -80,10 +83,10 @@ function AnnotationItem({
               }}
               className="rounded-md bg-arcane-500 px-2.5 py-1 text-[12px] font-medium text-parchment-100 hover:bg-arcane-600 dark:bg-arcane-300 dark:text-midnight-900"
             >
-              Save note
+              {t.saveNote}
             </button>
             <button type="button" onClick={() => onEdit(null)} className={smallButton}>
-              Cancel
+              {m.common.cancel}
             </button>
           </div>
         </div>
@@ -101,7 +104,7 @@ function AnnotationItem({
             <button
               key={c}
               type="button"
-              aria-label={`Color ${c}`}
+              aria-label={t.color(t.colors[c])}
               aria-pressed={a.color === c}
               onClick={() => onUpdate(a.id, { color: c })}
               className="h-3.5 w-3.5 rounded-full border border-black/10 aria-pressed:ring-2 aria-pressed:ring-arcane-500"
@@ -110,16 +113,16 @@ function AnnotationItem({
           ))}
         {!editing && (
           <button type="button" onClick={() => onEdit(a.id)} className={smallButton}>
-            {a.note ? "Edit note" : "Add note"}
+            {a.note ? t.editNote : t.addNote}
           </button>
         )}
         <button
           type="button"
           onClick={() => onRemove(a.id)}
-          aria-label={`Delete ${label.toLowerCase()}`}
+          aria-label={t.deleteKind(label)}
           className={smallButton}
         >
-          Delete
+          {m.common.delete}
         </button>
       </div>
     </li>
@@ -150,6 +153,8 @@ export default function AnnotationsPanel({
   onClose: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  const { t: m } = useI18n();
+  const t = m.annotations;
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -159,7 +164,7 @@ export default function AnnotationsPanel({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
-  const markdown = () => annotationsToMarkdown(book, annotations);
+  const markdown = () => annotationsToMarkdown(book, annotations, t);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(markdown());
@@ -173,7 +178,7 @@ export default function AnnotationsPanel({
     const url = URL.createObjectURL(new Blob([markdown()], { type: "text/markdown" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = `${book.title.replace(/[\\/:*?"<>|]+/g, " ").trim() || "notes"}.md`;
+    a.download = `${book.title.replace(/[\\/:*?"<>|]+/g, " ").trim() || t.fileName}.md`;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
@@ -183,12 +188,12 @@ export default function AnnotationsPanel({
 
   return (
     <aside
-      aria-label="Notes and highlights"
+      aria-label={m.reader.annotations}
       className="absolute inset-y-0 right-0 z-20 flex w-96 max-w-[90vw] flex-col border-l border-parchment-200 bg-white shadow-xl dark:border-midnight-600 dark:bg-midnight-700"
     >
       <div className="flex items-center justify-between gap-2 border-b border-parchment-200 px-4 py-3 dark:border-midnight-600">
         <span className="text-[13px] font-semibold text-ink-900 dark:text-parchment-dark-100">
-          Notes &amp; highlights
+          {t.title}
         </span>
         <div className="flex items-center gap-1">
           <button
@@ -197,7 +202,7 @@ export default function AnnotationsPanel({
             disabled={annotations.length === 0}
             className={smallButton}
           >
-            {copied ? "Copied" : "Copy Markdown"}
+            {copied ? t.copied : t.copyMarkdown}
           </button>
           <button
             type="button"
@@ -205,17 +210,16 @@ export default function AnnotationsPanel({
             disabled={annotations.length === 0}
             className={smallButton}
           >
-            Download .md
+            {t.downloadMarkdown}
           </button>
           <button type="button" onClick={onClose} className={smallButton}>
-            Close
+            {m.common.close}
           </button>
         </div>
       </div>
       {sorted.length === 0 ? (
         <p className="px-4 py-4 text-[13px] leading-relaxed text-ink-500 dark:text-parchment-dark-500">
-          Select text to highlight it, or press <kbd className="font-sans font-semibold">B</kbd> to
-          bookmark the page you're on.
+          {t.emptyBefore} <kbd className="font-sans font-semibold">B</kbd> {t.emptyAfter}
         </p>
       ) : (
         <ul className="flex-1 overflow-y-auto">
