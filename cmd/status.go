@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/carloslimasis/grimoire/internal/config"
+	"github.com/carloslimasis/grimoire/internal/platform/humblebundle"
 	"github.com/carloslimasis/grimoire/internal/ui"
 	"github.com/spf13/cobra"
 )
@@ -96,14 +97,14 @@ func runStatus(_ *cobra.Command, _ []string) error {
 
 // humbleBundleDetail summarises the Humble Bundle session cookie. Cookie
 // validity isn't pinged from status (that's doctor's job); we only report
-// presence, and flag a bare value — the pre-November-2026 `_simpleauth_sess`
-// shape, which the rebuilt site no longer accepts.
+// presence, and flag a cookie whose shape can't work (no `ory_session_…`
+// name: a pasted bare value, or the pre-November-2026 `_simpleauth_sess`).
 func humbleBundleDetail(c config.HumbleCredentials) string {
 	switch {
 	case c.SessionCookie == "":
 		return "no session cookie"
-	case !strings.Contains(c.SessionCookie, "="):
-		return "old-style session cookie — re-paste the ory_session_… cookie as name=value"
+	case humblebundle.CheckCookieShape(c.SessionCookie) != nil:
+		return "session cookie unusable — re-paste it as ory_session_…=<value> (run `grimoire doctor` for details)"
 	default:
 		return "session cookie present"
 	}

@@ -120,6 +120,33 @@ func TestNew_rejectsBareValue(t *testing.T) {
 	}
 }
 
+func TestCheckCookieShape(t *testing.T) {
+	tests := []struct {
+		in      string
+		wantErr string // substring; "" means valid
+	}{
+		{"ory_session_abc=v", ""},
+		{"  ory_session_abc = v ", ""},
+		{"csrf=1; ory_session_abc=v; other=2", ""},
+		// The value alone, ending in base64 padding: looks like name=value
+		// but has no name. This is the real-world mistake that motivated
+		// the check.
+		{"MTc5NzY4MjYxOXxqREFzMHZOZTBY=", "missing the cookie name"},
+		{"just-a-value", "missing the cookie name"},
+		{"ory_session_abc=", "no value"},
+		{"_simpleauth_sess=old", "_simpleauth_sess"},
+	}
+	for _, tt := range tests {
+		err := CheckCookieShape(tt.in)
+		switch {
+		case tt.wantErr == "" && err != nil:
+			t.Errorf("%q: unexpected error %v", tt.in, err)
+		case tt.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tt.wantErr)):
+			t.Errorf("%q: err = %v, want it to mention %q", tt.in, err, tt.wantErr)
+		}
+	}
+}
+
 // --- flight decoding --------------------------------------------------------
 
 func TestExtractNextPayload_concatenatesAndUnescapes(t *testing.T) {

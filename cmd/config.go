@@ -113,7 +113,8 @@ func runSetCredentials(_ *cobra.Command, _ []string) error {
 	fmt.Println(ui.Platform("Humble Bundle"))
 	fmt.Println("  Session cookie: log into humblebundle.com, then in DevTools →")
 	fmt.Println("  Application → Cookies find the one named `ory_session_…` and paste")
-	fmt.Println("  it as name=value (e.g. `ory_session_abc123=MTc…`).")
+	fmt.Println("  its Name AND Value joined by `=` (e.g. `ory_session_abc123=MTc…`).")
+	fmt.Println("  The Value alone won't work: the name differs per account.")
 	cookie := prompt(scanner, "  Session cookie (blank to keep current): ")
 	if cookie != "" {
 		creds.HumbleBundle.SessionCookie = cookie

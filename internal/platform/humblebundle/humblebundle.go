@@ -70,8 +70,8 @@ func New(sessionCookie string) (*HumbleBundle, error) {
 	if cookie == "" {
 		return nil, errors.New("humble bundle session_cookie is empty — log into humblebundle.com in your browser, copy the `ory_session_…` cookie as name=value (DevTools → Application → Cookies), and save it with `grimoire config set-credentials`")
 	}
-	if !strings.Contains(cookie, "=") {
-		return nil, errors.New("humble bundle session_cookie has no name — since Humble's November 2026 redesign the cookie is `ory_session_<suffix>` and the suffix varies per account, so paste it as `ory_session_…=<value>` (an old `_simpleauth_sess` value no longer works)")
+	if err := CheckCookieShape(cookie); err != nil {
+		return nil, err
 	}
 
 	host := hbHost
@@ -92,6 +92,31 @@ func New(sessionCookie string) (*HumbleBundle, error) {
 		products: map[string]*product{},
 		signed:   map[string]map[string]string{},
 	}, nil
+}
+
+// CheckCookieShape reports, without touching the network, whether s holds an
+// `ory_session_<suffix>=<value>` pair — either alone or inside a full
+// `a=b; c=d` cookie header. The usual mistakes each get their own message:
+// pasting only the value (which often ends in "=" base64 padding and so
+// looks like a pair), or pasting the pre-November-2026 `_simpleauth_sess`.
+func CheckCookieShape(s string) error {
+	hasLegacy := false
+	for _, pair := range strings.Split(s, ";") {
+		name, value, _ := strings.Cut(strings.TrimSpace(pair), "=")
+		name = strings.TrimSpace(name)
+		switch {
+		case strings.HasPrefix(name, "ory_session_") && strings.TrimSpace(value) != "":
+			return nil
+		case strings.HasPrefix(name, "ory_session_"):
+			return errors.New("humble bundle session_cookie has an `ory_session_…` name but no value — paste it as `ory_session_…=<value>`")
+		case name == "_simpleauth_sess":
+			hasLegacy = true
+		}
+	}
+	if hasLegacy {
+		return errors.New("humble bundle session_cookie is the old `_simpleauth_sess`, which stopped working with Humble's November 2026 redesign — paste the `ory_session_…` cookie as `ory_session_…=<value>`")
+	}
+	return errors.New("humble bundle session_cookie is missing the cookie name — in DevTools → Application → Cookies copy both the Name (`ory_session_…`) and the Value, and paste them as `ory_session_…=<value>`")
 }
 
 func (h *HumbleBundle) Name() string { return "humble-bundle" }
