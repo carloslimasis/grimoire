@@ -90,8 +90,11 @@ export default function PdfReaderPage() {
   const progress = useProgressSaver(id, savedPage, ready);
   useEffect(() => {
     if (!ready) return;
-    progress.current?.onLocation(String(pageNumber));
-  }, [progress, pageNumber, ready]);
+    progress.current?.onLocation(
+      String(pageNumber),
+      numPages ? Math.min(1, pageNumber / numPages) : undefined,
+    );
+  }, [progress, pageNumber, numPages, ready]);
 
   const goToPage = useCallback(
     (updater: (current: number) => number) => {
@@ -134,7 +137,7 @@ export default function PdfReaderPage() {
           className="flex items-center gap-1.5 text-[13.5px] font-medium text-arcane-500 hover:text-arcane-600 dark:text-arcane-300 dark:hover:text-arcane-200"
         >
           <ChevronLeftIcon className="h-[15px] w-[15px]" />
-          Library
+          Shelf
         </button>
         <span className="text-parchment-300 dark:text-midnight-600" aria-hidden="true">
           /

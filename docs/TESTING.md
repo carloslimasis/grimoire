@@ -123,12 +123,13 @@ The frontend has its own test layers, run by its own tools rather than
 
 - **Unit tests** (`web/src/**/*.test.{ts,tsx}`, run with `npm test` →
   Vitest + `@testing-library/react`, jsdom environment): pure logic
-  (`lib/relativeTime.test.ts`, `lib/coverPlaceholder.test.ts`,
-  `routes.test.ts`, `api/client.test.ts`), hooks (`useDarkMode.test.ts`,
-  `useFirstRun.test.ts`, `useKeyboardNav.test.ts`, `useSwipe.test.ts`),
-  and component behavior (`BookCard.test.tsx`'s three cover states —
-  real EPUB cover, PDF thumbnail, gradient placeholder — and its badges;
-  `FilterBar`/`SearchBar`/`LibraryGrid`). `setupTests.ts` stubs
+  (`lib/shelf.test.ts` — grouping files into Books, sorting, accent-folding
+  search — `lib/coverPlaceholder.test.ts`, `routes.test.ts`,
+  `api/client.test.ts`), hooks (`useDarkMode.test.ts`,
+  `useKeyboardNav.test.ts`, `useSwipe.test.ts`), and component behavior
+  (`ShelfCard.test.tsx`'s formats, cover fallback and progress;
+  `pages/ShelfPage.test.tsx` with a mocked API client;
+  `FilterBar`/`SearchBar`). `setupTests.ts` stubs
   `matchMedia`/`IntersectionObserver` (jsdom has neither) and calls
   Testing Library's `cleanup()` after every test — without it, one test's
   rendered DOM leaks into the next and produces "found multiple elements"
@@ -155,7 +156,7 @@ The frontend has its own test layers, run by its own tools rather than
   `reader-progress.json` state would otherwise race between tests), and
   locators are scoped to specific regions (e.g. `getByRole("region", {
   name: "All books" })`) where a book can legitimately also appear in the
-  "Continue reading"/"Recently opened" carousels above it.
+  "Continue reading" row above it.
 - **Lint/typecheck/deadcode** (`npm run lint` → Biome, `npm run typecheck`
   → `tsc --noEmit`, `npm run deadcode` → knip): the frontend's equivalents
   of `golangci-lint`/`deadcode`, one tool per concern rather than a single

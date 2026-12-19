@@ -78,14 +78,6 @@ export function ChevronRightIcon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-export function ArrowRightIcon(props: SVGProps<SVGSVGElement>) {
-  return (
-    <Icon strokeWidth={2.2} {...props}>
-      <path d="M5 12h14M13 6l6 6-6 6" />
-    </Icon>
-  );
-}
-
 export function ListIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <Icon {...props}>

@@ -38,8 +38,18 @@ type Book struct {
 	// ID is "{platform-slug}/{filename}" — deterministic and stable across
 	// restarts, but changes if the file is renamed. See resolvePath for how
 	// it maps back to a validated on-disk path.
-	ID    string `json:"id"`
-	Title string `json:"title"`
+	ID string `json:"id"`
+	// BookKey groups the formats of one title: "{platform-slug}/{filename
+	// without extension}". grimoire sync names every format of a purchase
+	// after the same sanitized title, so "Go_in_Action.epub" and
+	// "Go_in_Action.pdf" are one Book on the Shelf (CONTEXT.md), while
+	// progress stays per file (ID).
+	BookKey string `json:"book_key"`
+	// Title is the book's own declared title when it has one (EPUB, MOBI,
+	// AZW3 — see metadata.go), else recovered from the filename.
+	Title     string   `json:"title"`
+	Authors   []string `json:"authors,omitempty"`
+	Publisher string   `json:"publisher,omitempty"`
 	// Platform is the directory slug (e.g. "manning"), always derived from
 	// the directory a book was found in — the filesystem layout is
 	// authoritative, a sidecar can never override it.
@@ -80,6 +90,7 @@ func Scan(libraryDir string) ([]Book, error) {
 			bookPath := filepath.Join(dir, entry.Name())
 			book := Book{
 				ID:        bookIDForPath(slug, entry.Name()),
+				BookKey:   slug + "/" + strings.TrimSuffix(entry.Name(), filepath.Ext(entry.Name())),
 				Title:     recoverTitle(entry.Name(), ext),
 				Platform:  slug,
 				Format:    format,

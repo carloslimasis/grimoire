@@ -38,16 +38,17 @@ export function coverURL(id: string): string {
 
 // keepalive lets the request outlive the page that sent it — used when the
 // reader is leaving (navigating back to the Shelf, closing the tab) so the
-// last page turns aren't lost.
+// last page turns aren't lost. fraction (0–1) is how far through the file
+// the location is, for the Shelf's progress bar.
 export function saveProgress(
   id: string,
   location: string,
-  { keepalive = false }: { keepalive?: boolean } = {},
+  { keepalive = false, fraction }: { keepalive?: boolean; fraction?: number } = {},
 ): Promise<void> {
   return request<void>(`/api/books/progress/${encodeBookID(id)}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ location }),
+    body: JSON.stringify(fraction === undefined ? { location } : { location, fraction }),
     keepalive,
   });
 }

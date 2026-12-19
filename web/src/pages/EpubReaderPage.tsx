@@ -141,7 +141,7 @@ export default function EpubReaderPage() {
         renderer.addEventListener("relocate", (re) => {
           if ((re as CustomEvent<{ reason?: string }>).detail.reason === "anchor") return;
           const cfi = view.lastLocation?.cfi;
-          if (cfi) progress.current?.onLocation(cfi);
+          if (cfi) progress.current?.onLocation(cfi, view.lastLocation?.fraction);
         });
 
         setToc(book.toc ?? []);
@@ -217,7 +217,7 @@ export default function EpubReaderPage() {
           className="flex items-center gap-1.5 text-[13.5px] font-medium text-arcane-500 hover:text-arcane-600 dark:text-arcane-300 dark:hover:text-arcane-200"
         >
           <ChevronLeftIcon className="h-[15px] w-[15px]" />
-          Library
+          Shelf
         </button>
         <span className="text-parchment-300 dark:text-midnight-600" aria-hidden="true">
           /
@@ -273,7 +273,7 @@ export default function EpubReaderPage() {
               onClick={() => navigate("/")}
               className="text-[13px] font-medium text-arcane-500 hover:text-arcane-600 dark:text-arcane-300"
             >
-              Back to the library
+              Back to the Shelf
             </button>
           </div>
         )}

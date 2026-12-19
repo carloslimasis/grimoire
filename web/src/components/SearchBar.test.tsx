@@ -7,7 +7,7 @@ import SearchBar from "./SearchBar";
 // A bare vi.fn() onChange never updates SearchBar's controlled `value`
 // prop, so each keystroke would be typed against the same stale value and
 // collapse to just the last character. This small stateful wrapper mirrors
-// how the component is actually used (e.g. LibraryPage), so typing behaves
+// how the component is actually used (e.g. ShelfPage), so typing behaves
 // like it does in the real app.
 function ControlledSearchBar({ onChange }: { onChange: (value: string) => void }) {
   const [value, setValue] = useState("");

@@ -5,6 +5,7 @@ import type { BookWithProgress } from "./types";
 function book(overrides: Partial<BookWithProgress> = {}): BookWithProgress {
   return {
     id: "manning/some-book.epub",
+    book_key: "manning/some-book",
     title: "Some Book",
     platform: "manning",
     format: "epub",

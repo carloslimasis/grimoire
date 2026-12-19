@@ -51,4 +51,12 @@ describe("ProgressSaver", () => {
     const { saver } = make("cfi-saved");
     expect(saver.anchor).toBe("cfi-saved");
   });
+
+  it("sends the fraction that came with the latest location", () => {
+    const { save, saver } = make();
+    saver.onLocation("cfi-1", 0.1);
+    saver.onLocation("cfi-2", 0.2);
+    vi.advanceTimersByTime(1000);
+    expect(save).toHaveBeenCalledExactlyOnceWith("cfi-2", { keepalive: false, fraction: 0.2 });
+  });
 });

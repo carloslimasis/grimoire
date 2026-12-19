@@ -10,12 +10,12 @@
 // anchors its layout across resizes itself, and EpubReaderPage skips the
 // re-anchoring relocations — see ADR-0005.)
 
-export type SaveFn = (location: string, opts: { keepalive: boolean }) => void;
+export type SaveFn = (location: string, opts: { keepalive: boolean; fraction?: number }) => void;
 
 const DEFAULT_DEBOUNCE_MS = 1000;
 
 export class ProgressSaver {
-  private pending: string | null = null;
+  private pending: { location: string; fraction?: number } | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private anchorLocation: string | null;
 
@@ -34,13 +34,16 @@ export class ProgressSaver {
     return this.anchorLocation;
   }
 
-  /** Call on every location the renderer reports. */
-  onLocation(location: string): void {
+  /**
+   * Call on every location the renderer reports, with how far through the
+   * book it is (0–1) when known — the Shelf's progress bar.
+   */
+  onLocation(location: string, fraction?: number): void {
     // Re-reports of where the reader already is (e.g. the very first location
     // after opening at the saved position) aren't progress.
     if (location === this.anchorLocation && this.pending === null) return;
     this.anchorLocation = location;
-    this.pending = location;
+    this.pending = { location, fraction };
     clearTimeout(this.timer);
     this.timer = setTimeout(() => this.send(false), this.opts.debounceMs ?? DEFAULT_DEBOUNCE_MS);
   }
@@ -58,8 +61,8 @@ export class ProgressSaver {
 
   private send(keepalive: boolean): void {
     if (this.pending === null) return;
-    const location = this.pending;
+    const { location, fraction } = this.pending;
     this.pending = null;
-    this.save(location, { keepalive });
+    this.save(location, fraction === undefined ? { keepalive } : { keepalive, fraction });
   }
 }

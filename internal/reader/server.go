@@ -3,6 +3,8 @@ package reader
 import (
 	"encoding/json"
 	"net/http"
+	"sort"
+	"strings"
 	"sync"
 	"time"
 )
@@ -17,6 +19,12 @@ type Server struct {
 
 	mu      sync.RWMutex
 	catalog []Book
+
+	// metaMu guards metaCache: per-file metadata keyed by book ID, reused
+	// across rescans while the file's size and mtime are unchanged, so a
+	// rescan only opens new or re-downloaded books.
+	metaMu    sync.Mutex
+	metaCache map[string]cachedMetadata
 
 	progressMu sync.Mutex
 	progress   *Progress
@@ -38,15 +46,51 @@ func NewServer(libraryDir, configDir string) (*Server, error) {
 	return s, nil
 }
 
+type cachedMetadata struct {
+	size    int64
+	modTime time.Time
+	meta    Metadata
+}
+
 func (s *Server) rescan() error {
 	books, err := Scan(s.libraryDir)
 	if err != nil {
 		return err
 	}
+	s.applyMetadata(books)
+	sort.SliceStable(books, func(i, j int) bool {
+		return strings.ToLower(books[i].Title) < strings.ToLower(books[j].Title)
+	})
 	s.mu.Lock()
 	s.catalog = books
 	s.mu.Unlock()
 	return nil
+}
+
+// applyMetadata fills in each book's declared title, authors and publisher
+// (metadata.go). A book whose metadata can't be read keeps its
+// filename-derived title — never an error for the scan as a whole.
+func (s *Server) applyMetadata(books []Book) {
+	s.metaMu.Lock()
+	defer s.metaMu.Unlock()
+	fresh := make(map[string]cachedMetadata, len(books))
+	for i := range books {
+		b := &books[i]
+		c, ok := s.metaCache[b.ID]
+		if !ok || c.size != b.SizeBytes || !c.modTime.Equal(b.ModTime) {
+			c = cachedMetadata{size: b.SizeBytes, modTime: b.ModTime}
+			if path, err := resolvePath(s.libraryDir, b.ID); err == nil {
+				c.meta, _ = readMetadata(path, b.Format)
+			}
+		}
+		fresh[b.ID] = c // dropping deleted books from the cache
+		if c.meta.Title != "" {
+			b.Title = c.meta.Title
+		}
+		b.Authors = c.meta.Authors
+		b.Publisher = c.meta.Publisher
+	}
+	s.metaCache = fresh
 }
 
 func (s *Server) booksSnapshot() []Book {
@@ -102,12 +146,15 @@ func (s *Server) booksWithProgressSnapshot() []BookWithProgress {
 // saveLocation records a reading-position update (debounced client-side, so
 // called at most a few times a minute) for book. Format is stamped from the
 // catalog, not trusted from the request, since the server already knows it.
-func (s *Server) saveLocation(book Book, location string) error {
+func (s *Server) saveLocation(book Book, location string, fraction *float64) error {
 	s.progressMu.Lock()
 	defer s.progressMu.Unlock()
 	bp := s.progress.Books[book.ID]
 	bp.Format = book.Format
 	bp.Location = location
+	if fraction != nil {
+		bp.Fraction = fraction
+	}
 	bp.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	s.progress.Books[book.ID] = bp
 	return saveProgress(s.configDir, s.progress)
@@ -219,8 +266,10 @@ func (s *Server) handleGetBook(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, s.withProgress(book))
 }
 
-// handlePutProgress records a reading-position update. Body: {"location": "…"}
-// — an EPUB CFI string or a stringified PDF page number, opaque to the server.
+// handlePutProgress records a reading-position update. Body:
+// {"location": "…", "fraction": 0.42} — location is an EPUB CFI string or a
+// stringified PDF page number, opaque to the server; the optional fraction
+// (0–1) is how far through the file that is.
 func (s *Server) handlePutProgress(w http.ResponseWriter, r *http.Request) {
 	book, ok := s.findBook(r.PathValue("id"))
 	if !ok {
@@ -228,7 +277,8 @@ func (s *Server) handlePutProgress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var body struct {
-		Location string `json:"location"`
+		Location string   `json:"location"`
+		Fraction *float64 `json:"fraction"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
@@ -238,7 +288,11 @@ func (s *Server) handlePutProgress(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "location is required", http.StatusBadRequest)
 		return
 	}
-	if err := s.saveLocation(book, body.Location); err != nil {
+	if f := body.Fraction; f != nil && (*f < 0 || *f > 1) {
+		http.Error(w, "fraction must be between 0 and 1", http.StatusBadRequest)
+		return
+	}
+	if err := s.saveLocation(book, body.Location, body.Fraction); err != nil {
 		http.Error(w, "saving progress failed", http.StatusInternalServerError)
 		return
 	}
@@ -274,8 +328,8 @@ func (s *Server) handleGetFile(w http.ResponseWriter, r *http.Request) {
 	http.ServeFile(w, r, path)
 }
 
-// handleGetCover serves a book's cover image. EPUB covers are extracted
-// (and cached) server-side; PDFs always 404 here — see cover.go's coverFor
+// handleGetCover serves a book's cover image. EPUB, MOBI and AZW3 covers
+// are extracted (and cached) server-side; PDFs always 404 here — see cover.go's coverFor
 // and docs/adr/0003 for why PDF thumbnails are generated client-side
 // instead.
 func (s *Server) handleGetCover(w http.ResponseWriter, r *http.Request) {

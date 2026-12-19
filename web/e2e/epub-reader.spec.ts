@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { EPUB_ID, EPUB_TITLE } from "./build-fixtures";
-import { bookFrameWith, collectCspViolations, expectBookText, gotoLibrary } from "./helpers";
+import { bookFrameWith, collectCspViolations, expectBookText, gotoShelf } from "./helpers";
 
 const PROGRESS_URL = `/api/books/progress/${EPUB_ID}`;
 const BOOK_URL = `/api/books/${EPUB_ID}`;
@@ -8,10 +8,10 @@ const BOOK_URL = `/api/books/${EPUB_ID}`;
 const CHAPTER_ONE_START = "epubcfi(/6/2!/4/2/1:0)";
 
 async function openEpub(page: import("@playwright/test").Page) {
-  await gotoLibrary(page);
+  await gotoShelf(page);
   await page
     .getByRole("region", { name: "All books" })
-    .getByRole("link", { name: `${EPUB_TITLE} Manning epub` })
+    .getByRole("link", { name: new RegExp(`^${EPUB_TITLE}`) })
     .click();
   await expect(page.getByRole("heading", { name: EPUB_TITLE })).toBeVisible();
 }
@@ -78,9 +78,9 @@ test.describe("EPUB reader", () => {
     await expect(page.locator("html")).toHaveClass(/dark/);
   });
 
-  test("the Library button returns to the library", async ({ page }) => {
+  test("the Shelf button returns to the Shelf", async ({ page }) => {
     await openEpub(page);
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "Shelf" }).click();
     await expect(page.getByRole("region", { name: "All books" })).toBeVisible();
   });
 
@@ -122,7 +122,7 @@ test.describe("EPUB reader", () => {
     await frame.getByRole("link", { name: "the next chapter" }).click();
     await expectBookText(page, "What Waited Below", 5_000);
     // Well inside the 1 s save debounce, which used to be cancelled on leave.
-    await page.getByRole("button", { name: "Library" }).click();
+    await page.getByRole("button", { name: "Shelf" }).click();
 
     await expect
       .poll(async () => (await (await request.get(BOOK_URL)).json()).progress?.location ?? "", {

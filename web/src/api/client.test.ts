@@ -65,6 +65,15 @@ describe("api/client", () => {
     );
   });
 
+  it("saveProgress includes the fraction when given", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    await saveProgress("manning/book.epub", "42", { fraction: 0.5 });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/books/progress/manning/book.epub",
+      expect.objectContaining({ body: JSON.stringify({ location: "42", fraction: 0.5 }) }),
+    );
+  });
+
   it("markOpened POSTs with no body", async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
     await markOpened("manning/book.epub");

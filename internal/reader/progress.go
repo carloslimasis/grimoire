@@ -29,10 +29,14 @@ type Progress struct {
 // moment a reader page mounts regardless of whether the user reads any
 // further.
 type BookProgress struct {
-	Format    string `json:"format"` // "epub" | "pdf" — sanity-check on load, not authoritative
-	Location  string `json:"location,omitempty"`
-	UpdatedAt string `json:"updated_at,omitempty"`
-	OpenedAt  string `json:"opened_at,omitempty"`
+	Format   string `json:"format"` // "epub" | "pdf" — sanity-check on load, not authoritative
+	Location string `json:"location,omitempty"`
+	// Fraction is how far through the file Location is, 0–1, as the
+	// reader reported it (foliate-js's fraction, or page/pages for PDF) —
+	// the Shelf's progress bar. Absent for entries saved before it existed.
+	Fraction  *float64 `json:"fraction,omitempty"`
+	UpdatedAt string   `json:"updated_at,omitempty"`
+	OpenedAt  string   `json:"opened_at,omitempty"`
 }
 
 func progressPath(configDir string) string {
