@@ -1,0 +1,32 @@
+# Changelog
+
+## [0.3.0](https://github.com/carloslimasis/grimoire/compare/v0.2.1...v0.3.0) (2026-12-19)
+
+
+### Features
+
+* **desktop:** Grimoire Reader shell (Wails v3) + fix EPUBs in WebKit ([#63](https://github.com/carloslimasis/grimoire/issues/63)) ([025e8ba](https://github.com/carloslimasis/grimoire/commit/025e8ba3ae141d8415ed4e143062d4b880785d3e))
+* **desktop:** installers for macOS, Linux and Windows, attached to releases ([#65](https://github.com/carloslimasis/grimoire/issues/65)) ([dfa1dee](https://github.com/carloslimasis/grimoire/commit/dfa1dee8f895f666870831d18f2591ade35efc4e))
+* **reader:** add a localhost-only web reader for the downloaded library ([c0d286a](https://github.com/carloslimasis/grimoire/commit/c0d286a12336124ce79b89392dc98bcad5ab4517))
+* **reader:** add Docker packaging with embedded UI (M7) ([cff883c](https://github.com/carloslimasis/grimoire/commit/cff883ccaa5a527f6fabe1bbf76ce0f83ba8da0d))
+* **reader:** add EPUB reader page (M5) ([63663f4](https://github.com/carloslimasis/grimoire/commit/63663f46db8e10e2c77329e5b87ba939f37ddc25))
+* **reader:** add frontend scaffold + library page (M4) ([9687c64](https://github.com/carloslimasis/grimoire/commit/9687c641bed3f78407cee2491d9ed65ec472589a))
+* **reader:** add PDF reader page + client-side cover thumbnails (M6) ([82d45a7](https://github.com/carloslimasis/grimoire/commit/82d45a7f29b4960b5159ab899e92705d992c3321))
+* **reader:** add reading progress + "recently opened" tracking (M2) ([a42fe08](https://github.com/carloslimasis/grimoire/commit/a42fe08e48de687c4e602d99ae0747b002ff8f5d))
+* **reader:** add web reader backend catalog + API skeleton (M1) ([f121de0](https://github.com/carloslimasis/grimoire/commit/f121de0d7ce876e14ad78bf1c78ab9c77650b122))
+* **reader:** extract and cache EPUB cover images (M3) ([65ef49d](https://github.com/carloslimasis/grimoire/commit/65ef49d157cbfe8027444ae2d32998e4f373ca24))
+* **reader:** footnote popups, image zoom, time left, full screen, shortcuts ([#68](https://github.com/carloslimasis/grimoire/issues/68)) ([fa8ac41](https://github.com/carloslimasis/grimoire/commit/fa8ac417fe1123d533c2458963c50df12b218167))
+* **reader:** PDF zoom, fit, continuous scroll, outline and search highlights ([#70](https://github.com/carloslimasis/grimoire/issues/70)) ([74ef7bc](https://github.com/carloslimasis/grimoire/commit/74ef7bcb8cb1a9a0699fe152ed56c6fac62998ef))
+* **reader:** publish the reader image via goreleaser + GHCR (M8) ([38867c4](https://github.com/carloslimasis/grimoire/commit/38867c46268f6f474b6ac14d39b7b778db4cdb34))
+* **reader:** reading settings panel, saved in reader-settings.json ([#67](https://github.com/carloslimasis/grimoire/issues/67)) ([71e2801](https://github.com/carloslimasis/grimoire/commit/71e2801bb8b455590cbf10384e80a21a532cb9d3))
+* **reader:** redesign the web reader UI ("livraria/grimório" direction) ([eecb16a](https://github.com/carloslimasis/grimoire/commit/eecb16aa45033b519260bb593a18bf3ad30c8a6c))
+* **reader:** render EPUB and MOBI/AZW3 with foliate-js under a CSP ([#62](https://github.com/carloslimasis/grimoire/issues/62)) ([259a657](https://github.com/carloslimasis/grimoire/commit/259a657394abdbe4295ae5a86e5e790d6161f6c7))
+* **reader:** Shelf v1 — one entry per Book, declared metadata, progress ([#66](https://github.com/carloslimasis/grimoire/issues/66)) ([b26988b](https://github.com/carloslimasis/grimoire/commit/b26988b5ba0403936bf3a979a8593a2c8efa8d76))
+
+
+### Bug fixes
+
+* **deps:** patch Go stdlib, x/net and react-router advisories ([#53](https://github.com/carloslimasis/grimoire/issues/53)) ([be74a65](https://github.com/carloslimasis/grimoire/commit/be74a65210cdd25740141b64899ee9009f304df4))
+* **reader:** unblock EPUB links/selection, fix code blocks, keep progress ([#61](https://github.com/carloslimasis/grimoire/issues/61)) ([22f8c67](https://github.com/carloslimasis/grimoire/commit/22f8c67f9aa59c3f2bb8d3db0e87103faa33e017))
+* **sync:** keep syncing when one platform fails, and verify Pragprog login ([c324965](https://github.com/carloslimasis/grimoire/commit/c324965d01c7cddda221e3a0083040670f9457bf))
+* **sync:** keep syncing when one platform fails, and verify Pragprog login ([97e06be](https://github.com/carloslimasis/grimoire/commit/97e06be5a67d4b177675a8ee92c612b826de7c3f))
