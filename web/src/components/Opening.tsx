@@ -1,18 +1,25 @@
-import { type CSSProperties, useEffect, useRef } from "react";
+import { useEffect, useRef } from "react";
 
-// The Opening: a grimoire's cover swings open, gold light spills from its
-// pages, and the wordmark is inked in — then the whole layer fades away onto
-// the Shelf, which has been mounted (and loading its catalog) underneath the
-// entire time. The animation runs on a fixed clock and never waits for the
-// catalog. All timing lives in index.css (`.opening*`); under
-// prefers-reduced-motion it collapses to a short, motionless fade.
+// The Opening: a painted grimoire on a candlelit desk wakes up — the scene
+// fades in from the dark, the camera eases toward the book, light breathes
+// from between its pages and gold dust rises out of them — then the whole
+// layer fades away onto the Shelf, which has been mounted (and loading its
+// catalog) underneath the entire time. The animation runs on a fixed clock
+// and never waits for the catalog. Timing lives in index.css (`.opening*`);
+// under prefers-reduced-motion the painting just appears and fades.
 
 // Last-resort dismissal, in case the end-of-animation event never arrives
 // (animations disabled, tab backgrounded). Longer than the real animation.
-const SAFETY_MS = 2500;
+const SAFETY_MS = 3500;
 
-// Number of gold motes rising from the open pages.
-const MOTES = 9;
+// The painting, served from web/public, and where its light comes from, in
+// fractions of the image: the glowing gap where the cover lifts off the
+// pages runs from the top-right clasp down to the bottom-front corner. The
+// glow is centered on it and the dust rises out of it. The scene box keeps
+// the image's aspect ratio (see .opening-scene), so these fractions hold at
+// any window size.
+const SCENE_SRC = "/opening/tome.webp";
+const PAGE_GAP = { from: { x: 0.74, y: 0.37 }, to: { x: 0.5, y: 0.66 } };
 
 // Whether the Opening should play at this launch. Browser automation (the
 // Playwright e2e suite sets navigator.webdriver in Chromium and WebKit) skips
@@ -28,6 +35,7 @@ export default function Opening({ onDone }: { onDone: () => void }) {
   const doneRef = useRef(onDone);
   doneRef.current = onDone;
   const layerRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
     let finished = false;
@@ -55,7 +63,9 @@ export default function Opening({ onDone }: { onDone: () => void }) {
     window.addEventListener("keydown", skip, { capture: true });
     window.addEventListener("pointerdown", skip, { capture: true });
     const timer = window.setTimeout(finish, SAFETY_MS);
+    const stopDust = canvasRef.current ? riseDust(canvasRef.current) : undefined;
     return () => {
+      stopDust?.();
       layer?.removeEventListener("animationend", ended);
       window.removeEventListener("keydown", skip, { capture: true });
       window.removeEventListener("pointerdown", skip, { capture: true });
@@ -65,67 +75,115 @@ export default function Opening({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="opening" data-testid="opening" aria-hidden="true" ref={layerRef}>
-      <div className="opening-stage">
-        <div className="opening-book">
-          <div className="opening-page">
-            <span className="opening-line" />
-            <span className="opening-line" />
-            <span className="opening-line opening-line-short" />
-            <span className="opening-line" />
-            <span className="opening-line opening-line-short" />
-          </div>
-          <div className="opening-cover">
-            <div className="opening-cover-front">
-              <Sigil />
-            </div>
-            <div className="opening-cover-back" />
-          </div>
-          <div className="opening-glow" />
-          {Array.from({ length: MOTES }, (_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: a fixed, static list
-            <span key={i} className="opening-mote" style={{ "--i": i } as CSSProperties} />
-          ))}
-        </div>
-        <p className="opening-word font-display">grimoire</p>
+      <div className="opening-scene">
+        <img className="opening-painting" src={SCENE_SRC} alt="" decoding="async" />
+        <div className="opening-glow" />
+        <canvas className="opening-dust" ref={canvasRef} />
       </div>
+      <div className="opening-vignette" />
     </div>
   );
 }
 
-// The emblem tooled into the cover: a crescent cradling a four-pointed star
-// inside a double ring of dots — an original mark, drawn in currentColor so the
-// cover's gold follows the theme.
-function Sigil() {
-  const dots = Array.from({ length: 24 }, (_, i) => {
-    const a = (i / 24) * Math.PI * 2;
-    return { x: 50 + Math.cos(a) * 38, y: 50 + Math.sin(a) * 38 };
-  });
-  return (
-    <svg
-      viewBox="0 0 100 100"
-      className="opening-sigil"
-      fill="none"
-      stroke="currentColor"
-      aria-hidden="true"
-    >
-      <circle cx="50" cy="50" r="44" strokeWidth="1.2" />
-      <circle cx="50" cy="50" r="32" strokeWidth="0.8" />
-      {dots.map((d) => (
-        <circle
-          key={`${d.x.toFixed(2)}-${d.y.toFixed(2)}`}
-          cx={d.x}
-          cy={d.y}
-          r="0.9"
-          fill="currentColor"
-          stroke="none"
-        />
-      ))}
-      <path d="M58 30a22 22 0 1 0 0 40a18 18 0 1 1 0-40z" fill="currentColor" stroke="none" />
-      <path
-        d="M48 41l2.4 6.6L57 50l-6.6 2.4L48 59l-2.4-6.6L39 50l6.6-2.4z"
-        fill="currentColor"
-        stroke="none"
-      />
-    </svg>
-  );
+// riseDust animates gold motes drifting up out of the book's pages on a
+// canvas laid exactly over the painting. Returns a stop function. Does
+// nothing where there is no 2D context (jsdom) or less motion is asked for.
+function riseDust(canvas: HTMLCanvasElement): (() => void) | undefined {
+  if (window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return undefined;
+  const ctx = canvas.getContext("2d");
+  if (!ctx) return undefined;
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const resize = () => {
+    canvas.width = Math.round(canvas.clientWidth * dpr);
+    canvas.height = Math.round(canvas.clientHeight * dpr);
+  };
+  resize();
+  window.addEventListener("resize", resize);
+
+  // One soft gold sprite, drawn once and stamped for every mote — far
+  // cheaper than shadowBlur per particle.
+  const sprite = document.createElement("canvas");
+  sprite.width = sprite.height = 32;
+  const sctx = sprite.getContext("2d");
+  if (sctx) {
+    const g = sctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+    g.addColorStop(0, "rgba(255, 236, 180, 1)");
+    g.addColorStop(0.25, "rgba(246, 196, 102, 0.8)");
+    g.addColorStop(1, "rgba(227, 160, 60, 0)");
+    sctx.fillStyle = g;
+    sctx.fillRect(0, 0, 32, 32);
+  }
+
+  type Mote = {
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    born: number;
+    life: number;
+    size: number;
+    phase: number;
+  };
+  const motes: Mote[] = [];
+  const start = performance.now();
+  // Dust swells as the light does, then thins before the fade-out.
+  const rate = (t: number) => (t < 0.35 ? 0 : t < 1.6 ? 150 : t < 2.1 ? 60 : 0);
+  let last = start;
+  let carry = 0;
+  let frame = 0;
+
+  const tick = (now: number) => {
+    const t = (now - start) / 1000;
+    const dt = Math.min((now - last) / 1000, 0.05);
+    last = now;
+    const w = canvas.width;
+    const h = canvas.height;
+
+    carry += rate(t) * dt;
+    while (carry >= 1) {
+      carry -= 1;
+      const along = Math.random();
+      motes.push({
+        x:
+          (PAGE_GAP.from.x + (PAGE_GAP.to.x - PAGE_GAP.from.x) * along) * w +
+          (Math.random() - 0.5) * 0.03 * w,
+        y:
+          (PAGE_GAP.from.y + (PAGE_GAP.to.y - PAGE_GAP.from.y) * along) * h +
+          (Math.random() - 0.5) * 0.03 * h,
+        vx: (Math.random() - 0.3) * 0.03 * w,
+        vy: -(0.1 + Math.random() * 0.16) * h,
+        born: t,
+        life: 1.3 + Math.random() * 1.2,
+        size: (5 + Math.random() * 13) * dpr,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.globalCompositeOperation = "lighter";
+    for (let i = motes.length - 1; i >= 0; i--) {
+      const m = motes[i];
+      const age = (t - m.born) / m.life;
+      if (age >= 1) {
+        motes.splice(i, 1);
+        continue;
+      }
+      m.x += (m.vx + Math.sin(t * 2.2 + m.phase) * 0.012 * w) * dt;
+      m.y += m.vy * dt;
+      // Fade in quickly, twinkle, fade out slowly.
+      const alpha =
+        Math.min(age * 6, 1) * (1 - age) ** 1.5 * (0.7 + 0.3 * Math.sin(t * 9 + m.phase));
+      ctx.globalAlpha = Math.max(alpha, 0);
+      ctx.drawImage(sprite, m.x - m.size / 2, m.y - m.size / 2, m.size, m.size);
+    }
+    ctx.globalAlpha = 1;
+    frame = requestAnimationFrame(tick);
+  };
+  frame = requestAnimationFrame(tick);
+
+  return () => {
+    cancelAnimationFrame(frame);
+    window.removeEventListener("resize", resize);
+  };
 }

@@ -93,162 +93,73 @@ body {
 }
 
 /* ---------------------------------------------------------------------------
-   The Opening (components/Opening.tsx): a grimoire opens, gold light spills
-   from its pages, the wordmark is inked in, and the layer fades onto the
-   Shelf. One fixed clock, under 1.5s end to end:
+   The Opening (components/Opening.tsx): a painted grimoire wakes up on its
+   desk, then the layer fades onto the Shelf. One fixed clock, ~2.5s:
 
-     0.00–0.35  book rises in          0.65–1.05  wordmark inked in
-     0.30–0.85  cover swings open      0.55–1.20  motes rise
-     0.45–1.00  glow from the pages    1.15–1.45  layer fades out
+     0.00–0.70  scene rises out of the dark     0.35–2.10  dust (canvas, JS)
+     0.00–2.50  camera eases toward the book    0.40–2.20  light breathes
+     1.85–2.50  layer fades onto the Shelf
 
-   The colors follow the theme so neither one flashes on the way to the Shelf. */
+   Always the night scene, in either theme: the painting is dark, and the
+   desktop window opens on the same near-black so nothing flashes before it. */
 .opening {
-  --opening-bg: var(--color-parchment-100);
-  --opening-leather: #4a3622;
-  --opening-leather-edge: #2e2115;
-  --opening-trim: var(--color-gold-500);
-  --opening-page: var(--color-parchment-50);
-  --opening-endpaper: var(--color-parchment-200);
-  --opening-line: rgb(110 97 82 / 0.35);
-  --opening-glow: rgb(227 180 90 / 0.55);
-  --opening-word: var(--color-ink-900);
-  --opening-book-w: clamp(120px, 16vmin, 190px);
-  --opening-book-h: calc(var(--opening-book-w) * 1.38);
-
   position: fixed;
   inset: 0;
   z-index: 50;
-  display: grid;
-  place-items: center;
-  background: var(--opening-bg);
+  overflow: hidden;
+  background: #0b0806;
   cursor: pointer;
-  animation: opening-out 0.3s ease-in 1.15s forwards;
-}
-.dark .opening {
-  --opening-bg: var(--color-midnight-900);
-  --opening-leather: #3a2818;
-  --opening-leather-edge: #1c140d;
-  --opening-trim: var(--color-gold-400);
-  --opening-page: #efe3c8;
-  --opening-endpaper: #cdb98f;
-  --opening-line: rgb(58 49 31 / 0.4);
-  --opening-glow: rgb(227 180 90 / 0.75);
-  --opening-word: var(--color-parchment-dark-100);
+  animation: opening-out 0.65s ease-in-out 1.85s forwards;
 }
 
-.opening-stage {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: calc(var(--opening-book-w) * 0.3);
-  perspective: 1400px;
-}
-
-.opening-book {
-  position: relative;
-  width: var(--opening-book-w);
-  height: var(--opening-book-h);
-  transform-style: preserve-3d;
-  /* The book's box is one page wide and the cover swings out to its left,
-     so it slides right by half a page as it opens to keep the spread
-     centered. */
+/* The painting's own box: always its 16:10 aspect ratio, scaled to cover the
+   window and centered, so the glow and the dust canvas (positioned in
+   fractions of this box) stay on the book at any window size. */
+.opening-scene {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100vw, 160vh);
+  height: max(100vh, 62.5vw);
+  translate: -50% -50%;
+  transform-origin: 60% 50%;
   animation:
-    opening-book-in 0.35s cubic-bezier(0.2, 0.7, 0.3, 1) both,
-    opening-book-center 0.55s cubic-bezier(0.65, 0, 0.35, 1) 0.3s both;
+    opening-scene-in 0.7s ease-out both,
+    opening-push 2.5s cubic-bezier(0.25, 0.1, 0.25, 1) both;
 }
-
-.opening-page {
+.opening-painting,
+.opening-dust {
   position: absolute;
   inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 9%;
-  padding: 0 16%;
-  border-radius: 2px 6px 6px 2px;
-  background: linear-gradient(90deg, rgb(0 0 0 / 0.1), transparent 14%), var(--opening-page);
-  box-shadow: 0 18px 40px -18px rgb(36 28 20 / 0.55);
+  width: 100%;
+  height: 100%;
 }
-.opening-line {
-  height: 2px;
-  border-radius: 1px;
-  background: var(--opening-line);
-  animation: opening-fade-in 0.35s ease-out 0.55s both;
-}
-.opening-line-short {
-  width: 62%;
+.opening-painting {
+  object-fit: cover;
+  user-select: none;
 }
 
+/* Candlelight breathing out of the pages — a warm screen-blended bloom over
+   the painted glow, flickering slightly like a flame. */
 .opening-glow {
   position: absolute;
-  /* Centered on the spine, so the light spills across the whole spread. */
-  inset: -45% -45% -45% -145%;
-  pointer-events: none;
-  background: radial-gradient(closest-side, var(--opening-glow), transparent);
-  animation: opening-glow 0.55s ease-out 0.45s both;
-}
-
-.opening-cover {
-  position: absolute;
-  inset: 0;
-  transform-origin: left center;
-  transform-style: preserve-3d;
-  animation: opening-cover 0.55s cubic-bezier(0.65, 0, 0.35, 1) 0.3s both;
-}
-.opening-cover-front,
-.opening-cover-back {
-  position: absolute;
-  inset: 0;
-  border-radius: 2px 6px 6px 2px;
-  backface-visibility: hidden;
-  -webkit-backface-visibility: hidden;
-}
-.opening-cover-front {
-  display: grid;
-  place-items: center;
-  color: var(--opening-trim);
-  background:
-    radial-gradient(120% 90% at 30% 20%, rgb(255 255 255 / 0.08), transparent 60%),
-    linear-gradient(90deg, var(--opening-leather-edge), var(--opening-leather) 12%);
-  box-shadow:
-    inset 0 0 0 calc(var(--opening-book-w) * 0.045) var(--opening-leather),
-    inset 0 0 0 calc(var(--opening-book-w) * 0.055) var(--opening-trim),
-    0 18px 40px -16px rgb(12 9 16 / 0.6);
-}
-.opening-cover-back {
-  transform: rotateY(180deg);
-  background: var(--opening-endpaper);
-}
-.opening-sigil {
-  width: 52%;
-  opacity: 0.9;
-}
-
-.opening-mote {
-  position: absolute;
-  left: calc(10% + var(--i) * 10%);
-  bottom: 30%;
-  width: 4px;
-  height: 4px;
+  left: 64%;
+  top: 52%;
+  width: 40%;
+  height: 50%;
+  translate: -50% -50%;
   border-radius: 50%;
-  background: var(--color-gold-400);
-  box-shadow: 0 0 6px 1px var(--opening-glow);
-  opacity: 0;
-  animation: opening-mote 0.6s ease-out calc(0.55s + var(--i) * 0.045s) both;
-}
-.opening-mote:nth-child(odd) {
-  bottom: 45%;
+  background: radial-gradient(closest-side, rgb(255 214 140 / 0.6), rgb(240 170 70 / 0.2) 55%, transparent);
+  mix-blend-mode: screen;
+  pointer-events: none;
+  animation: opening-breathe 1.8s ease-in-out 0.4s both;
 }
 
-.opening-word {
-  margin: 0;
-  font-size: calc(var(--opening-book-w) * 0.3);
-  font-style: italic;
-  font-weight: 500;
-  letter-spacing: 0.02em;
-  color: var(--opening-word);
-  text-shadow: 0 0 18px var(--opening-glow);
-  animation: opening-ink 0.4s ease-out 0.65s both;
+.opening-vignette {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(110% 85% at 58% 48%, transparent 40%, rgb(5 3 2 / 0.85));
 }
 
 @keyframes opening-out {
@@ -257,82 +168,57 @@ body {
     visibility: hidden;
   }
 }
-@keyframes opening-book-in {
+@keyframes opening-scene-in {
   from {
     opacity: 0;
-    scale: 0.94;
-    translate: 0 8px;
+    filter: brightness(0.3);
   }
 }
-@keyframes opening-book-center {
+@keyframes opening-push {
   from {
-    transform: translateX(0);
+    scale: 1.04;
   }
   to {
-    transform: translateX(50%);
+    scale: 1.12;
   }
 }
-@keyframes opening-cover {
-  to {
-    transform: rotateY(-172deg);
-  }
-}
-@keyframes opening-glow {
-  from {
-    opacity: 0;
-    scale: 0.6;
-  }
-}
-@keyframes opening-fade-in {
-  from {
-    opacity: 0;
-  }
-}
-@keyframes opening-mote {
+@keyframes opening-breathe {
   0% {
     opacity: 0;
-    translate: 0 0;
+    scale: 0.7;
   }
-  30% {
+  35% {
     opacity: 1;
+    scale: 1;
+  }
+  50% {
+    opacity: 0.8;
+  }
+  62% {
+    opacity: 1;
+  }
+  78% {
+    opacity: 0.85;
   }
   100% {
-    opacity: 0;
-    translate: calc((var(--i) - 4) * 4px) calc(var(--opening-book-h) * -0.6);
-  }
-}
-@keyframes opening-ink {
-  from {
-    opacity: 0;
-    clip-path: inset(-50% 100% -50% -20%);
-  }
-  to {
     opacity: 1;
-    /* Negative insets leave room for the text-shadow glow. */
-    clip-path: inset(-50% -20% -50% -20%);
+    scale: 1.05;
   }
 }
 
-/* Less motion asked for: show the grimoire already open, then a short fade.
-   Nothing moves. */
+/* Less motion asked for: the painting simply appears, holds, and fades. */
 @media (prefers-reduced-motion: reduce) {
   .opening {
-    animation: opening-out 0.4s ease 0.6s forwards;
+    animation: opening-out 0.5s ease 1s forwards;
   }
-  .opening-book,
-  .opening-line,
-  .opening-glow,
-  .opening-cover,
-  .opening-word {
+  .opening-scene,
+  .opening-glow {
     animation: none;
   }
-  .opening-book {
-    transform: translateX(50%);
+  .opening-scene {
+    scale: 1.04;
   }
-  .opening-cover {
-    transform: rotateY(-172deg);
-  }
-  .opening-mote {
+  .opening-dust {
     display: none;
   }
 }

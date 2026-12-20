@@ -11,7 +11,7 @@ describe("Opening", () => {
     render(<Opening onDone={onDone} />);
     const layer = screen.getByTestId("opening");
 
-    fireEvent.animationEnd(layer.querySelector(".opening-cover") as Element);
+    fireEvent.animationEnd(layer.querySelector(".opening-scene") as Element);
     expect(onDone).not.toHaveBeenCalled();
 
     fireEvent.animationEnd(layer);
@@ -41,7 +41,7 @@ describe("Opening", () => {
   it("dismisses itself if the animation never reports its end", () => {
     const onDone = vi.fn();
     render(<Opening onDone={onDone} />);
-    vi.advanceTimersByTime(2500);
+    vi.advanceTimersByTime(3500);
     expect(onDone).toHaveBeenCalledTimes(1);
   });
 
