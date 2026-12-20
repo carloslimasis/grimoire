@@ -372,7 +372,7 @@ func TestLoad_editionDetectionCanBeTurnedOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	for body, want := range map[string]bool{
-		"edition_detection = false\n": false,
+		"edition_detection = false\n":          false,
 		"delay_between_requests_seconds = 3\n": true, // a file that doesn't mention it keeps the default
 	} {
 		if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(body), 0o600); err != nil {
