@@ -71,6 +71,13 @@ const ptBR: Messages = {
       "O arquivo pode estar danificado ou protegido por DRM. Tente outro formato deste livro na Estante.",
     leftInChapter: (time) => `${time} para o fim do capítulo`,
     leftInBook: (time) => `Cerca de ${time} para o fim do livro`,
+    history: "Saltos",
+    back: "Voltar",
+    backTo: (where) => `Voltar para ${where}`,
+    backTitle: "Voltar (Alt+← ou ⌘[)",
+    forward: "Avançar",
+    forwardTo: (where) => `Avançar para ${where}`,
+    forwardTitle: "Avançar (Alt+→ ou ⌘])",
   },
   pdf: {
     loading: "Carregando o PDF…",
@@ -78,6 +85,7 @@ const ptBR: Messages = {
     failedHint:
       "O arquivo pode estar danificado ou protegido por senha. Tente outro formato deste livro na Estante.",
     pageOf: (page, total) => `Página ${page} / ${total}`,
+    page: (page) => `Página ${page}`,
     pageView: "Visualização da página",
     zoom: "Zoom",
     zoomIn: "Aumentar zoom",
@@ -181,6 +189,8 @@ const ptBR: Messages = {
     annotations: "Notas e destaques",
     showShortcuts: "Mostrar estes atalhos",
     closePanel: "Fechar um painel",
+    back: "Voltar depois de um salto",
+    forward: "Avançar de novo",
     keys: { pageDown: "Page Down", pageUp: "Page Up", space: "Espaço", shiftSpace: "Shift Espaço" },
   },
 };
