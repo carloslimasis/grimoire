@@ -108,7 +108,7 @@ func renderNotebookRegion(book notebookBook, files []notebookFile) string {
 		}
 	}
 	blocks = append(blocks, notebookEnd)
-	return strings.Join(blocks, "\n\n") + "\n"
+	return neutralizeTemplater(strings.Join(blocks, "\n\n")) + "\n"
 }
 
 func quote(text string) string {
@@ -130,6 +130,17 @@ func quote(text string) string {
 
 func oneLine(s string) string {
 	return strings.Join(strings.Fields(s), " ")
+}
+
+// neutralizeTemplater keeps the Obsidian plugin Templater from running a
+// book's text as code. With its "Trigger on new file creation" setting on,
+// Templater executes every <% … %> tag in a new, non-empty Markdown file —
+// a Notebook the Reader has just created included — so a highlight quoting
+// ERB, JSP or EJS would run as JavaScript in the vault. A zero-width joiner
+// between "<" and "%" breaks the tag and still reads as "<%". The
+// frontmatter needs no such care: yamlString writes "<" as \u003c.
+func neutralizeTemplater(s string) string {
+	return strings.ReplaceAll(s, "<%", "<\u200d%")
 }
 
 // neutralizeMarkers keeps a note from closing the region early: a line that

@@ -95,6 +95,25 @@ func TestRenderNotebookRegionNeutralizesMarkersAndOddIDs(t *testing.T) {
 	}
 }
 
+func TestNotebookNeutralizesTemplaterTags(t *testing.T) {
+	book := testBook()
+	book.Title = "ERB <% in depth"
+	book.Authors = []string{"<%= author %>"}
+	book.Publisher = "<%* pub %>"
+	got := newNotebook(book, []notebookFile{{Format: "epub", Highlights: []Annotation{
+		hl("a1", "epubcfi(/6/2!/4)", "<% chapter %>", "<%= user.name %>", "try <%* tR += 1 %>"),
+	}}}, "2026-12-19T10:00:00Z")
+	if strings.Contains(got, "<%") {
+		t.Errorf("a Templater tag survived, Templater would run it:\n%s", got)
+	}
+	if !strings.Contains(got, "> <\u200d%= user.name %>") {
+		t.Errorf("the highlight lost its text:\n%s", got)
+	}
+	if key := notebookKeyOf(got); key != book.Key {
+		t.Errorf("notebookKeyOf = %q, want %q", key, book.Key)
+	}
+}
+
 func TestNewNotebookFrontmatter(t *testing.T) {
 	book := testBook()
 	book.Title = `Say "hi": a guide`
