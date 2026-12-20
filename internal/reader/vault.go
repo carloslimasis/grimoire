@@ -119,6 +119,7 @@ func (s *Server) notebookContent(key string) (notebookBook, []notebookFile, bool
 	book := notebookBook{
 		Key: key, Title: meta.Title, Authors: meta.Authors,
 		Publisher: meta.Publisher, Platform: meta.Platform,
+		Finished: s.finishedOn(key),
 	}
 
 	s.annotationsMu.Lock()

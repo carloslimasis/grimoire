@@ -1,5 +1,5 @@
-import { useEffect, useId, useMemo, useState } from "react";
-import { listBooks, rescanLibrary } from "../api/client";
+import { useCallback, useEffect, useId, useMemo, useState } from "react";
+import { listBooks, rescanLibrary, setFinished } from "../api/client";
 import FilterBar from "../components/FilterBar";
 import { BookIcon, MoonIcon, RefreshIcon, SunIcon } from "../components/icons";
 import LanguageSetting from "../components/LanguageSetting";
@@ -11,8 +11,10 @@ import {
   continueReading,
   groupBooks,
   matchesQuery,
+  matchesStatus,
   type ShelfBook,
   type SortKey,
+  type StatusKey,
   sortBooks,
 } from "../lib/shelf";
 import type { BookWithProgress } from "../types";
@@ -20,6 +22,7 @@ import type { BookWithProgress } from "../types";
 type GroupKey = "none" | "platform";
 
 const SORT_KEYS: SortKey[] = ["recent", "title", "author", "added"];
+const STATUS_KEYS: StatusKey[] = ["all", "unread", "finished"];
 
 const iconButton =
   "flex h-9 w-9 items-center justify-center rounded-full text-ink-700 transition hover:bg-parchment-200/70 disabled:opacity-50 dark:text-parchment-dark-300 dark:hover:bg-midnight-700";
@@ -71,12 +74,20 @@ function EmptyShelf({ onRescan, rescanning }: { onRescan: () => void; rescanning
   );
 }
 
-function BookGrid({ books, label }: { books: ShelfBook[]; label?: string }) {
+function BookGrid({
+  books,
+  label,
+  onToggleFinished,
+}: {
+  books: ShelfBook[];
+  label?: string;
+  onToggleFinished: (book: ShelfBook) => void;
+}) {
   return (
     <ul className={GRID} aria-label={label}>
       {books.map((book) => (
         <li key={book.key}>
-          <ShelfCard book={book} />
+          <ShelfCard book={book} onToggleFinished={onToggleFinished} />
         </li>
       ))}
     </ul>
@@ -98,6 +109,7 @@ export default function ShelfPage({
   const [format, setFormat] = useState<string | null>(null);
   const [sortBy, setSortBy] = useState<SortKey>("recent");
   const [groupBy, setGroupBy] = useState<GroupKey>("none");
+  const [status, setStatus] = useState<StatusKey>("all");
   const { t } = useI18n();
   const continueId = useId();
   const allId = useId();
@@ -106,6 +118,23 @@ export default function ShelfPage({
     listBooks()
       .then(setFiles)
       .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+  }, []);
+
+  // Marks a Book Finished or not, at once on the Shelf; put back if saving
+  // fails (ADR-0009).
+  const toggleFinished = useCallback(async (book: ShelfBook) => {
+    const value = book.finished ? undefined : new Date().toISOString();
+    const apply = (finished: string | undefined) =>
+      setFiles((all) =>
+        all ? all.map((f) => ((f.book_key || f.id) === book.key ? { ...f, finished } : f)) : all,
+      );
+    apply(value);
+    try {
+      await setFinished(book.primary.id, Boolean(value));
+    } catch (err) {
+      apply(book.finished);
+      setError(err instanceof Error ? err.message : String(err));
+    }
   }, []);
 
   const handleRescan = async () => {
@@ -139,11 +168,12 @@ export default function ShelfPage({
           (b) =>
             (!platform || b.platform === platform) &&
             (!format || b.files.some((f) => f.format === format)) &&
+            matchesStatus(b, status) &&
             matchesQuery(b, search),
         ),
         sortBy,
       ),
-    [books, platform, format, search, sortBy],
+    [books, platform, format, status, search, sortBy],
   );
 
   const groups = useMemo(() => {
@@ -206,7 +236,7 @@ export default function ShelfPage({
               <div className="-mx-1 flex gap-6 overflow-x-auto px-1 pb-2">
                 {reading.map((book) => (
                   <div key={book.key} className="w-32 flex-none sm:w-36">
-                    <ShelfCard book={book} showProgress />
+                    <ShelfCard book={book} showProgress onToggleFinished={toggleFinished} />
                   </div>
                 ))}
               </div>
@@ -234,6 +264,18 @@ export default function ShelfPage({
                   {SORT_KEYS.map((k) => (
                     <option key={k} value={k}>
                       {t.shelf.sort[k]}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label={t.shelf.show}
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value as StatusKey)}
+                  className={selectClass}
+                >
+                  {STATUS_KEYS.map((k) => (
+                    <option key={k} value={k}>
+                      {t.shelf.status[k]}
                     </option>
                   ))}
                 </select>
@@ -267,11 +309,15 @@ export default function ShelfPage({
                   <h3 className="text-[11px] font-semibold uppercase tracking-[0.14em] text-ink-500 dark:text-parchment-dark-500">
                     {platformLabel(slug)}
                   </h3>
-                  <BookGrid books={group} label={platformLabel(slug)} />
+                  <BookGrid
+                    books={group}
+                    label={platformLabel(slug)}
+                    onToggleFinished={toggleFinished}
+                  />
                 </div>
               ))
             ) : (
-              <BookGrid books={shown} />
+              <BookGrid books={shown} onToggleFinished={toggleFinished} />
             )}
           </section>
         </div>

@@ -31,6 +31,8 @@ export interface BookProgress {
 
 export interface BookWithProgress extends Book {
   progress?: BookProgress;
+  /** When the Book (all its files) was marked Finished, RFC 3339 (ADR-0009). */
+  finished?: string;
 }
 
 /** Mirrors settings.go's Typography — how reflowable books are laid out. */

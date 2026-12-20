@@ -21,6 +21,10 @@ const progressFileName = "reader-progress.json"
 // keyed by Book.ID. A book with no entry has simply never been opened.
 type Progress struct {
 	Books map[string]BookProgress `json:"books"`
+	// Finished holds when each Finished Book was marked so, by BookKey: a
+	// Book state, not a file one (CONTEXT.md, ADR-0009). Stored, not derived
+	// from progress, and kept until the user unmarks it.
+	Finished map[string]string `json:"finished,omitempty"`
 }
 
 // BookProgress is one book's reader state. Location and UpdatedAt track
@@ -49,7 +53,7 @@ func progressPath(configDir string) string {
 func loadProgress(configDir string) (*Progress, error) {
 	data, err := os.ReadFile(progressPath(configDir))
 	if errors.Is(err, fs.ErrNotExist) {
-		return &Progress{Books: map[string]BookProgress{}}, nil
+		return &Progress{Books: map[string]BookProgress{}, Finished: map[string]string{}}, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("reading reader progress: %w", err)
@@ -60,6 +64,9 @@ func loadProgress(configDir string) (*Progress, error) {
 	}
 	if p.Books == nil {
 		p.Books = map[string]BookProgress{}
+	}
+	if p.Finished == nil {
+		p.Finished = map[string]string{}
 	}
 	return &p, nil
 }

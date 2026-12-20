@@ -36,6 +36,17 @@ type notebookBook struct {
 	Authors   []string
 	Publisher string
 	Platform  string
+	// Finished is the date the Book was marked Finished (YYYY-MM-DD), or ""
+	// (ADR-0009); written as the "finished" key, removed when unmarked.
+	Finished string
+}
+
+// finishedEntry is the "finished" frontmatter entry, or none.
+func finishedEntry(date string) []string {
+	if date == "" {
+		return nil
+	}
+	return []string{"finished: " + date}
 }
 
 // notebookFile is one file of the Book with its highlights, in reading order.
@@ -167,6 +178,7 @@ func newNotebook(book notebookBook, files []notebookFile, updated string) string
 	fm = append(fm, yamlScalar("platform", book.Platform)...)
 	fm = append(fm, yamlScalar(notebookBookKey, book.Key)...)
 	fm = append(fm, "tags:", "  - book")
+	fm = append(fm, finishedEntry(book.Finished)...)
 	fm = append(fm, yamlScalar("updated", updated)...)
 	fm = append(fm, "---", "")
 	return strings.Join(fm, "\n") + "\n" + renderNotebookRegion(book, files)
@@ -224,10 +236,11 @@ func updateNotebook(content string, book notebookBook, region, updated string) (
 	for _, l := range lines[start : end+1] {
 		old = append(old, strings.TrimRight(l, "\r"))
 	}
-	if slices.Equal(old, regionLines) {
+	if slices.Equal(old, regionLines) && slices.Equal(frontmatterValue(lines, "finished"), finishedEntry(book.Finished)) {
 		return content, false, nil
 	}
 	out := slices.Concat(lines[:start], regionLines, lines[end+1:])
+	out = setFrontmatter(out, "finished", finishedEntry(book.Finished))
 	out = setFrontmatter(out, "title", yamlScalar("title", book.Title))
 	out = setFrontmatter(out, "authors", yamlList("authors", book.Authors))
 	out = setFrontmatter(out, notebookBookKey, yamlScalar(notebookBookKey, book.Key))
@@ -265,6 +278,23 @@ func frontmatterEntry(lines []string, fmEnd int, key string) (from, to int, ok b
 		return i, j, true
 	}
 	return 0, 0, false
+}
+
+// frontmatterValue is one top-level key's entry (its lines), or nil.
+func frontmatterValue(lines []string, key string) []string {
+	fmEnd := frontmatterEnd(lines)
+	if fmEnd == -1 {
+		return nil
+	}
+	from, to, ok := frontmatterEntry(lines, fmEnd, key)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, to-from)
+	for _, l := range lines[from:to] {
+		out = append(out, strings.TrimRight(l, "\r"))
+	}
+	return out
 }
 
 func isContinuation(line string) bool {

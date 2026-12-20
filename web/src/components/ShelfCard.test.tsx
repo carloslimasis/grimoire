@@ -23,16 +23,35 @@ function file(id: string, extra: Partial<BookWithProgress> = {}): BookWithProgre
   };
 }
 
-function renderCard(files: BookWithProgress[], showProgress = false) {
+function renderCard(files: BookWithProgress[], showProgress = false, onToggleFinished = vi.fn()) {
   const [book] = groupBooks(files);
   return render(
     <MemoryRouter>
-      <ShelfCard book={book} showProgress={showProgress} />
+      <ShelfCard book={book} showProgress={showProgress} onToggleFinished={onToggleFinished} />
     </MemoryRouter>,
   );
 }
 
 describe("ShelfCard", () => {
+  it("marks a Finished Book, and its menu offers to mark it unread", () => {
+    const toggle = vi.fn();
+    renderCard([file("manning/Curious.epub", { finished: "2026-05-01T00:00:00Z" })], false, toggle);
+    expect(screen.getByText("Finished", { selector: "[aria-hidden]" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /^The Curious Reader\s*, Finished/ }),
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "More for The Curious Reader" }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Mark as unread" }));
+    expect(toggle).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("menu")).toBeNull();
+  });
+
+  it("offers to mark an unread Book finished", () => {
+    renderCard([file("manning/Curious.epub")]);
+    fireEvent.click(screen.getByRole("button", { name: "More for The Curious Reader" }));
+    expect(screen.getByRole("menuitem", { name: "Mark as finished" })).toBeInTheDocument();
+  });
+
   it("opens the preferred format and links every format separately", () => {
     renderCard([
       file("manning/Curious.pdf"),

@@ -65,6 +65,15 @@ export function markOpened(id: string): Promise<void> {
   return request<void>(`/api/books/opened/${encodeBookID(id)}`, { method: "POST" });
 }
 
+/** Marks the Book a file belongs to as Finished, or not (ADR-0009). */
+export function setFinished(id: string, finished: boolean): Promise<void> {
+  return request<void>(`/api/books/finished/${encodeBookID(id)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ finished }),
+  });
+}
+
 export function rescanLibrary(): Promise<{ books: number }> {
   return request<{ books: number }>("/api/rescan", { method: "POST" });
 }

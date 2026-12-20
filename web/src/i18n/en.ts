@@ -40,6 +40,8 @@ const en = {
     groupBy: "Group by",
     noGrouping: "No grouping",
     byPlatform: "By platform",
+    show: "Show",
+    status: { all: "All books", unread: "Unread", finished: "Finished" },
     noMatches: "No books match your search/filter.",
     allPlatforms: "All platforms",
     searchPlaceholder: "Search your library…",
@@ -160,6 +162,16 @@ const en = {
     cancel: "Cancel",
     vaultFolderInvalid: "That folder can't be used — it must be an existing folder.",
     folderChooserFailed: "The folder chooser failed.",
+  },
+  // A Book read to the end (CONTEXT.md, ADR-0009).
+  finished: {
+    badge: "Finished",
+    markFinished: "Mark as finished",
+    markUnread: "Mark as unread",
+    marked: "Marked as finished",
+    undo: "Undo",
+    moreFor: (title: string) => `More for ${title}`,
+    more: "More",
   },
   search: {
     placeholder: "Search in book…",

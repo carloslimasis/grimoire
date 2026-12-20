@@ -5,6 +5,7 @@ import {
   foldText,
   groupBooks,
   matchesQuery,
+  matchesStatus,
   type ShelfBook,
   sortBooks,
 } from "./shelf";
@@ -105,7 +106,7 @@ describe("groupBooks", () => {
 });
 
 describe("continueReading", () => {
-  it("lists books with a saved position, most recent first, leaving out finished ones", () => {
+  it("lists books with a saved position, most recent first, leaving out Finished ones", () => {
     const books = groupBooks([
       file("manning/Old.epub", {
         progress: {
@@ -124,10 +125,11 @@ describe("continueReading", () => {
         },
       }),
       file("manning/Done.epub", {
+        finished: "2026-03-02T00:00:00Z",
         progress: {
           format: "epub",
           location: "c",
-          fraction: 1,
+          fraction: 0.4,
           updated_at: "2026-03-01T00:00:00Z",
         },
       }),
@@ -137,6 +139,41 @@ describe("continueReading", () => {
       file("manning/Never.epub"),
     ]);
     expect(continueReading(books).map((b) => b.title)).toEqual(["New", "Old"]);
+  });
+
+  it("keeps a Book read to the end but never marked Finished", () => {
+    const books = groupBooks([
+      file("manning/End.epub", {
+        progress: {
+          format: "epub",
+          location: "z",
+          fraction: 1,
+          updated_at: "2026-01-01T00:00:00Z",
+        },
+      }),
+    ]);
+    expect(continueReading(books)).toHaveLength(1);
+  });
+});
+
+describe("Finished", () => {
+  it("belongs to the Book: one file marked finishes the whole Book", () => {
+    const book = one([
+      file("manning/Go.epub", { finished: "2026-05-01T00:00:00Z" }),
+      file("manning/Go.pdf"),
+    ]);
+    expect(book.finished).toBe("2026-05-01T00:00:00Z");
+  });
+
+  it.each([
+    ["all", true, true],
+    ["unread", false, true],
+    ["finished", true, false],
+  ] as const)("the %s filter: finished %s, unread %s", (status, finished, unread) => {
+    expect(
+      matchesStatus(one([file("a/Done.epub", { finished: "2026-01-01T00:00:00Z" })]), status),
+    ).toBe(finished);
+    expect(matchesStatus(one([file("a/Open.epub")]), status)).toBe(unread);
   });
 });
 

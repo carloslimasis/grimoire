@@ -149,17 +149,48 @@ func (s *Server) findBook(id string) (Book, bool) {
 type BookWithProgress struct {
 	Book
 	Progress *BookProgress `json:"progress,omitempty"`
+	// Finished is when the Book (every file of it, by BookKey) was marked
+	// Finished, RFC 3339; empty while it isn't (ADR-0009).
+	Finished string `json:"finished,omitempty"`
 }
 
 func (s *Server) withProgress(b Book) BookWithProgress {
 	s.progressMu.Lock()
 	bp, ok := s.progress.Books[b.ID]
+	finished := s.progress.Finished[b.BookKey]
 	s.progressMu.Unlock()
-	out := BookWithProgress{Book: b}
+	out := BookWithProgress{Book: b, Finished: finished}
 	if ok {
 		out.Progress = &bp
 	}
 	return out
+}
+
+// finishedOn is the date a Book was marked Finished (YYYY-MM-DD), or "".
+func (s *Server) finishedOn(key string) string {
+	s.progressMu.Lock()
+	defer s.progressMu.Unlock()
+	if t, err := time.Parse(time.RFC3339, s.progress.Finished[key]); err == nil {
+		return t.Local().Format(time.DateOnly)
+	}
+	return ""
+}
+
+// setFinished marks or unmarks book's Book as Finished. Marking an already
+// Finished Book keeps its original date.
+func (s *Server) setFinished(book Book, finished bool) error {
+	s.progressMu.Lock()
+	defer s.progressMu.Unlock()
+	_, was := s.progress.Finished[book.BookKey]
+	if finished == was {
+		return nil
+	}
+	if finished {
+		s.progress.Finished[book.BookKey] = time.Now().UTC().Format(time.RFC3339)
+	} else {
+		delete(s.progress.Finished, book.BookKey)
+	}
+	return saveProgress(s.configDir, s.progress)
 }
 
 func (s *Server) booksWithProgressSnapshot() []BookWithProgress {
@@ -216,6 +247,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/books/cover/{id...}", s.handleGetCover)
 	mux.HandleFunc("PUT /api/books/progress/{id...}", s.handlePutProgress)
 	mux.HandleFunc("POST /api/books/opened/{id...}", s.handlePostOpened)
+	mux.HandleFunc("PUT /api/books/finished/{id...}", s.handlePutFinished)
 	mux.HandleFunc("GET /api/books/{id...}", s.handleGetBook)
 	mux.HandleFunc("POST /api/rescan", s.handleRescan)
 	mux.HandleFunc("GET /api/settings", s.handleGetSettings)
@@ -333,6 +365,30 @@ func (s *Server) handlePutProgress(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "saving progress failed", http.StatusInternalServerError)
 		return
 	}
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// handlePutFinished marks or unmarks the Book a file belongs to as Finished.
+// Body: {"finished": true}. Any file of the Book addresses it, since the
+// state belongs to the Book (ADR-0009); its Notebook follows (ADR-0008).
+func (s *Server) handlePutFinished(w http.ResponseWriter, r *http.Request) {
+	book, ok := s.findBook(r.PathValue("id"))
+	if !ok {
+		http.NotFound(w, r)
+		return
+	}
+	var body struct {
+		Finished *bool `json:"finished"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || body.Finished == nil {
+		http.Error(w, `body must be {"finished": true|false}`, http.StatusBadRequest)
+		return
+	}
+	if err := s.setFinished(book, *body.Finished); err != nil {
+		http.Error(w, "saving progress failed", http.StatusInternalServerError)
+		return
+	}
+	s.syncNotebooks([]string{book.BookKey})
 	w.WriteHeader(http.StatusNoContent)
 }
 

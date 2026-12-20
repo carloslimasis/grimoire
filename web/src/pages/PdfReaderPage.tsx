@@ -8,6 +8,8 @@ import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 import { fileURL, getBook, getSettings, markOpened, savePdfView } from "../api/client";
 import AnnotationsPanel from "../components/AnnotationsPanel";
+import BookMenu from "../components/BookMenu";
+import FinishedToast from "../components/FinishedToast";
 import HistoryNav from "../components/HistoryNav";
 import InBookSearch, { type InBookSearchResult } from "../components/InBookSearch";
 import {
@@ -28,6 +30,7 @@ import ShortcutsDialog from "../components/ShortcutsDialog";
 import TocPanel from "../components/TocPanel";
 import { useAnnotations } from "../hooks/useAnnotations";
 import { useDarkMode } from "../hooks/useDarkMode";
+import { useFinished } from "../hooks/useFinished";
 import { useHistoryNav } from "../hooks/useHistoryNav";
 import { useImmersive } from "../hooks/useImmersive";
 import { useProgressSaver } from "../hooks/useProgressSaver";
@@ -194,6 +197,8 @@ export default function PdfReaderPage() {
     remove: removeAnnotation,
     saved: annotationsSaved,
   } = useAnnotations(id);
+  const finished = useFinished(id);
+  const { init: initFinished } = finished;
 
   // Load the title, saved page and this PDF's view before rendering it, so it
   // opens directly at the right page and size instead of flashing page 1.
@@ -203,6 +208,7 @@ export default function PdfReaderPage() {
       if (cancelled) return;
       if (book.status === "fulfilled") {
         setTitle(book.value.title);
+        initFinished(Boolean(book.value.finished));
         const saved = Number(book.value.progress?.location);
         if (Number.isFinite(saved) && saved >= 1) {
           setPageNumber(saved);
@@ -222,7 +228,7 @@ export default function PdfReaderPage() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, initFinished]);
 
   // The reading area's size drives "fit width" and "fit page".
   useEffect(() => {
@@ -269,6 +275,11 @@ export default function PdfReaderPage() {
   // exactly what React StrictMode's double invocation flags). The saver
   // debounces, skips the page the book was opened at, and flushes on leave.
   const progress = useProgressSaver(id, savedPage, ready);
+  // The last page finishes the Book (ADR-0009).
+  const { reachedEnd } = finished;
+  useEffect(() => {
+    if (ready && numPages && pageNumber === numPages) reachedEnd();
+  }, [ready, numPages, pageNumber, reachedEnd]);
   useEffect(() => {
     if (!ready) return;
     progress.current?.onLocation(
@@ -656,6 +667,12 @@ export default function PdfReaderPage() {
             </button>
           </>
         )}
+        <BookMenu
+          label={t.finished.more}
+          finished={finished.finished === true}
+          onToggleFinished={() => finished.mark(finished.finished !== true)}
+          buttonClassName={`${iconButton} text-[13px] font-bold`}
+        />
         <button
           type="button"
           onClick={toggleTheme}
@@ -769,6 +786,9 @@ export default function PdfReaderPage() {
           />
         )}
         {shortcutsOpen && <ShortcutsDialog onClose={closeShortcuts} />}
+        {finished.notice && (
+          <FinishedToast onUndo={finished.undo} onDismiss={finished.dismissNotice} />
+        )}
         {selectionMenu && annotationsAvailable && (
           <SelectionMenu
             x={selectionMenu.x}

@@ -70,6 +70,15 @@ const DEFAULT_SETTINGS = {
   },
 };
 
+// Reaching a book's last page marks it Finished on the shared server
+// (ADR-0009); specs that care start from unread.
+export async function resetFinished(request: APIRequestContext, ...ids: string[]) {
+  for (const id of ids) {
+    const res = await request.put(`/api/books/finished/${id}`, { data: { finished: false } });
+    expect(res.ok()).toBeTruthy();
+  }
+}
+
 export async function resetReaderSettings(request: APIRequestContext) {
   const res = await request.put("/api/settings", { data: DEFAULT_SETTINGS });
   expect(res.ok()).toBeTruthy();

@@ -12,6 +12,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { fileURL, getBook, markOpened } from "../api/client";
 import AnnotationsPanel from "../components/AnnotationsPanel";
+import BookMenu from "../components/BookMenu";
+import FinishedToast from "../components/FinishedToast";
 import FootnotePopup from "../components/FootnotePopup";
 import HistoryNav, { type HistoryStop } from "../components/HistoryNav";
 import ImageLightbox from "../components/ImageLightbox";
@@ -34,6 +36,7 @@ import ShortcutsDialog from "../components/ShortcutsDialog";
 import TocPanel from "../components/TocPanel";
 import { useAnnotations } from "../hooks/useAnnotations";
 import { useDarkMode } from "../hooks/useDarkMode";
+import { useFinished } from "../hooks/useFinished";
 import { useHistoryNav } from "../hooks/useHistoryNav";
 import { useImmersive } from "../hooks/useImmersive";
 import { useProgressSaver } from "../hooks/useProgressSaver";
@@ -181,6 +184,10 @@ export default function EpubReaderPage() {
   const drawnRef = useRef(new Map<string, { location: string; color?: HighlightColor }>());
   const chapterRef = useRef<string | undefined>(undefined);
   const progress = useProgressSaver(id, savedLocation, metaReady);
+  const finished = useFinished(id);
+  const { init: initFinished } = finished;
+  const reachedEndRef = useRef(finished.reachedEnd);
+  reachedEndRef.current = finished.reachedEnd;
   const { immersive, controlsVisible, toggle: toggleImmersive, poke } = useImmersive(rootRef);
 
   useEffect(() => {
@@ -190,6 +197,7 @@ export default function EpubReaderPage() {
         if (cancelled) return;
         setTitle(book.title);
         setSavedLocation(book.progress?.location ?? null);
+        initFinished(Boolean(book.finished));
       })
       .catch(() => {
         // The book file itself may still open; loadBook reports real failures.
@@ -204,7 +212,7 @@ export default function EpubReaderPage() {
     return () => {
       cancelled = true;
     };
-  }, [id]);
+  }, [id, initFinished]);
 
   const closeFootnote = useCallback(() => {
     setFootnoteOpen(false);
@@ -491,6 +499,8 @@ export default function EpubReaderPage() {
           if (reason === "page" || reason === "scroll" || reason === "snap") onTurnRef.current();
           const cfi = view.lastLocation?.cfi;
           if (cfi) progress.current?.onLocation(cfi, view.lastLocation?.fraction);
+          // The last page finishes the Book (ADR-0009).
+          if ((renderer as { atEnd?: boolean }).atEnd) reachedEndRef.current();
         });
 
         setToc(book.toc ?? []);
@@ -764,6 +774,12 @@ export default function EpubReaderPage() {
             </button>
           </>
         )}
+        <BookMenu
+          label={t.finished.more}
+          finished={finished.finished === true}
+          onToggleFinished={() => finished.mark(finished.finished !== true)}
+          buttonClassName={`${iconButton} text-[13px] font-bold`}
+        />
         <button
           type="button"
           onClick={toggleTheme}
@@ -850,6 +866,9 @@ export default function EpubReaderPage() {
         />
         {image && <ImageLightbox src={image.src} alt={image.alt} onClose={closeImage} />}
         {shortcutsOpen && <ShortcutsDialog onClose={closeShortcuts} />}
+        {finished.notice && (
+          <FinishedToast onUndo={finished.undo} onDismiss={finished.dismissNotice} />
+        )}
         {annotationsOpen && (
           <AnnotationsPanel
             bookId={id}
