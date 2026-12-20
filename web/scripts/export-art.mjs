@@ -30,6 +30,13 @@ const JOBS = [
     aspect: 4 / 3,
     widths: [640, 1280],
   },
+  // The Opening's scene (components/Opening.tsx): full window, 16:9.
+  {
+    src: "D-rising-pages.jpeg",
+    out: "web/public/opening/rising-pages",
+    aspect: 16 / 9,
+    widths: [1920],
+  },
   // The README banner: 3:1, centred on the floating grimoire.
   { src: "E-banner.jpeg", out: "docs/art/banner", aspect: 3, focusY: 0.54, widths: [2000] },
 ];

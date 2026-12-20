@@ -18,7 +18,7 @@ grimoire, its sigil and the painting style. The untouched originals are in
 | A — motif study | `A-motif.jpeg` (2048×2048) | — (reference) | The app icon is redrawn by hand from it: `desktop/build/appicon.svg` |
 | B — empty shelves | `B-empty-shelves.jpeg` (2688×1512) | `web/public/art/empty-shelves-{1344,2688}.webp` | The empty Shelf |
 | C — the open grimoire | `C-open-grimoire.jpeg` (2304×1728) | `web/public/art/open-grimoire-{640,1280}.webp` | The About window |
-| D — rising pages | `D-rising-pages.jpeg` (2688×1512) | — (not shipped) | Meant for the loading screen, which kept the Opening's own scene |
+| D — rising pages | `D-rising-pages.jpeg` (2688×1512) | `web/public/opening/rising-pages-1920.webp` | The Opening, the scene the Reader starts on |
 | E — endless library | `E-banner.jpeg` (2986×1280) | `docs/art/banner-2000.webp` (cropped to 3:1) | README |
 
 **Prompts.** The style anchor and the "do not include" list are the ones in
@@ -49,12 +49,6 @@ grimoire, its sigil and the painting style. The untouched originals are in
   library with tall shelves full of old books receding into darkness, seen
   down a long central aisle, the same grimoire floating above a stone pedestal
   far down the aisle in the centre, glowing as the single violet light source."
-
-## The Opening
-
-`web/public/opening/tome.webp` (1920×1200), the painted scene of the Opening,
-was generated with Google Gemini for the moodboard and converted to WebP in
-#89. Its cover carries the painted "grimoire" wordmark on purpose.
 
 ## App icon
 

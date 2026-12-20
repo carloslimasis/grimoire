@@ -1,8 +1,9 @@
 import { useEffect, useRef } from "react";
 
-// The Opening: a painted grimoire on a candlelit desk wakes up — the scene
-// fades in from the dark, the camera eases toward the book, light breathes
-// from between its pages and gold dust rises out of them — then the whole
+// The Opening: a grimoire open on a stone pedestal wakes up, its pages
+// spiralling up out of it (the "rising pages" painting, docs/ASSETS.md) — the
+// scene fades in from the dark, the camera eases toward the book, violet
+// light breathes in the spiral and motes rise out of the pages — then the whole
 // layer fades away onto the Shelf, which has been mounted (and loading its
 // catalog) underneath the entire time. The animation runs on a fixed clock
 // and never waits for the catalog. Timing lives in index.css (`.opening*`);
@@ -13,13 +14,12 @@ import { useEffect, useRef } from "react";
 const SAFETY_MS = 3500;
 
 // The painting, served from web/public, and where its light comes from, in
-// fractions of the image: the glowing gap where the cover lifts off the
-// pages runs from the top-right clasp down to the bottom-front corner. The
-// glow is centered on it and the dust rises out of it. The scene box keeps
-// the image's aspect ratio (see .opening-scene), so these fractions hold at
-// any window size.
-const SCENE_SRC = "/opening/tome.webp";
-const PAGE_GAP = { from: { x: 0.74, y: 0.37 }, to: { x: 0.5, y: 0.66 } };
+// fractions of the image: the open pages, across the middle of the book on
+// its pedestal. The dust rises out of them; the glow sits on the spiral above
+// (.opening-glow). The scene box keeps the image's aspect ratio (see
+// .opening-scene), so these fractions hold at any window size.
+const SCENE_SRC = "/opening/rising-pages-1920.webp";
+const PAGE_GAP = { from: { x: 0.42, y: 0.74 }, to: { x: 0.58, y: 0.74 } };
 
 // Whether the Opening should play at this launch. Browser automation (the
 // Playwright e2e suite sets navigator.webdriver in Chromium and WebKit) skips
@@ -85,7 +85,7 @@ export default function Opening({ onDone }: { onDone: () => void }) {
   );
 }
 
-// riseDust animates gold motes drifting up out of the book's pages on a
+// riseDust animates violet motes drifting up out of the book's pages on a
 // canvas laid exactly over the painting. Returns a stop function. Does
 // nothing where there is no 2D context (jsdom) or less motion is asked for.
 function riseDust(canvas: HTMLCanvasElement): (() => void) | undefined {
@@ -101,16 +101,16 @@ function riseDust(canvas: HTMLCanvasElement): (() => void) | undefined {
   resize();
   window.addEventListener("resize", resize);
 
-  // One soft gold sprite, drawn once and stamped for every mote — far
+  // One soft violet sprite, drawn once and stamped for every mote — far
   // cheaper than shadowBlur per particle.
   const sprite = document.createElement("canvas");
   sprite.width = sprite.height = 32;
   const sctx = sprite.getContext("2d");
   if (sctx) {
     const g = sctx.createRadialGradient(16, 16, 0, 16, 16, 16);
-    g.addColorStop(0, "rgba(255, 236, 180, 1)");
-    g.addColorStop(0.25, "rgba(246, 196, 102, 0.8)");
-    g.addColorStop(1, "rgba(227, 160, 60, 0)");
+    g.addColorStop(0, "rgba(246, 238, 255, 1)");
+    g.addColorStop(0.25, "rgba(196, 160, 255, 0.8)");
+    g.addColorStop(1, "rgba(140, 92, 230, 0)");
     sctx.fillStyle = g;
     sctx.fillRect(0, 0, 32, 32);
   }
@@ -151,7 +151,7 @@ function riseDust(canvas: HTMLCanvasElement): (() => void) | undefined {
         y:
           (PAGE_GAP.from.y + (PAGE_GAP.to.y - PAGE_GAP.from.y) * along) * h +
           (Math.random() - 0.5) * 0.03 * h,
-        vx: (Math.random() - 0.3) * 0.03 * w,
+        vx: (Math.random() - 0.5) * 0.03 * w,
         vy: -(0.1 + Math.random() * 0.16) * h,
         born: t,
         life: 1.3 + Math.random() * 1.2,

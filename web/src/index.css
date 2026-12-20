@@ -104,8 +104,9 @@ body {
 }
 
 /* ---------------------------------------------------------------------------
-   The Opening (components/Opening.tsx): a painted grimoire wakes up on its
-   desk, then the layer fades onto the Shelf. One fixed clock, ~2.5s:
+   The Opening (components/Opening.tsx): a grimoire wakes up on its pedestal,
+   its pages spiralling up in violet light, then the layer fades onto the
+   Shelf. One fixed clock, ~2.5s:
 
      0.00–0.70  scene rises out of the dark     0.35–2.10  dust (canvas, JS)
      0.00–2.50  camera eases toward the book    0.40–2.20  light breathes
@@ -123,17 +124,17 @@ body {
   animation: opening-out 0.65s ease-in-out 1.85s forwards;
 }
 
-/* The painting's own box: always its 16:10 aspect ratio, scaled to cover the
+/* The painting's own box: always its 16:9 aspect ratio, scaled to cover the
    window and centered, so the glow and the dust canvas (positioned in
    fractions of this box) stay on the book at any window size. */
 .opening-scene {
   position: absolute;
   top: 50%;
   left: 50%;
-  width: max(100vw, 160vh);
-  height: max(100vh, 62.5vw);
+  width: max(100vw, 177.78vh);
+  height: max(100vh, 56.25vw);
   translate: -50% -50%;
-  transform-origin: 60% 50%;
+  transform-origin: 50% 60%;
   animation:
     opening-scene-in 0.7s ease-out both,
     opening-push 2.5s cubic-bezier(0.25, 0.1, 0.25, 1) both;
@@ -150,17 +151,17 @@ body {
   user-select: none;
 }
 
-/* Candlelight breathing out of the pages — a warm screen-blended bloom over
-   the painted glow, flickering slightly like a flame. */
+/* Arcane light breathing in the spiral of pages — a violet screen-blended
+   bloom over the painted glow, pulsing slightly. */
 .opening-glow {
   position: absolute;
-  left: 64%;
+  left: 50%;
   top: 52%;
-  width: 40%;
-  height: 50%;
+  width: 34%;
+  height: 72%;
   translate: -50% -50%;
   border-radius: 50%;
-  background: radial-gradient(closest-side, rgb(255 214 140 / 0.6), rgb(240 170 70 / 0.2) 55%, transparent);
+  background: radial-gradient(closest-side, rgb(206 170 255 / 0.55), rgb(140 92 230 / 0.2) 55%, transparent);
   mix-blend-mode: screen;
   pointer-events: none;
   animation: opening-breathe 1.8s ease-in-out 0.4s both;
@@ -170,7 +171,7 @@ body {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: radial-gradient(110% 85% at 58% 48%, transparent 40%, rgb(5 3 2 / 0.85));
+  background: radial-gradient(110% 85% at 50% 52%, transparent 40%, rgb(5 3 2 / 0.85));
 }
 
 @keyframes opening-out {
