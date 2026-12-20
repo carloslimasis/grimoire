@@ -105,9 +105,9 @@ func run() error {
 		MinWidth:  720,
 		MinHeight: 520,
 		URL:       "/",
-		// Matches the Shelf's light background, so the window doesn't flash
-		// white before the UI paints.
-		BackgroundColour: application.NewRGB(0xfb, 0xf6, 0xea),
+		// Matches the Opening's night scene (web/src/index.css, .opening),
+		// the first thing the UI paints, so the window doesn't flash before it.
+		BackgroundColour: application.NewRGB(0x0b, 0x08, 0x06),
 	})
 
 	return app.Run()
