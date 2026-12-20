@@ -162,9 +162,8 @@ func runRemoveCredentials(_ *cobra.Command, args []string) error {
 	if err != nil {
 		return err
 	}
-	removed, err := removeCredentials(terminalPrompter{scanner: bufio.NewScanner(os.Stdin)}, cfg, creds, name)
-	if err != nil || !removed {
-		return err
+	if !removeCredentials(terminalPrompter{scanner: bufio.NewScanner(os.Stdin)}, cfg, creds, name) {
+		return nil
 	}
 	if _, err := config.SaveCredentials(creds); err != nil {
 		return fmt.Errorf("saving credentials: %w", err)
@@ -176,20 +175,20 @@ func runRemoveCredentials(_ *cobra.Command, args []string) error {
 // removeCredentials clears one Platform's Credentials in creds after the user
 // confirms, reporting whether anything was cleared (and so needs saving). The
 // Local Library is never touched.
-func removeCredentials(p prompter, cfg *config.Config, creds *config.Credentials, name string) (bool, error) {
+func removeCredentials(p prompter, cfg *config.Config, creds *config.Credentials, name string) bool {
 	form := credentialFormFor(name)
 	if !form.hasAny(creds) {
 		fmt.Printf("%s: no credentials saved\n", name)
-		return false, nil
+		return false
 	}
 	fmt.Printf("Books already in %s are kept.\n", filepath.Join(cfg.LibraryDir, name))
 	answer := strings.ToLower(strings.TrimSpace(p.Line(fmt.Sprintf("Remove the saved %s credentials? [y/N]: ", form.display))))
 	if answer != "y" && answer != "yes" {
 		fmt.Println("Nothing removed.")
-		return false, nil
+		return false
 	}
 	form.clear(creds)
-	return true, nil
+	return true
 }
 
 // terminalPrompter reads answers from stdin; Hidden turns echo off.

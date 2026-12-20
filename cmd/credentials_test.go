@@ -146,9 +146,8 @@ func TestRemoveCredentials(t *testing.T) {
 
 	t.Run("confirmed clears only that platform", func(t *testing.T) {
 		creds := saved()
-		removed, err := removeCredentials(&fakePrompter{answers: []string{"y"}}, cfg, creds, "manning")
-		if err != nil || !removed {
-			t.Fatalf("removed=%v err=%v", removed, err)
+		if !removeCredentials(&fakePrompter{answers: []string{"y"}}, cfg, creds, "manning") {
+			t.Fatal("want credentials removed")
 		}
 		if creds.Manning != (config.PlatformCredentials{}) {
 			t.Errorf("manning = %+v, want cleared", creds.Manning)
@@ -160,9 +159,8 @@ func TestRemoveCredentials(t *testing.T) {
 
 	t.Run("default answer keeps everything", func(t *testing.T) {
 		creds := saved()
-		removed, err := removeCredentials(&fakePrompter{answers: []string{""}}, cfg, creds, "manning")
-		if err != nil || removed {
-			t.Fatalf("removed=%v err=%v, want nothing removed", removed, err)
+		if removeCredentials(&fakePrompter{answers: []string{""}}, cfg, creds, "manning") {
+			t.Fatal("want nothing removed")
 		}
 		if creds.Manning.Email != "a@x.com" {
 			t.Errorf("manning = %+v, want kept", creds.Manning)
@@ -171,9 +169,8 @@ func TestRemoveCredentials(t *testing.T) {
 
 	t.Run("nothing saved does not ask", func(t *testing.T) {
 		p := &fakePrompter{}
-		removed, err := removeCredentials(p, cfg, saved(), "pragprog")
-		if err != nil || removed {
-			t.Fatalf("removed=%v err=%v", removed, err)
+		if removeCredentials(p, cfg, saved(), "pragprog") {
+			t.Fatal("want nothing removed")
 		}
 		if len(p.labels) != 0 {
 			t.Errorf("asked %v, want no confirmation", p.labels)
