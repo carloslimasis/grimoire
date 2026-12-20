@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.11.0](https://github.com/carloslimasis/grimoire/compare/v0.10.0...v0.11.0) (2026-12-20)
+
+
+### Features
+
+* **reader:** back and forward after a jump, and a seekable progress bar ([#95](https://github.com/carloslimasis/grimoire/issues/95)) ([010404e](https://github.com/carloslimasis/grimoire/commit/010404ecea3ea226a393eb30b13342fe22bf52fc))
+* **reader:** Finished — a Book state, set on the last page or by hand ([#97](https://github.com/carloslimasis/grimoire/issues/97)) ([bad3a52](https://github.com/carloslimasis/grimoire/commit/bad3a5242ee21a870e55c0d8b3feabe8d5a7a3df))
+* **reader:** PDF pages follow the dark and sepia reading themes ([#99](https://github.com/carloslimasis/grimoire/issues/99)) ([5855b3b](https://github.com/carloslimasis/grimoire/commit/5855b3b2c99461931dac7f9e5e89c07d28c1d39f))
+* **reader:** the Shelf remembers its view, the window its place ([#98](https://github.com/carloslimasis/grimoire/issues/98)) ([7062e61](https://github.com/carloslimasis/grimoire/commit/7062e61960165ac1d7ff4a6e686e8cda472adc96))
+
 ## [0.10.0](https://github.com/carloslimasis/grimoire/compare/v0.9.0...v0.10.0) (2026-12-20)
 
 
