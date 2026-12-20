@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.10.0](https://github.com/carloslimasis/grimoire/compare/v0.9.0...v0.10.0) (2026-12-20)
+
+
+### Features
+
+* **config:** set or remove one platform's credentials ([#90](https://github.com/carloslimasis/grimoire/issues/90)) ([dca9b12](https://github.com/carloslimasis/grimoire/commit/dca9b12eb97b8d0e2eeb7dea5fc81d3c6c6eb9a5))
+
+
+### Bug fixes
+
+* **reader:** keep Templater from running book text in Notebooks ([#93](https://github.com/carloslimasis/grimoire/issues/93)) ([db984a3](https://github.com/carloslimasis/grimoire/commit/db984a358d1f29e67c792ae0ff134ac1f7fc230c))
+
 ## [0.9.0](https://github.com/carloslimasis/grimoire/compare/v0.8.0...v0.9.0) (2026-12-20)
 
 
