@@ -361,6 +361,31 @@ func TestLoad_defaultsWhenNoConfigFile(t *testing.T) {
 	if cfg.DelayBetweenRequests != 2 {
 		t.Errorf("default delay = %d, want 2", cfg.DelayBetweenRequests)
 	}
+	if !cfg.EditionDetection {
+		t.Error("edition detection is off by default, want on")
+	}
+}
+
+func TestLoad_editionDetectionCanBeTurnedOff(t *testing.T) {
+	dir := withConfigDir(t)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	for body, want := range map[string]bool{
+		"edition_detection = false\n":          false,
+		"delay_between_requests_seconds = 3\n": true, // a file that doesn't mention it keeps the default
+	} {
+		if err := os.WriteFile(filepath.Join(dir, "config.toml"), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		cfg, err := Load()
+		if err != nil {
+			t.Fatalf("Load: %v", err)
+		}
+		if cfg.EditionDetection != want {
+			t.Errorf("%q: edition detection = %v, want %v", body, cfg.EditionDetection, want)
+		}
+	}
 }
 
 func TestLoad_readsExistingFile(t *testing.T) {

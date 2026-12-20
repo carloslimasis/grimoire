@@ -198,7 +198,7 @@ func TestEdition_detectionOffPreservesSkip(t *testing.T) {
 	defer setRetryDelay(0)()
 	forceDownload = false
 
-	cfg := newCfg(t) // EditionDetection defaults to false
+	cfg := newCfg(t) // a bare Config: detection off, as with edition_detection = false
 	dest := seedBook(t, cfg, "Data Intensive", "epub", "old", "v1")
 
 	fp := fakeWriting([]platform.Book{bookWith("Data Intensive", "epub", "v2")}, "new")

@@ -154,7 +154,10 @@ func Load() (*Config, error) {
 		Formats:              []string{"epub", "pdf"},
 		LibraryDir:           defaultLibraryDir(),
 		DelayBetweenRequests: 2,
-		UpdatePolicy:         PolicyOverwrite,
+		// On by default since the Sidecar model held up over several
+		// releases behind the flag (ROADMAP item 6); `false` opts out.
+		EditionDetection: true,
+		UpdatePolicy:     PolicyOverwrite,
 	}
 	if _, err := os.Stat(path); os.IsNotExist(err) {
 		return cfg, nil
