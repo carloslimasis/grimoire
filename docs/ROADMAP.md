@@ -2,7 +2,7 @@
 
 Living roadmap for grimoire's evolution. Output of the grill-with-docs session on 2026-06-26.
 
-**Stance:** grimoire is OSS personal scratch-your-own-itch. Features are prioritised for the maintainer's own use first, not adoption metrics. Downloaded files remain plain files on disk — but grimoire now ships an optional, localhost-only, no-authentication **web reader** (`grimoire reader` / Docker) so those files are actually readable without third-party software. This is not a change of stance on Calibre integration, e-reader *sync*, or an OPDS server — those stay rejected below; a local reader for files grimoire already downloaded is a different thing.
+**Stance:** grimoire is OSS personal scratch-your-own-itch. Features are prioritised for the maintainer's own use first, not adoption metrics. Downloaded files remain plain files on disk — but grimoire also ships an optional desktop app, **Grimoire Reader** (item 10, which replaced the earlier localhost web reader and Docker image of item 9), so those files are actually readable without third-party software. It only reads what Sync downloaded: it never Syncs, logs into a Platform or handles Credentials. This is not a change of stance on Calibre integration, e-reader *sync*, or an OPDS server — those stay rejected below; a local reader for files grimoire already downloaded is a different thing.
 
 **Status legend:** ✅ decided · 🛠 implement next · 🔍 measure first · ⏸ deferred · ❌ rejected
 
@@ -140,7 +140,8 @@ Output of the grill-with-docs session on 2026-12-19, a UX sweep of the Reader's 
 - **`grimoire install-schedule` helper (multi-OS)** — single-user setup runs once; doc is enough. Package managers are the right scope for one-step install.
 - **Edition Detection for Pragprog/CdC/HB on v1** — structure designed to extend (see ADR-0002), but no current pain. Adding when the second platform's update pattern becomes a real annoyance.
 - **DRM-heavy platforms (Kindle, Apple Books, Google Play Books)** — incompatible with grimoire's "automate the Download button you already have" stance.
-- **Internationalisation, telemetry, dashboard UI** — irrelevant for personal-OSS.
+- **Telemetry, dashboard UI** — irrelevant for personal-OSS.
+- **Internationalisation of the CLI** — stays English only. The Reader is the one exception: its Interface Language is Brazilian Portuguese or English, following the OS (CONTEXT.md), because it's an app the maintainer reads in every day.
 
 ---
 
@@ -157,4 +158,4 @@ Smallest blast radius first; each item independently shippable:
 7. **Pragprog parallel page fetches** (item 7) — *done 2026-07-02.* Measured first per this doc's own guidance; page-load wait dominated, so parallelism was worth coding.
 8. **Quieter default output** (item 8) — *done 2026-07-02.* Measured first per this doc's own guidance; the Chromium-noise hypothesis was disproven (Rod already discards it), the real source was an ungated per-book skip line.
 
-All roadmap items are now decided or shipped; nothing left in "measure or investigate first".
+All roadmap items are now decided or shipped; nothing left in "measure or investigate first". Items 9–12 (the Reader) carry their own execution order in their sections; the only thing still open is item 10's art, which waits on the illustrations generated from `docs/art/PROMPTS.md`.
