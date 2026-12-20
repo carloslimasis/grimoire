@@ -17,16 +17,6 @@ function Icon(props: SVGProps<SVGSVGElement>) {
   );
 }
 
-export function BookIcon(props: SVGProps<SVGSVGElement>) {
-  return (
-    <Icon strokeWidth={1.7} {...props}>
-      <path d="M4 4.5a1.5 1.5 0 0 1 1.5-1.5H12v18H5.5A1.5 1.5 0 0 1 4 19.5v-15Z" />
-      <path d="M12 3h6.5A1.5 1.5 0 0 1 20 4.5v15a1.5 1.5 0 0 1-1.5 1.5H12" />
-      <path d="M12 3v18" />
-    </Icon>
-  );
-}
-
 export function SearchIcon(props: SVGProps<SVGSVGElement>) {
   return (
     <Icon strokeWidth={2} {...props}>

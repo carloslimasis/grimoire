@@ -98,6 +98,23 @@ describe("ShelfPage", () => {
     expect(saveShelfView).toHaveBeenCalledWith({ sort: "recent", group: "platform" });
   });
 
+  it("shows the empty Shelf over its painting", async () => {
+    await renderShelf([]);
+    const heading = await screen.findByRole("heading", { name: "Your Shelf is empty" });
+    const img = heading.closest("section")?.querySelector("img");
+    expect(img).toHaveAttribute("src", "/art/empty-shelves-1344.webp");
+    expect(img).toHaveAttribute("alt", "");
+  });
+
+  it("opens and closes the About window from the footer", async () => {
+    await renderShelf([file("manning/Go.epub")]);
+    fireEvent.click(await screen.findByRole("button", { name: "About Grimoire Reader" }));
+    const dialog = screen.getByRole("dialog", { name: "Grimoire Reader" });
+    expect(within(dialog).getByText(/Nano Banana/)).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("opens with the remembered sort and grouping", async () => {
     vi.mocked(getSettings).mockResolvedValueOnce({
       typography: {} as never,

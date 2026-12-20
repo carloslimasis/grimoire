@@ -18,8 +18,8 @@ the same targets and attaches the results to the GitHub Release.
 
 ## Changing the icon
 
-The icon is a placeholder until the commissioned art (see
-`docs/art/PROMPTS.md`) is turned into the final one. To change it, edit
+The icon is hand-drawn from the motif study (`assets/art/source/A-motif.jpeg`,
+see `docs/ASSETS.md`): the leather grimoire and its violet sigil. To change it, edit
 `appicon.svg` and re-render `appicon.png` with a transparent background —
 for example with the Chromium Playwright already installs for the e2e suite
 (Quick Look's `qlmanage` fills the background white, so don't use that):

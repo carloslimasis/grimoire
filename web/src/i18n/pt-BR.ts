@@ -161,6 +161,12 @@ const ptBR: Messages = {
     vaultFolderInvalid: "Essa pasta não pode ser usada — ela precisa existir.",
     folderChooserFailed: "O seletor de pastas falhou.",
   },
+  about: {
+    open: "Sobre o Grimoire Reader",
+    tagline:
+      "Lê os livros que a CLI grimoire sincronizou para a sua Biblioteca local: EPUB, MOBI, AZW3 e PDF, guardando neste computador onde você parou, seus destaques e notas.",
+    credits: "Ilustrações geradas com IA (Google Nano Banana). Código e arte sob a licença MIT.",
+  },
   finished: {
     badge: "Lido",
     markFinished: "Marcar como lido",

@@ -1,70 +1,82 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
   <!--
-    Grimoire Reader app icon — a placeholder until the commissioned art
-    (docs/art/PROMPTS.md, piece A) is redrawn as the final icon.
-    Drawn on Apple's 1024 grid: an 824×824 rounded square inset 100px, so the
-    same file reads correctly in the macOS Dock and on Windows/Linux.
-    appicon.png is rendered from this file (see desktop/build/README.md).
+    Grimoire Reader app icon, hand-drawn from the motif study
+    (assets/art/source/A-motif.jpeg, docs/ASSETS.md): the leather grimoire
+    with brass corner guards and its violet sigil, a circle holding a tall
+    diamond and a centre dot. Flat shapes and few details, so it still reads
+    at 16 px. Drawn on Apple's 1024 grid: an 824×824 rounded square inset
+    100px, so the same file reads correctly in the macOS Dock and on
+    Windows/Linux. appicon.png is rendered from this file (README.md here).
   -->
   <defs>
     <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#3a2560"/>
-      <stop offset="1" stop-color="#1b1030"/>
+      <stop offset="0" stop-color="#2a1b3d"/>
+      <stop offset="1" stop-color="#0e0a12"/>
     </linearGradient>
-    <radialGradient id="glow" cx="0.5" cy="0.45" r="0.55">
-      <stop offset="0" stop-color="#8a63c9" stop-opacity="0.55"/>
-      <stop offset="1" stop-color="#8a63c9" stop-opacity="0"/>
+    <radialGradient id="halo" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#9b6cff" stop-opacity="0.45"/>
+      <stop offset="1" stop-color="#9b6cff" stop-opacity="0"/>
     </radialGradient>
     <linearGradient id="leather" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#7a3b2a"/>
-      <stop offset="1" stop-color="#4a2018"/>
+      <stop offset="0" stop-color="#8a4a30"/>
+      <stop offset="0.55" stop-color="#5e2c1c"/>
+      <stop offset="1" stop-color="#3a1910"/>
     </linearGradient>
-    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
-      <stop offset="0" stop-color="#f3d38a"/>
-      <stop offset="0.5" stop-color="#c9a14a"/>
-      <stop offset="1" stop-color="#8f6a24"/>
+    <linearGradient id="spine" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#3a1910"/>
+      <stop offset="1" stop-color="#5e2c1c"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#f1d58e"/>
+      <stop offset="0.5" stop-color="#c39a45"/>
+      <stop offset="1" stop-color="#7d5a1e"/>
     </linearGradient>
     <linearGradient id="pages" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0" stop-color="#e9dcc0"/>
-      <stop offset="1" stop-color="#fbf6ea"/>
+      <stop offset="0" stop-color="#d9c79f"/>
+      <stop offset="1" stop-color="#f4ead2"/>
     </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
   </defs>
 
+  <!-- Night background with a violet halo behind the book. -->
   <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#bg)"/>
-  <rect x="100" y="100" width="824" height="824" rx="185" fill="url(#glow)"/>
+  <circle cx="512" cy="512" r="380" fill="url(#halo)"/>
 
-  <!-- page block, peeking out on the fore-edge and bottom -->
-  <rect x="330" y="252" width="398" height="540" rx="18" fill="url(#pages)"/>
-  <g stroke="#cdbb95" stroke-width="4">
-    <line x1="712" y1="276" x2="712" y2="772"/>
-    <line x1="698" y1="276" x2="698" y2="772"/>
-    <line x1="354" y1="776" x2="700" y2="776"/>
+  <!-- Page block on the fore-edge, then the spine, then the cover. -->
+  <rect x="700" y="232" width="52" height="572" rx="10" fill="url(#pages)"/>
+  <g stroke="#bfa877" stroke-width="5" opacity="0.8">
+    <line x1="718" y1="250" x2="718" y2="786"/>
+    <line x1="734" y1="250" x2="734" y2="786"/>
+  </g>
+  <rect x="262" y="206" width="70" height="624" rx="22" fill="url(#spine)"/>
+  <g fill="#2c120b" opacity="0.7">
+    <rect x="262" y="300" width="70" height="16" rx="6"/>
+    <rect x="262" y="512" width="70" height="16" rx="6"/>
+    <rect x="262" y="722" width="70" height="16" rx="6"/>
+  </g>
+  <rect x="300" y="206" width="420" height="624" rx="26" fill="url(#leather)"/>
+  <rect x="330" y="236" width="360" height="564" rx="14" fill="none" stroke="#2c120b" stroke-width="6" opacity="0.55"/>
+
+  <!-- Brass corner guards. -->
+  <g fill="url(#brass)">
+    <path d="M300 232a26 26 0 0 1 26-26h88l-30 30h-52v52l-32 32Z"/>
+    <path d="M720 232a26 26 0 0 0-26-26h-88l30 30h52v52l32 32Z"/>
+    <path d="M300 804a26 26 0 0 0 26 26h88l-30-30h-52v-52l-32-32Z"/>
+    <path d="M720 804a26 26 0 0 1-26 26h-88l30-30h52v-52l32-32Z"/>
   </g>
 
-  <!-- cover -->
-  <rect x="296" y="226" width="408" height="548" rx="26" fill="url(#leather)"/>
-  <!-- spine band -->
-  <rect x="296" y="226" width="56" height="548" rx="26" fill="#3a170f" opacity="0.55"/>
-  <!-- tooled border -->
-  <rect x="376" y="262" width="300" height="476" rx="14" fill="none" stroke="url(#gold)" stroke-width="8"/>
-
-  <!-- corner fittings -->
-  <g fill="url(#gold)">
-    <path d="M704 226 h-86 a26 26 0 0 1 0 0 l86 86 z"/>
-    <path d="M704 774 h-86 l86 -86 z"/>
+  <!-- The sigil: circle, tall diamond touching it top and bottom, centre dot.
+       Drawn twice: blurred for the glow, then crisp on top. -->
+  <g fill="none" stroke="#a77bff" stroke-width="30" stroke-linejoin="round" filter="url(#glow)" opacity="0.9">
+    <circle cx="510" cy="518" r="146"/>
+    <path d="M510 372 L594 518 L510 664 L426 518 Z"/>
   </g>
-
-  <!-- sigil: a ring with an eight-pointed star and a crescent -->
-  <g transform="translate(526 500)">
-    <circle r="112" fill="none" stroke="url(#gold)" stroke-width="10"/>
-    <circle r="88" fill="none" stroke="url(#gold)" stroke-width="3"/>
-    <path fill="url(#gold)" d="M0 -96 L18 -18 L96 0 L18 18 L0 96 L-18 18 L-96 0 L-18 -18 Z"/>
-    <path fill="url(#gold)" opacity="0.85" transform="rotate(45)" d="M0 -66 L12 -12 L66 0 L12 12 L0 66 L-12 12 L-66 0 L-12 -12 Z"/>
-    <circle r="16" fill="#3a2560"/>
-    <circle r="7" fill="#f3d38a"/>
+  <circle cx="510" cy="518" r="34" fill="#a77bff" filter="url(#glow)" opacity="0.9"/>
+  <g fill="none" stroke="#e7d9ff" stroke-width="18" stroke-linejoin="round">
+    <circle cx="510" cy="518" r="146"/>
+    <path d="M510 372 L594 518 L510 664 L426 518 Z"/>
   </g>
-
-  <!-- clasp -->
-  <rect x="680" y="470" width="58" height="60" rx="10" fill="url(#gold)"/>
-  <circle cx="712" cy="500" r="9" fill="#5a3f14"/>
+  <circle cx="510" cy="518" r="20" fill="#f3ecff"/>
 </svg>
