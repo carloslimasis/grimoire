@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.9.0](https://github.com/carloslimasis/grimoire/compare/v0.8.0...v0.9.0) (2026-12-20)
+
+
+### Features
+
+* **reader:** painted Opening scene with rising gold dust ([#89](https://github.com/carloslimasis/grimoire/issues/89)) ([6d1a6f9](https://github.com/carloslimasis/grimoire/commit/6d1a6f940b706c8c3b9e111b436ccdb389dae0f7))
+
 ## [0.8.0](https://github.com/carloslimasis/grimoire/compare/v0.7.0...v0.8.0) (2026-12-20)
 
 
