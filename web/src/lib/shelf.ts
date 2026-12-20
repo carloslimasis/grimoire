@@ -8,9 +8,6 @@ import { platformLabel } from "./platforms";
 /** Preferred format to open when a Book has never been read. */
 const FORMAT_ORDER: BookFormat[] = ["epub", "azw3", "mobi", "pdf"];
 
-/** A book counts as finished — off the "Continue reading" row — from here. */
-const FINISHED_FRACTION = 0.99;
-
 export interface ShelfBook {
   key: string;
   title: string;
@@ -29,9 +26,19 @@ export interface ShelfBook {
   fraction?: number;
   /** The newest file's modification time (ISO 8601) — "recently added". */
   addedAt: string;
+  /** When the Book was marked Finished (ISO 8601), if it is (ADR-0009). */
+  finished?: string;
 }
 
 export type SortKey = "recent" | "title" | "author" | "added";
+
+/** The Shelf's Finished filter. */
+export type StatusKey = "all" | "unread" | "finished";
+
+export function matchesStatus(book: ShelfBook, status: StatusKey): boolean {
+  if (status === "all") return true;
+  return status === "finished" ? Boolean(book.finished) : !book.finished;
+}
 
 function formatRank(format: BookFormat): number {
   const i = FORMAT_ORDER.indexOf(format);
@@ -80,14 +87,15 @@ export function groupBooks(files: BookWithProgress[]): ShelfBook[] {
       lastActivity,
       fraction: lastRead?.progress?.fraction,
       addedAt: maxISO(sorted.map((f) => f.mod_time)) ?? "",
+      finished: maxISO(sorted.map((f) => f.finished)),
     };
   });
 }
 
-/** Books with a saved position that aren't finished, most recent first. */
+/** Books with a saved position that aren't Finished, most recent first. */
 export function continueReading(books: ShelfBook[]): ShelfBook[] {
   return books
-    .filter((b) => b.lastRead?.progress?.location && (b.fraction ?? 0) < FINISHED_FRACTION)
+    .filter((b) => b.lastRead?.progress?.location && !b.finished)
     .sort((a, b) => (b.lastActivity ?? "").localeCompare(a.lastActivity ?? ""));
 }
 

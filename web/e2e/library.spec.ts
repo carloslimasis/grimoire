@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
-import { EPUB_AUTHOR, EPUB_ID, EPUB_TITLE, PDF_TITLE } from "./build-fixtures";
-import { collectCspViolations, gotoShelf } from "./helpers";
+import { EPUB_AUTHOR, EPUB_ID, EPUB_TITLE, PDF_ID, PDF_TITLE } from "./build-fixtures";
+import { collectCspViolations, gotoShelf, resetFinished } from "./helpers";
 
 function allBooks(page: Page) {
   return page.getByRole("region", { name: "All books" });
@@ -17,6 +17,7 @@ test.describe("Shelf", () => {
     await request.put(`/api/books/progress/${EPUB_ID}`, {
       data: { location: "epubcfi(/6/2!/4/2/1:0)", fraction: 0 },
     });
+    await resetFinished(request, EPUB_ID, PDF_ID);
   });
 
   test("lists every Book, with the author the book declares", async ({ page }) => {

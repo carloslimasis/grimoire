@@ -163,6 +163,25 @@ func TestUpdateNotebookKeepsTheUsersText(t *testing.T) {
 	}
 }
 
+func TestNotebookFinishedKey(t *testing.T) {
+	book := testBook()
+	book.Finished = "2026-12-19"
+	first := newNotebook(book, nil, "2026-12-19T10:00:00Z")
+	if !strings.Contains(first, "tags:\n  - book\nfinished: 2026-12-19\nupdated:") {
+		t.Fatalf("new Notebook lacks the finished key:\n%s", first)
+	}
+	region := renderNotebookRegion(book, nil)
+	if _, changed, _ := updateNotebook(first, book, region, "2026-12-20T09:00:00Z"); changed {
+		t.Error("nothing changed, yet the Notebook would be rewritten")
+	}
+	// Unmarking alone is a change, and removes the key.
+	book.Finished = ""
+	got, changed, err := updateNotebook(first, book, region, "2026-12-20T09:00:00Z")
+	if err != nil || !changed || strings.Contains(got, "finished:") {
+		t.Errorf("changed = %v, err = %v:\n%s", changed, err, got)
+	}
+}
+
 func TestUpdateNotebookRefreshesAuthors(t *testing.T) {
 	book := testBook()
 	content := newNotebook(book, nil, "2026-12-19T10:00:00Z")
