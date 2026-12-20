@@ -1,13 +1,15 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { listBooks } from "../api/client";
+import { getSettings, listBooks, saveShelfView } from "../api/client";
 import type { BookWithProgress } from "../types";
 import ShelfPage from "./ShelfPage";
 
 vi.mock("../api/client", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../api/client")>()),
   listBooks: vi.fn(),
+  getSettings: vi.fn().mockRejectedValue(new Error("no settings in this test")),
+  saveShelfView: vi.fn().mockResolvedValue(undefined),
   rescanLibrary: vi.fn().mockResolvedValue({ books: 0 }),
 }));
 vi.mock("../lib/pdfThumbnail", () => ({
@@ -93,5 +95,19 @@ describe("ShelfPage", () => {
     });
     expect(within(allBooks()).getByRole("list", { name: "Manning" })).toBeInTheDocument();
     expect(within(allBooks()).getByRole("list", { name: "Leanpub" })).toBeInTheDocument();
+    expect(saveShelfView).toHaveBeenCalledWith({ sort: "recent", group: "platform" });
+  });
+
+  it("opens with the remembered sort and grouping", async () => {
+    vi.mocked(getSettings).mockResolvedValueOnce({
+      typography: {} as never,
+      shelf: { sort: "title", group: "platform" },
+    });
+    await renderShelf([file("manning/Go.epub"), file("leanpub/Rust.pdf")]);
+    await screen.findByRole("heading", { name: "All books" });
+    expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveValue("title");
+    expect(screen.getByRole("combobox", { name: "Group by" })).toHaveValue("platform");
+    // Filters are never remembered.
+    expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue("all");
   });
 });

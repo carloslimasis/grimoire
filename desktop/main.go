@@ -14,11 +14,15 @@ import (
 	"log"
 	"log/slog"
 	"os"
+	"sync"
+	"time"
 
+	"github.com/carloslimasis/grimoire/desktop/windowstate"
 	"github.com/carloslimasis/grimoire/internal/config"
 	"github.com/carloslimasis/grimoire/internal/reader"
 	"github.com/carloslimasis/grimoire/internal/reader/webdist"
 	"github.com/wailsapp/wails/v3/pkg/application"
+	"github.com/wailsapp/wails/v3/pkg/events"
 )
 
 const (
@@ -97,18 +101,84 @@ func run() error {
 	// Folder was unreachable (ADR-0008), off the UI's path.
 	go srv.SyncNotebooks()
 
-	app.Window.NewWithOptions(application.WebviewWindowOptions{
+	opts := application.WebviewWindowOptions{
 		Name:      "shelf",
 		Title:     appName,
 		Width:     1280,
 		Height:    860,
-		MinWidth:  720,
-		MinHeight: 520,
+		MinWidth:  minWidth,
+		MinHeight: minHeight,
 		URL:       "/",
 		// Matches the Opening's night scene (web/src/index.css, .opening),
 		// the first thing the UI paints, so the window doesn't flash before it.
 		BackgroundColour: application.NewRGB(0x0b, 0x08, 0x06),
-	})
+	}
+	// The window reopens where it was left (ROADMAP item 12).
+	saved, restored := windowstate.Load(config.Dir())
+	if restored {
+		saved = windowstate.Clamp(saved, minWidth, minHeight)
+		opts.Width, opts.Height = saved.Width, saved.Height
+		opts.InitialPosition = application.WindowXY
+		opts.X, opts.Y = saved.X, saved.Y
+		if saved.Maximised {
+			opts.StartState = application.WindowStateMaximised
+		}
+	}
+	win := app.Window.NewWithOptions(opts)
+	rememberWindow(app, win, saved, restored)
 
 	return app.Run()
+}
+
+const (
+	minWidth  = 720
+	minHeight = 520
+)
+
+// rememberWindow keeps reader-window.json up to date as the window moves,
+// resizes or (un)maximises — written shortly after it settles, so quitting
+// any way at all keeps the last state — and, once the app has started,
+// brings back on screen a window restored onto a monitor that's gone.
+func rememberWindow(app *application.App, win *application.WebviewWindow, state windowstate.State, restored bool) {
+	var mu sync.Mutex
+	var pending *time.Timer
+	record := func(*application.WindowEvent) {
+		if win.IsMinimised() || win.IsFullscreen() {
+			return
+		}
+		mu.Lock()
+		defer mu.Unlock()
+		state.Maximised = win.IsMaximised()
+		if !state.Maximised {
+			state.X, state.Y = win.Position()
+			state.Width, state.Height = win.Size()
+		}
+		snapshot := state
+		if pending != nil {
+			pending.Stop()
+		}
+		pending = time.AfterFunc(500*time.Millisecond, func() {
+			if err := windowstate.Save(config.Dir(), snapshot); err != nil {
+				app.Logger.Warn("saving the window's size and position", "error", err)
+			}
+		})
+	}
+	win.OnWindowEvent(events.Common.WindowDidMove, record)
+	win.OnWindowEvent(events.Common.WindowDidResize, record)
+
+	if !restored {
+		return
+	}
+	app.Event.OnApplicationEvent(events.Common.ApplicationStarted, func(*application.ApplicationEvent) {
+		b := win.Bounds()
+		screens := make([]windowstate.Rect, 0)
+		for _, s := range app.Screen.GetAll() {
+			a := s.WorkArea
+			screens = append(screens, windowstate.Rect{X: a.X, Y: a.Y, Width: a.Width, Height: a.Height})
+		}
+		// No screens reported means no way to tell: leave the window be.
+		if len(screens) > 0 && !windowstate.OnScreen(windowstate.Rect{X: b.X, Y: b.Y, Width: b.Width, Height: b.Height}, screens) {
+			win.Center()
+		}
+	})
 }

@@ -18,6 +18,28 @@ test.describe("Shelf", () => {
       data: { location: "epubcfi(/6/2!/4/2/1:0)", fraction: 0 },
     });
     await resetFinished(request, EPUB_ID, PDF_ID);
+    await request.put("/api/settings/shelf", { data: { sort: "recent", group: "none" } });
+  });
+
+  // Other specs open books from the Shelf; leave it as they expect it.
+  test.afterAll(async ({ request }) => {
+    await request.put("/api/settings/shelf", { data: { sort: "recent", group: "none" } });
+  });
+
+  test("the Shelf remembers its sort and grouping, not its filters", async ({ page }) => {
+    await gotoShelf(page);
+    await page.getByRole("combobox", { name: "Sort by" }).selectOption("title");
+    await page.getByRole("combobox", { name: "Group by" }).selectOption("platform");
+    await page.getByRole("combobox", { name: "Show" }).selectOption("finished");
+
+    await expect
+      .poll(async () => (await (await page.request.get("/api/settings")).json()).shelf)
+      .toEqual({ sort: "title", group: "platform" });
+    await page.reload();
+    await expect(page.getByRole("heading", { name: "All books" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Sort by" })).toHaveValue("title");
+    await expect(page.getByRole("combobox", { name: "Group by" })).toHaveValue("platform");
+    await expect(page.getByRole("combobox", { name: "Show" })).toHaveValue("all");
   });
 
   test("lists every Book, with the author the book declares", async ({ page }) => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
-import { listBooks, rescanLibrary, setFinished } from "../api/client";
+import { getSettings, listBooks, rescanLibrary, saveShelfView, setFinished } from "../api/client";
 import FilterBar from "../components/FilterBar";
 import { BookIcon, MoonIcon, RefreshIcon, SunIcon } from "../components/icons";
 import LanguageSetting from "../components/LanguageSetting";
@@ -114,11 +114,27 @@ export default function ShelfPage({
   const continueId = useId();
   const allId = useId();
 
+  // The books and the remembered sort/grouping arrive together, so the
+  // Shelf doesn't reorder itself a moment after appearing.
   useEffect(() => {
-    listBooks()
-      .then(setFiles)
-      .catch((err: unknown) => setError(err instanceof Error ? err.message : String(err)));
+    Promise.allSettled([listBooks(), getSettings()]).then(([books, settings]) => {
+      if (settings.status === "fulfilled" && settings.value.shelf) {
+        setSortBy(settings.value.shelf.sort);
+        setGroupBy(settings.value.shelf.group);
+      }
+      if (books.status === "fulfilled") setFiles(books.value);
+      else setError(books.reason instanceof Error ? books.reason.message : String(books.reason));
+    });
   }, []);
+
+  // Sort and grouping are remembered (ROADMAP item 12); filters aren't.
+  const changeView = (view: { sort: SortKey; group: GroupKey }) => {
+    setSortBy(view.sort);
+    setGroupBy(view.group);
+    saveShelfView(view).catch(() => {
+      // Not worth interrupting the reader: it just won't be remembered.
+    });
+  };
 
   // Marks a Book Finished or not, at once on the Shelf; put back if saving
   // fails (ADR-0009).
@@ -258,7 +274,7 @@ export default function ShelfPage({
                 <select
                   aria-label={t.shelf.sortBy}
                   value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as SortKey)}
+                  onChange={(e) => changeView({ sort: e.target.value as SortKey, group: groupBy })}
                   className={selectClass}
                 >
                   {SORT_KEYS.map((k) => (
@@ -282,7 +298,7 @@ export default function ShelfPage({
                 <select
                   aria-label={t.shelf.groupBy}
                   value={groupBy}
-                  onChange={(e) => setGroupBy(e.target.value as GroupKey)}
+                  onChange={(e) => changeView({ sort: sortBy, group: e.target.value as GroupKey })}
                   className={selectClass}
                 >
                   <option value="none">{t.shelf.noGrouping}</option>

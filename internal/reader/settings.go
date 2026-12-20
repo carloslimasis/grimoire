@@ -27,10 +27,29 @@ type Settings struct {
 	// PDF holds each PDF's own view, keyed by book ID. A PDF without an
 	// entry opens fitted to the window's width, one page at a time.
 	PDF map[string]PDFView `json:"pdf,omitempty"`
+	// Shelf is how the Shelf is sorted and grouped (ROADMAP item 12). Its
+	// filters and search are deliberately not kept: a forgotten filter hides
+	// books.
+	Shelf ShelfView `json:"shelf"`
 	// VaultDir is the Vault Folder (CONTEXT.md): the absolute path of the
 	// folder in the user's Obsidian vault the Reader keeps Notebooks in.
 	// Empty means Notebooks are off. See vault.go and ADR-0008.
 	VaultDir string `json:"vault_dir,omitempty"`
+}
+
+// ShelfView is the Shelf's remembered sort and grouping.
+type ShelfView struct {
+	// Sort is "recent", "title", "author" or "added".
+	Sort string `json:"sort"`
+	// Group is "none" or "platform".
+	Group string `json:"group"`
+}
+
+func (v ShelfView) validate() error {
+	return errors.Join(
+		oneOf("sort", v.Sort, "recent", "title", "author", "added"),
+		oneOf("group", v.Group, "none", "platform"),
+	)
 }
 
 // PDFView is how one PDF is shown.
@@ -87,7 +106,7 @@ type Typography struct {
 // DefaultSettings is what a first run — or a missing/unreadable field —
 // reads with.
 func DefaultSettings() Settings {
-	return Settings{Language: "auto", Typography: Typography{
+	return Settings{Language: "auto", Shelf: ShelfView{Sort: "recent", Group: "none"}, Typography: Typography{
 		Font:       "serif",
 		FontSize:   100,
 		LineHeight: 1.7,
@@ -159,6 +178,9 @@ func loadSettings(configDir string) (Settings, error) {
 	}
 	if validateLanguage(s.Language) != nil {
 		s.Language = DefaultSettings().Language
+	}
+	if s.Shelf.validate() != nil {
+		s.Shelf = DefaultSettings().Shelf
 	}
 	for id, v := range s.PDF {
 		if v.validate() != nil {

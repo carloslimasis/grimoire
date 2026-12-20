@@ -5,6 +5,7 @@ import type {
   NotebookView,
   PDFView,
   ReaderSettings,
+  ShelfView,
   Typography,
 } from "../types";
 
@@ -88,6 +89,14 @@ export function saveSettings(settings: { typography: Typography }): Promise<void
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(settings),
+  });
+}
+
+export function saveShelfView(view: ShelfView): Promise<void> {
+  return request<void>("/api/settings/shelf", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(view),
   });
 }
 

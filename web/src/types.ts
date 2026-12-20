@@ -69,6 +69,14 @@ export interface ReaderSettings {
   pdf?: Record<string, PDFView>;
   /** The Vault Folder Notebooks are written to; absent when they're off. */
   vault_dir?: string;
+  /** The Shelf's remembered sort and grouping; absent from older servers. */
+  shelf?: ShelfView;
+}
+
+/** Mirrors settings.go's ShelfView. Filters and search aren't remembered. */
+export interface ShelfView {
+  sort: "recent" | "title" | "author" | "added";
+  group: "none" | "platform";
 }
 
 /** Mirrors vault.go's notebookView: a Book's Notebook and its vault copy. */

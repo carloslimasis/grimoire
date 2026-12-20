@@ -253,6 +253,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/settings", s.handleGetSettings)
 	mux.HandleFunc("PUT /api/settings", s.handlePutSettings)
 	mux.HandleFunc("PUT /api/settings/language", s.handlePutLanguage)
+	mux.HandleFunc("PUT /api/settings/shelf", s.handlePutShelf)
 	mux.HandleFunc("PUT /api/settings/pdf/{id...}", s.handlePutPDFView)
 	mux.HandleFunc("GET /api/books/annotations/{id...}", s.handleGetAnnotations)
 	mux.HandleFunc("PUT /api/books/annotations/{id...}", s.handlePutAnnotations)
@@ -480,6 +481,21 @@ func (s *Server) handlePutSettings(w http.ResponseWriter, r *http.Request) {
 // handlePutLanguage records the Interface Language. Body: {"language":
 // "auto" | "pt-BR" | "en"}. Its own route, like the PDF views, so neither it
 // nor a typography change can clobber the other.
+// handlePutShelf saves the Shelf's sort and grouping. Body:
+// {"sort": "title", "group": "platform"}.
+func (s *Server) handlePutShelf(w http.ResponseWriter, r *http.Request) {
+	var view ShelfView
+	if !decodeStrict(w, r, &view) {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
+	}
+	if err := view.validate(); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	s.updateSettings(w, func(settings *Settings) { settings.Shelf = view })
+}
+
 func (s *Server) handlePutLanguage(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Language *string `json:"language"`
