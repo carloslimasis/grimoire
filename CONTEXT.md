@@ -58,6 +58,11 @@ One title from one Platform as it exists in the Local Library: one or more files
 _Avoid_: file, title, edition (an **Edition** is a revision over time, not a format)
 pt-BR (Interface Language): **Livro**
 
+## Finished
+The state of a **Book** the user has read to the end at least once. Belongs to the Book, not to a file: finishing any one of its formats finishes it. Set when the reader reaches the last page, or by hand; it stays until the user unmarks it, rereading included. A Finished Book leaves Continue reading but stays on the **Shelf**.
+_Avoid_: read, done, completed
+pt-BR (Interface Language): **Lido**
+
 ## Shelf
 The Reader's home screen: one entry per **Book** in the Local Library, with the ones in progress first. Not to be confused with a Platform's **Library** (what the user bought there).
 _Avoid_: library page, home, bookshelf
