@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.13.0](https://github.com/carloslimasis/grimoire/compare/v0.12.0...v0.13.0) (2026-12-20)
+
+
+### Features
+
+* **reader:** the Opening rises from the rising-pages painting ([#105](https://github.com/carloslimasis/grimoire/issues/105)) ([93e2891](https://github.com/carloslimasis/grimoire/commit/93e2891842e83408b0e22640d60157edf3543a89))
+* **reader:** the Reader's art — illustrations and the final app icon ([#103](https://github.com/carloslimasis/grimoire/issues/103)) ([29af8cd](https://github.com/carloslimasis/grimoire/commit/29af8cdbf1c89435bca291bb4c959746cfaccdc8))
+
 ## [0.12.0](https://github.com/carloslimasis/grimoire/compare/v0.11.0...v0.12.0) (2026-12-20)
 
 
