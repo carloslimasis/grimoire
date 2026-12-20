@@ -13,6 +13,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { fileURL, getBook, markOpened } from "../api/client";
 import AnnotationsPanel from "../components/AnnotationsPanel";
 import FootnotePopup from "../components/FootnotePopup";
+import HistoryNav, { type HistoryStop } from "../components/HistoryNav";
 import ImageLightbox from "../components/ImageLightbox";
 import InBookSearch, { type InBookSearchResult } from "../components/InBookSearch";
 import {
@@ -27,11 +28,13 @@ import {
   SunIcon,
 } from "../components/icons";
 import ReaderSettingsPanel from "../components/ReaderSettingsPanel";
+import SeekBar from "../components/SeekBar";
 import SelectionMenu from "../components/SelectionMenu";
 import ShortcutsDialog from "../components/ShortcutsDialog";
 import TocPanel from "../components/TocPanel";
 import { useAnnotations } from "../hooks/useAnnotations";
 import { useDarkMode } from "../hooks/useDarkMode";
+import { useHistoryNav } from "../hooks/useHistoryNav";
 import { useImmersive } from "../hooks/useImmersive";
 import { useProgressSaver } from "../hooks/useProgressSaver";
 import { useReaderSettings } from "../hooks/useReaderSettings";
@@ -47,6 +50,8 @@ import {
 } from "../lib/readerSettings";
 import { readerCSS } from "../lib/readerStyles";
 import { READING_COLORS } from "../lib/readingColors";
+import { ReadingHistory } from "../lib/readingHistory";
+import { type ChapterMark, chapterAt, chapterMarks, chapterOfSection } from "../lib/seek";
 import { formatMinutes } from "../lib/timeLeft";
 import { createWheelPager } from "../lib/wheelPager";
 import type { Annotation, HighlightColor } from "../types";
@@ -112,6 +117,8 @@ export default function EpubReaderPage() {
   const [timeLeft, setTimeLeft] = useState<RelocateDetail["time"]>(undefined);
   const [searchResults, setSearchResults] = useState<InBookSearchResult[]>([]);
   const [searching, setSearching] = useState(false);
+  // Top-level chapters as points on the progress bar.
+  const [marks, setMarks] = useState<ChapterMark[]>([]);
 
   const [tocOpen, setTocOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
@@ -140,6 +147,25 @@ export default function EpubReaderPage() {
   const typographyRef = useRef(typography);
   typographyRef.current = typography;
   const searchToken = useRef(0);
+  const historyRef = useRef<ReadingHistory<unknown> | null>(null);
+  const marksRef = useRef(marks);
+  marksRef.current = marks;
+  // Names where a history entry (an href, CFI, {fraction} or section) leads.
+  const describeStop = useCallback((state: unknown): HistoryStop => {
+    const fraction = (state as { fraction?: unknown } | null)?.fraction;
+    if (typeof fraction === "number")
+      return { label: chapterAt(marksRef.current, fraction) ?? `${Math.round(fraction * 100)}%` };
+    let index: number | undefined;
+    try {
+      index = viewRef.current?.resolveNavigation(state)?.index;
+    } catch {
+      // Not resolvable any more: show a plain "Back".
+    }
+    return { label: index === undefined ? undefined : chapterOfSection(marksRef.current, index) };
+  }, []);
+  const historyNav = useHistoryNav(describeStop);
+  const onTurnRef = useRef(historyNav.onTurn);
+  onTurnRef.current = historyNav.onTurn;
   const selectionRef = useRef<{ doc: Document; index: number; range: Range } | null>(null);
   const {
     annotations,
@@ -228,6 +254,12 @@ export default function EpubReaderPage() {
         case "zoomReset":
           updateTypography({ font_size: DEFAULT_TYPOGRAPHY.font_size });
           break;
+        case "back":
+          historyRef.current?.back();
+          break;
+        case "forward":
+          historyRef.current?.forward();
+          break;
       }
     },
     [toggleImmersive, updateTypography],
@@ -288,6 +320,18 @@ export default function EpubReaderPage() {
     view.style.height = "100%";
     container.append(view);
     viewRef.current = view;
+
+    // Our own copy of foliate's back/forward stack, which can also say where
+    // back leads (lib/readingHistory.ts). foliate reads view.history on each
+    // use, so it pushes jumps and replaces page turns into this one.
+    const history = new ReadingHistory<unknown>();
+    view.history = history;
+    historyRef.current = history;
+    history.addEventListener("popstate", (e) => {
+      const { state } = (e as CustomEvent<{ state: unknown }>).detail;
+      void view.renderer.goTo(view.resolveNavigation(state));
+    });
+    const detachHistory = historyNav.attach(history);
 
     const pageByWheel = createWheelPager({
       onNext: () => void view.next(),
@@ -442,12 +486,27 @@ export default function EpubReaderPage() {
         // earlier than where the reader was, and saving it is what used to
         // walk the saved position backwards.
         renderer.addEventListener("relocate", (re) => {
-          if ((re as CustomEvent<{ reason?: string }>).detail.reason === "anchor") return;
+          const { reason } = (re as CustomEvent<{ reason?: string }>).detail;
+          if (reason === "anchor") return;
+          if (reason === "page" || reason === "scroll" || reason === "snap") onTurnRef.current();
           const cfi = view.lastLocation?.cfi;
           if (cfi) progress.current?.onLocation(cfi, view.lastLocation?.fraction);
         });
 
         setToc(book.toc ?? []);
+        setMarks(
+          chapterMarks(
+            book.toc ?? [],
+            (href) => {
+              try {
+                return view.resolveNavigation(href)?.index;
+              } catch {
+                return undefined;
+              }
+            },
+            view.getSectionFractions(),
+          ),
+        );
         await view.init({ lastLocation: savedLocation, showTextStart: !savedLocation });
         if (!cancelled) setLoadState("ready");
       } catch {
@@ -465,10 +524,12 @@ export default function EpubReaderPage() {
       view.removeEventListener("show-annotation", onShowAnnotation);
       container.removeEventListener("wheel", onWheel);
       closeFootnote();
+      detachHistory();
       closeView(view);
       if (viewRef.current === view) viewRef.current = null;
+      if (historyRef.current === history) historyRef.current = null;
     };
-  }, [id, metaReady, settingsLoaded, savedLocation, progress, closeFootnote]);
+  }, [id, metaReady, settingsLoaded, savedLocation, progress, closeFootnote, historyNav.attach]);
 
   useEffect(() => {
     const css = readerCSS(palette, typography);
@@ -608,6 +669,17 @@ export default function EpubReaderPage() {
   }, []);
 
   const percent = fraction === null ? null : Math.round(fraction * 100);
+  const seekLabel = useCallback(
+    (f: number) => {
+      const pct = `${Math.round(f * 100)}%`;
+      const name = chapterAt(marks, f);
+      return name ? `${name} · ${pct}` : pct;
+    },
+    [marks],
+  );
+  const seek = useCallback((f: number) => void viewRef.current?.goToFraction(f), []);
+  const goBack = useCallback(() => historyRef.current?.back(), []);
+  const goForward = useCallback(() => historyRef.current?.forward(), []);
   const pageColors = READING_COLORS[palette];
   // In immersive mode the header and footer float over the page and slide
   // away when the pointer rests.
@@ -801,6 +873,14 @@ export default function EpubReaderPage() {
           />
         )}
 
+        <HistoryNav
+          back={historyNav.back}
+          forward={historyNav.forward}
+          onBack={goBack}
+          onForward={goForward}
+          hidden={hidden}
+        />
+
         <button
           type="button"
           aria-label={t.reader.previousPage}
@@ -826,20 +906,15 @@ export default function EpubReaderPage() {
         }`}
         style={{ background: pageColors.background }}
       >
-        <div
-          role="progressbar"
-          aria-label={t.reader.progress}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={percent ?? 0}
-          className="h-[3px] w-full"
-          style={{ background: pageColors.rule }}
-        >
-          <div
-            className="h-full bg-arcane-500 transition-[width] duration-300 dark:bg-arcane-300"
-            style={{ width: `${percent ?? 0}%` }}
-          />
-        </div>
+        <SeekBar
+          fraction={fraction}
+          marks={marks.length <= 80 ? marks.map((m) => m.fraction).filter((f) => f > 0) : []}
+          label={seekLabel}
+          onSeek={seek}
+          step={0.01}
+          ariaLabel={t.reader.progress}
+          trackStyle={{ background: pageColors.rule }}
+        />
         <div
           className="flex h-8 items-center justify-between gap-4 px-6 text-[12px]"
           style={{ color: pageColors.color, opacity: 0.75 }}

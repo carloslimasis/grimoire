@@ -15,7 +15,9 @@ export type ReaderAction =
   | "annotations"
   | "zoomIn"
   | "zoomOut"
-  | "zoomReset";
+  | "zoomReset"
+  | "back"
+  | "forward";
 
 // A (settings) and T (contents) mean the same in both readers; the PDF
 // reader has no settings panel, so A does nothing there.
@@ -32,6 +34,8 @@ export function shortcuts(t: Messages["shortcuts"]): { keys: string[]; label: st
     { keys: ["F"], label: t.fullScreen },
     { keys: ["B"], label: t.bookmark },
     { keys: ["N"], label: t.annotations },
+    { keys: ["Alt ←", "⌘ ["], label: t.back },
+    { keys: ["Alt →", "⌘ ]"], label: t.forward },
     { keys: ["?"], label: t.showShortcuts },
     { keys: ["Esc"], label: t.closePanel },
   ];
@@ -39,12 +43,22 @@ export function shortcuts(t: Messages["shortcuts"]): { keys: string[]; label: st
 
 /**
  * The action a keydown asks for, or null. Typing in a field, and chords with
- * Ctrl/Cmd/Alt (the browser's and the OS's own shortcuts), are left alone.
+ * Ctrl/Cmd/Alt (the browser's and the OS's own shortcuts), are left alone —
+ * except back and forward: Alt+←/→, and ⌘[ / ⌘] as in macOS apps.
  */
 export function actionForKey(e: KeyboardEvent): ReaderAction | null {
-  if (e.ctrlKey || e.metaKey || e.altKey) return null;
   const target = e.target as HTMLElement | null;
-  if (target?.closest?.("input, textarea, select, [contenteditable='true']")) return null;
+  if (target?.closest?.("input, textarea, select, [contenteditable='true'], [role='slider']"))
+    return null;
+  if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+    if (e.key === "ArrowLeft") return "back";
+    if (e.key === "ArrowRight") return "forward";
+  }
+  if (e.metaKey && !e.ctrlKey && !e.altKey) {
+    if (e.key === "[") return "back";
+    if (e.key === "]") return "forward";
+  }
+  if (e.ctrlKey || e.metaKey || e.altKey) return null;
   // Space on a focused button or link activates it, as it should.
   if (e.key === " " && target?.closest?.("button, a[href]")) return null;
   switch (e.key) {

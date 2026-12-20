@@ -72,6 +72,14 @@ const en = {
       "The file may be damaged, or protected by DRM. Try another format of this book from the Shelf.",
     leftInChapter: (time: string) => `${time} left in chapter`,
     leftInBook: (time: string) => `About ${time} left in the book`,
+    // Back and forward after a jump (TOC, link, search, annotation, the bar).
+    history: "Jumps",
+    back: "Back",
+    backTo: (where: string) => `Back to ${where}`,
+    backTitle: "Back (Alt+← or ⌘[)",
+    forward: "Forward",
+    forwardTo: (where: string) => `Forward to ${where}`,
+    forwardTitle: "Forward (Alt+→ or ⌘])",
   },
   pdf: {
     loading: "Loading PDF…",
@@ -79,6 +87,7 @@ const en = {
     failedHint:
       "The file may be damaged or password-protected. Try another format of this book from the Shelf.",
     pageOf: (page: number, total: number) => `Page ${page} / ${total}`,
+    page: (page: number) => `Page ${page}`,
     pageView: "Page view",
     zoom: "Zoom",
     zoomIn: "Zoom in",
@@ -184,6 +193,8 @@ const en = {
     annotations: "Notes & highlights",
     showShortcuts: "Show these shortcuts",
     closePanel: "Close a panel",
+    back: "Back after a jump",
+    forward: "Forward again",
     keys: { pageDown: "Page Down", pageUp: "Page Up", space: "Space", shiftSpace: "Shift Space" },
   },
 };

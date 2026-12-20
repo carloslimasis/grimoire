@@ -8,6 +8,7 @@ import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 import { fileURL, getBook, getSettings, markOpened, savePdfView } from "../api/client";
 import AnnotationsPanel from "../components/AnnotationsPanel";
+import HistoryNav from "../components/HistoryNav";
 import InBookSearch, { type InBookSearchResult } from "../components/InBookSearch";
 import {
   BookmarkIcon,
@@ -21,11 +22,13 @@ import {
   SunIcon,
 } from "../components/icons";
 import PdfPageHighlights from "../components/PdfPageHighlights";
+import SeekBar from "../components/SeekBar";
 import SelectionMenu from "../components/SelectionMenu";
 import ShortcutsDialog from "../components/ShortcutsDialog";
 import TocPanel from "../components/TocPanel";
 import { useAnnotations } from "../hooks/useAnnotations";
 import { useDarkMode } from "../hooks/useDarkMode";
+import { useHistoryNav } from "../hooks/useHistoryNav";
 import { useImmersive } from "../hooks/useImmersive";
 import { useProgressSaver } from "../hooks/useProgressSaver";
 import { useSwipe } from "../hooks/useSwipe";
@@ -44,6 +47,8 @@ import {
   stepZoom,
 } from "../lib/pdfView";
 import { actionForKey, type ReaderAction } from "../lib/readerKeys";
+import { ReadingHistory } from "../lib/readingHistory";
+import { pageAt } from "../lib/seek";
 import type { Annotation, HighlightColor, PageRect, PDFView } from "../types";
 
 // Must be set in this same module, before any <Document> renders — react-pdf
@@ -283,6 +288,48 @@ export default function PdfReaderPage() {
     [numPages],
   );
 
+  // Back and forward after a jump (lib/readingHistory.ts), by page number:
+  // a jump pushes the page it lands on, and every other page change updates
+  // where the reader is now, so back returns to where they had read to.
+  const [history] = useState(() => new ReadingHistory<number>());
+  const historyNav = useHistoryNav<number>((page) => ({ label: t.pdf.page(page) }));
+  // Set while a page change comes from a jump or back/forward, so it isn't
+  // counted as the reader turning a page.
+  const jumping = useRef(false);
+  useEffect(() => historyNav.attach(history), [history, historyNav.attach]);
+  useEffect(() => {
+    const onPop = (e: Event) => {
+      const { state } = (e as CustomEvent<{ state: number }>).detail;
+      jumping.current = true;
+      goToPage(() => state);
+    };
+    history.addEventListener("popstate", onPop);
+    return () => history.removeEventListener("popstate", onPop);
+  }, [history, goToPage]);
+  // The page the PDF opens at is where history starts.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: once per opened document
+  useEffect(() => {
+    if (!ready || !numPages) return;
+    history.clear();
+    history.pushState(pageNumber);
+  }, [ready, numPages, history]);
+  const onTurn = historyNav.onTurn;
+  useEffect(() => {
+    history.replaceState(pageNumber);
+    if (jumping.current) jumping.current = false;
+    else onTurn();
+  }, [pageNumber, history, onTurn]);
+  const jumpTo = useCallback(
+    (page: number) => {
+      const target = Math.min(Math.max(page, 1), numPages ?? page);
+      if (!Number.isFinite(target) || target === pageNumber) return;
+      jumping.current = true;
+      history.pushState(target);
+      goToPage(() => target);
+    },
+    [history, goToPage, numPages, pageNumber],
+  );
+
   // Continuous scroll: navigation scrolls the page into view...
   useEffect(() => {
     if (view.layout !== "scroll" || !scrollRequest) return;
@@ -323,10 +370,7 @@ export default function PdfReaderPage() {
         }),
       );
   }, [annotationsAvailable, annotations, pageNumber, outline, addAnnotation, removeAnnotation]);
-  const goToAnnotation = useCallback(
-    (a: Annotation) => goToPage(() => Number(a.location)),
-    [goToPage],
-  );
+  const goToAnnotation = useCallback((a: Annotation) => jumpTo(Number(a.location)), [jumpTo]);
   // Highlights: select text on a page to get the highlight/note/copy menu.
   const readingRef = useRef<HTMLDivElement>(null);
   const pdfSelection = useRef<{ page: number; text: string; rects: PageRect[] } | null>(null);
@@ -457,9 +501,15 @@ export default function PdfReaderPage() {
           break;
         case "settings":
           break; // no settings panel for PDFs
+        case "back":
+          history.back();
+          break;
+        case "forward":
+          history.forward();
+          break;
       }
     },
-    [goToPage, toggleImmersive, zoomBy, changeView, toggleBookmark, annotationsAvailable],
+    [goToPage, toggleImmersive, zoomBy, changeView, toggleBookmark, annotationsAvailable, history],
   );
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -511,6 +561,26 @@ export default function PdfReaderPage() {
   const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
 
   const progressPct = numPages ? Math.round((pageNumber / numPages) * 100) : null;
+  // The outline's top level as ticks on the bar, at each chapter's first page.
+  const seekMarks = useMemo(
+    () =>
+      numPages
+        ? outline
+            .map((item) => (Number(item.href) - 1) / numPages)
+            .filter((f) => Number.isFinite(f) && f > 0 && f < 1)
+            .slice(0, 80)
+        : [],
+    [outline, numPages],
+  );
+  const seekLabel = useCallback(
+    (f: number) => {
+      if (!numPages) return "";
+      const page = pageAt(f, numPages);
+      const chapter = outlineLabel(outline, page);
+      return chapter ? `${t.pdf.page(page)} · ${chapter}` : t.pdf.page(page);
+    },
+    [numPages, outline, t],
+  );
   const hidden = immersive && !controlsVisible;
   const chrome = immersive ? "absolute inset-x-0 z-20 transition duration-300" : "relative";
   const paged = view.layout === "paged";
@@ -560,7 +630,7 @@ export default function PdfReaderPage() {
           onSearch={handleSearch}
           results={searchResults}
           searching={searching}
-          onJump={(target) => goToPage(() => Number(target))}
+          onJump={(target) => jumpTo(Number(target))}
         />
         {annotationsAvailable && (
           <>
@@ -692,7 +762,7 @@ export default function PdfReaderPage() {
             toc={outline}
             currentHref={currentOutlineHref(outline, pageNumber)}
             onSelect={(href) => {
-              goToPage(() => Number(href));
+              jumpTo(Number(href));
               setTocOpen(false);
             }}
             onClose={closeToc}
@@ -721,6 +791,14 @@ export default function PdfReaderPage() {
             onClose={closeAnnotations}
           />
         )}
+
+        <HistoryNav
+          back={historyNav.back}
+          forward={historyNav.forward}
+          onBack={() => history.back()}
+          onForward={() => history.forward()}
+          hidden={hidden}
+        />
 
         {paged && (
           <>
@@ -751,19 +829,15 @@ export default function PdfReaderPage() {
           hidden ? "pointer-events-none translate-y-full opacity-0" : ""
         }`}
       >
-        <div
-          role="progressbar"
-          aria-label={t.reader.progress}
-          aria-valuemin={0}
-          aria-valuemax={100}
-          aria-valuenow={progressPct ?? 0}
-          className="h-[3px] w-full bg-parchment-200 dark:bg-midnight-600"
-        >
-          <div
-            className="h-full bg-arcane-500 transition-[width] duration-300 dark:bg-arcane-300"
-            style={{ width: `${progressPct ?? 0}%` }}
-          />
-        </div>
+        <SeekBar
+          fraction={numPages ? pageNumber / numPages : null}
+          marks={seekMarks}
+          label={seekLabel}
+          onSeek={(f) => numPages && jumpTo(pageAt(f, numPages))}
+          step={numPages ? 1 / numPages : 0.01}
+          ariaLabel={t.reader.progress}
+          trackClassName="bg-parchment-200 dark:bg-midnight-600"
+        />
         <div className="flex h-10 items-center justify-between gap-4 px-4">
           <div role="toolbar" aria-label={t.pdf.pageView} className="flex items-center gap-1">
             <button
@@ -832,11 +906,7 @@ export default function PdfReaderPage() {
             </button>
           </div>
           <span className="flex items-center gap-3 text-[11.5px] tabular-nums text-ink-500 dark:text-parchment-dark-500">
-            {progressPct !== null && (
-              <span>
-                {progressPct}% · Page {pageNumber} of {numPages}
-              </span>
-            )}
+            {progressPct !== null && <span>{progressPct}%</span>}
             <button
               type="button"
               onClick={() => setShortcutsOpen(true)}

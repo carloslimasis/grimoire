@@ -23,9 +23,7 @@ test.describe("reading chrome", () => {
   test("the footer shows the time left in the chapter and a progress bar", async ({ page }) => {
     await openEpub(page);
     await expect(page.getByText(/left in chapter/)).toBeVisible();
-    await expect(
-      page.getByRole("progressbar", { name: "Progress through the book" }),
-    ).toBeVisible();
+    await expect(page.getByRole("slider", { name: "Progress through the book" })).toBeVisible();
   });
 
   test("a note reference opens the note in a popup instead of jumping", async ({ page }) => {

@@ -33,8 +33,22 @@ describe("actionForKey", () => {
 
   it("leaves browser and OS chords alone", () => {
     expect(actionForKey(key("f", { metaKey: true }))).toBeNull();
-    expect(actionForKey(key("ArrowLeft", { altKey: true }))).toBeNull();
+    expect(actionForKey(key("ArrowLeft", { ctrlKey: true }))).toBeNull();
     expect(actionForKey(key("t", { ctrlKey: true }))).toBeNull();
+  });
+
+  it("goes back and forward with Alt+arrows or ⌘[ / ⌘]", () => {
+    expect(actionForKey(key("ArrowLeft", { altKey: true }))).toBe("back");
+    expect(actionForKey(key("ArrowRight", { altKey: true }))).toBe("forward");
+    expect(actionForKey(key("[", { metaKey: true }))).toBe("back");
+    expect(actionForKey(key("]", { metaKey: true }))).toBe("forward");
+    expect(actionForKey(key("ArrowLeft", { altKey: true, shiftKey: true }))).toBeNull();
+  });
+
+  it("leaves the progress bar's own arrow keys to it", () => {
+    const slider = document.createElement("div");
+    slider.setAttribute("role", "slider");
+    expect(actionForKey(key("ArrowRight", {}, slider))).toBeNull();
   });
 
   it("lets Space activate a focused button", () => {

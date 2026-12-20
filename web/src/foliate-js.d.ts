@@ -52,12 +52,20 @@ declare module "foliate-js/view.js" {
     getContents(): { doc: Document; index: number }[];
     next(): Promise<void>;
     prev(): Promise<void>;
+    goTo(target: unknown): Promise<void>;
   }
 
   export class View extends HTMLElement {
     book: FoliateBook;
     renderer: Renderer;
     lastLocation: RelocateDetail | null;
+    /** Back/forward stack. Replaceable: foliate reads this.history on each use. */
+    history: EventTarget;
+    /** What a goTo target (href, CFI, {fraction}, section index) points to. */
+    resolveNavigation(target: unknown): { index: number } | undefined;
+    goToFraction(fraction: number): Promise<void>;
+    /** Where each section starts in the book, 0–1. */
+    getSectionFractions(): number[];
     open(book: FoliateBook): Promise<void>;
     init(opts: { lastLocation?: string | null; showTextStart?: boolean }): Promise<void>;
     close(): void;
