@@ -636,7 +636,8 @@ flowchart TD
     root --> status["status"]
     root --> doctor["doctor --deep"]
     root --> config["config"]
-    config --> setc["set-credentials (wizard)"]
+    config --> setc["set-credentials [platform] (wizard)"]
+    config --> rmc["remove-credentials &lt;platform&gt;"]
     config --> show["show"]
     config --> setk["set &lt;key&gt; &lt;value&gt;"]
     config --> mig["migrate-to-keychain"]
@@ -648,7 +649,7 @@ flowchart TD
 | `list` | Yes | Lists each platform's library books. |
 | `status` | **No** | Read-only inventory: config + books on disk per platform. |
 | `doctor` | Yes | Checks credentials/auth/environment (`nginx -t` style). `--deep` boots the browser. |
-| `config` | No* | Credentials wizard, `show`, `set`, and keychain migration. |
+| `config` | No* | Credentials wizard (all platforms or one), `remove-credentials`, `show`, `set`, and keychain migration. |
 
 \* `config` writes to the keychain and TOML, but makes no network requests.
 
