@@ -1,5 +1,6 @@
-import { lazy, Suspense } from "react";
+import { lazy, Suspense, useState } from "react";
 import { Route, Routes } from "react-router-dom";
+import Opening, { shouldPlayOpening } from "./components/Opening";
 import { useDarkMode } from "./hooks/useDarkMode";
 import ShelfPage from "./pages/ShelfPage";
 
@@ -11,6 +12,10 @@ const PdfReaderPage = lazy(() => import("./pages/PdfReaderPage"));
 
 export default function App() {
   const [theme, toggleTheme] = useDarkMode();
+  // Once per launch: App stays mounted while moving between the Shelf and a
+  // book, so coming back from a book never replays it. The Shelf renders
+  // underneath meanwhile, loading the catalog in parallel.
+  const [opening, setOpening] = useState(shouldPlayOpening);
 
   return (
     <div className="min-h-screen bg-parchment-100 text-ink-900 dark:bg-midnight-900 dark:text-parchment-dark-100">
@@ -23,6 +28,7 @@ export default function App() {
           <Route path="/read/pdf/:platform/:filename" element={<PdfReaderPage />} />
         </Routes>
       </Suspense>
+      {opening && <Opening onDone={() => setOpening(false)} />}
     </div>
   );
 }

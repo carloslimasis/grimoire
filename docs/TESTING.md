@@ -170,7 +170,10 @@ The frontend has its own test layers, run by its own tools rather than
   `reader-progress.json` state would otherwise race between tests), and
   locators are scoped to specific regions (e.g. `getByRole("region", {
   name: "All books" })`) where a book can legitimately also appear in the
-  "Continue reading" row above it.
+  "Continue reading" row above it. The **Opening** (the intro animation
+  over the Shelf) doesn't play under automation — `shouldPlayOpening()`
+  checks `navigator.webdriver`, which Playwright sets in both engines — so
+  every spec starts on an interactive Shelf without waiting it out.
 - **Lint/typecheck/deadcode** (`npm run lint` → Biome, `npm run typecheck`
   → `tsc --noEmit`, `npm run deadcode` → knip): the frontend's equivalents
   of `golangci-lint`/`deadcode`, one tool per concern rather than a single

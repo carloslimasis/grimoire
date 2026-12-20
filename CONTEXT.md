@@ -62,6 +62,10 @@ pt-BR (Interface Language): **Estante**
 The language of the Reader's own text (labels, buttons, messages, dates and numbers): Brazilian Portuguese or English. By default it follows the operating system's language, falling back to English. Never the language of a **Book**: the Reader doesn't translate or change book content. Grimoire, the CLI, is English only. Every glossary term shown in the Reader has exactly one pt-BR name, given in its entry.
 _Avoid_: locale, language (alone, ambiguous with a Book's language), translation
 
+## Opening
+The Reader's brief arcane intro — a grimoire coming to life — shown when the Reader starts, before handing over to the **Shelf**. Skippable, and reduced to a plain fade when the system asks for less motion.
+_Avoid_: splash, intro, loading screen, home
+
 ## Annotation
 A reader's mark in one file of a **Book**: a **bookmark** (a place) or a **highlight** (a passage), either of which can carry a **note** (the reader's own text). Like reading progress, it belongs to the file, not the Book — a location only means something in the format it was taken in. Exportable as Markdown.
 _Avoid_: comment, annotation layer
