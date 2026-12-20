@@ -19,7 +19,7 @@ The set of books a user has purchased on a given Platform. Grimoire reads the Li
 The operation of downloading every book in a Platform's Library that is either missing from the Local Library or whose recorded Edition is older than the Platform's current one. When a newer Edition is detected, the configured Update Policy decides what happens. `--force` re-downloads everything regardless of Edition.
 
 ## Edition
-The specific revision of a book at a point in time on a Platform. The same logical book can have multiple Editions over its lifetime — Manning books especially evolve through MEAP increments and post-release updates. Each Edition is identified by a Platform-supplied signal (today: the Manning licenses-API `lastUpdated` timestamp; other Platforms may add their own signal later). Grimoire records the Edition it downloaded so a later Sync can detect whether a newer Edition exists upstream.
+The specific revision of a book at a point in time on a Platform. The same logical book can have multiple Editions over its lifetime — Manning books especially evolve through MEAP increments and post-release updates. Each Edition is identified by a Platform-supplied signal (today: the "last updated" date Manning shows for MEAP books; finished books and other Platforms have none yet). Grimoire records the Edition it downloaded so a later Sync can detect whether a newer Edition exists upstream.
 
 ## Update Policy
 What Sync does when it finds a newer Edition of a book already present in the Local Library. Configured globally in `~/.config/grimoire/config.toml`:

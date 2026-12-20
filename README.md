@@ -347,8 +347,9 @@ delay_between_requests_seconds = 2
 
 # Re-download a book when the platform has a newer Edition than the copy on
 # disk (Manning only for now; other platforms keep "skip if the file exists").
-# Off by default. See "Edition detection" below.
-edition_detection = false
+# On by default; set to false to only ever skip existing files. See
+# "Edition detection" below.
+edition_detection = true
 
 # What to do when a newer Edition is found and edition_detection is on:
 #   "overwrite"   (default) replace the local file
@@ -369,7 +370,7 @@ When `notifications.channel` is set, every `grimoire sync` POSTs a one-line summ
 
 ### Edition detection
 
-By default `grimoire sync` skips any book whose file already exists. With `edition_detection = true`, it can also notice when a book on disk is an older **Edition** than the one the platform now offers and react per `update_policy`.
+`grimoire sync` skips any book whose file already exists, unless it can tell the copy on disk is an older **Edition** than the one the platform now offers; then it reacts per `update_policy`. This is on by default (`edition_detection = true`); set `edition_detection = false` to only ever skip existing files.
 
 This is **Manning-only** today: Manning exposes a "last update" date for MEAP books, which grimoire records. Other platforms (and Manning's finished books) have no such signal, so they keep the plain "skip if the file exists" behaviour with no change.
 
@@ -382,7 +383,7 @@ The recorded Edition lives in a small JSON **sidecar** next to each book, in a h
   Designing_Data-Intensive_Applications.epub
 ```
 
-Sidecars are safe to delete — a missing one just means "Edition unknown", so the next sync re-downloads the book and rewrites it. `--force` still re-downloads everything regardless of Edition.
+Sidecars are safe to delete — a missing one just means "Edition unknown", so the next sync re-downloads the book and rewrites it. That is also what happens once, on the first sync with detection on, to each Manning MEAP book downloaded before (it has no sidecar yet); with `update_policy = "report-only"` they're only listed instead. `--force` still re-downloads everything regardless of Edition.
 
 ### `credentials.toml` (mode 0600)
 
@@ -558,7 +559,7 @@ Plain HTTP client against `leanpub.com/library`, authenticated with cookies copi
 
 ## Sync behaviour
 
-- **Skip by default**: if a file already exists at the destination path, it is skipped. With `edition_detection = true`, Manning books that are MEAP (early-access) are also re-checked against the Edition on disk — see [Edition detection](#edition-detection).
+- **Skip by default**: if a file already exists at the destination path, it is skipped — except Manning MEAP (early-access) books, which are re-checked against the Edition on disk unless `edition_detection = false` — see [Edition detection](#edition-detection).
 - **All preferred formats**: every format in `formats` that a book offers is downloaded, each as its own file.
 - **`--force`**: re-downloads everything regardless.
 - **Retry**: each failed download is retried up to 3 times with exponential backoff (2s, 4s, 8s). If all retries fail, the book is skipped and reported in a failure summary at the end — the rest of the sync continues.

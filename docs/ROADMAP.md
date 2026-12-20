@@ -46,7 +46,7 @@ The conceptually-new feature. Sync gains the ability to detect when a book on di
 - **Update Policy:** `overwrite` (default), `report-only`, `keep-both`. See CONTEXT.md `Update Policy`.
 - **CONTEXT.md terms:** `Edition`, `Update Policy`, `Sidecar`. `Sync` was refined to reflect the new semantics.
 
-**Status (2026-06-30):** complete (#4). Gated behind `edition_detection` (default off). The Edition signal turned out to be the `<div class="meap-last-updated">` line in the dashboard rows (only present on MEAP books), not the licenses-API field originally assumed — finished/non-MEAP books have no signal and keep "skip if file exists". Shipped alongside a related change: `formats` now downloads **every** listed format a book offers (was first-available-wins), each with its own Sidecar. See CONTEXT.md `Format Preference`.
+**Status (2026-06-30):** complete (#4). Gated behind `edition_detection` (default off at first; **on by default since 2026-12-20**, after the Sidecar model held up over several releases). The Edition signal turned out to be the `<div class="meap-last-updated">` line in the dashboard rows (only present on MEAP books), not the licenses-API field originally assumed — finished/non-MEAP books have no signal and keep "skip if file exists". Shipped alongside a related change: `formats` now downloads **every** listed format a book offers (was first-available-wins), each with its own Sidecar. See CONTEXT.md `Format Preference`.
 
 ### 7. Pragprog parallel page fetches ✅
 
@@ -153,7 +153,7 @@ Smallest blast radius first; each item independently shippable:
 3. **`grimoire doctor`** (item 1) — read-only command; reuses existing platform clients.
 4. **Notification post-Sync** (item 4) — *done 2026-06-27.* Small additive feature; pairs naturally with scheduled sync from step 1.
 5. **Leanpub** (item 5) — *done 2026-06-27.* New platform under the existing model; no conceptual change.
-6. **Edition Detection** (item 6) — *done 2026-06-30.* Shipped behind `edition_detection = false`; validate the sidecar model over a release or two before flipping the default. ADR-0002 records the design.
+6. **Edition Detection** (item 6) — *done 2026-06-30.* Shipped behind `edition_detection = false`; the default flipped to on 2026-12-20, once the sidecar model had held up over several releases. ADR-0002 records the design.
 7. **Pragprog parallel page fetches** (item 7) — *done 2026-07-02.* Measured first per this doc's own guidance; page-load wait dominated, so parallelism was worth coding.
 8. **Quieter default output** (item 8) — *done 2026-07-02.* Measured first per this doc's own guidance; the Chromium-noise hypothesis was disproven (Rod already discards it), the real source was an ungated per-book skip line.
 
