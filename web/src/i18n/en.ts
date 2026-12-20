@@ -165,6 +165,13 @@ const en = {
     vaultFolderInvalid: "That folder can't be used — it must be an existing folder.",
     folderChooserFailed: "The folder chooser failed.",
   },
+  about: {
+    open: "About Grimoire Reader",
+    tagline:
+      "Reads the books the grimoire CLI synced to your Local Library: EPUB, MOBI, AZW3 and PDF, with your place, highlights and notes kept on this computer.",
+    credits:
+      "Illustrations generated with AI (Google Nano Banana). Code and art under the MIT licence.",
+  },
   // A Book read to the end (CONTEXT.md, ADR-0009).
   finished: {
     badge: "Finished",

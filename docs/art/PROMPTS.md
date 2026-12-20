@@ -36,7 +36,8 @@ Rules (from the design session):
 
 The recurring motif is **the grimoire**: a thick, ancient leather-bound tome
 with brass corners and a **glowing violet geometric sigil** on its cover
-(simple: a circle, a triangle and a vertical line). Keep the sigil simple —
+(simple: a circle holding a tall vertical diamond whose points touch it, and
+a dot at the centre). Keep the sigil simple —
 the app icon will be vectorised from it.
 
 | # | Piece | Where it ships | Aspect | Min. size |
@@ -50,8 +51,8 @@ the app icon will be vectorised from it.
 **A — Motif study**
 > [style anchor] A single ancient grimoire seen straight from the front,
 > centered, closed, standing upright, thick leather cover with brass corner
-> guards, a glowing violet geometric sigil (a circle enclosing a triangle and a
-> vertical line) embossed in the middle of the cover, bold readable
+> guards, a glowing violet geometric sigil (a circle holding a tall vertical diamond
+> whose top and bottom points touch it, and a small dot at the centre) embossed in the middle of the cover, bold readable
 > silhouette, plain dark background, soft rim light. [negative]
 
 **B — Empty shelves (Shelf empty state)**
@@ -92,6 +93,12 @@ the app icon will be vectorised from it.
 ## 5. Hand-off
 
 Drop the chosen originals, untouched, into `assets/art/source/` named
-`A-motif.png` … `E-banner.png`, plus the tool/model/date/prompt per image. The
-integration step crops, exports WebP/AVIF at 1× and 2×, adds a theme-aware
-vignette where needed, and vectorises the app icon from **A**.
+`A-motif` … `E-banner` (keeping the tool's own extension), and record the
+tool/model/date/prompt per image in `docs/ASSETS.md`. `web/scripts/export-art.mjs`
+then crops and exports the WebP files the app and README use; the app icon
+is redrawn by hand from **A** (`desktop/build/appicon.svg`).
+
+Two lessons from the first set: state the aspect ratio in the prompt itself
+(chat front-ends without an aspect-ratio setting default to portrait), and
+describe the sigil exactly — loose wording drifted into well-known symbols
+(a circled A; a triangle with a circle and a line).

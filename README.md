@@ -1,5 +1,7 @@
 # grimoire
 
+![A vast vaulted library with a glowing grimoire floating over a pedestal](docs/art/banner-2000.webp)
+
 A CLI to download your purchased ebooks from Manning, Pragprog, Casa do Código, Humble Bundle, and Leanpub into a local library.
 
 Built with Go and [Charmbracelet](https://github.com/charmbracelet) tools.

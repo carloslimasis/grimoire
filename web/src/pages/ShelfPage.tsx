@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { getSettings, listBooks, rescanLibrary, saveShelfView, setFinished } from "../api/client";
+import AboutDialog from "../components/AboutDialog";
 import FilterBar from "../components/FilterBar";
-import { BookIcon, MoonIcon, RefreshIcon, SunIcon } from "../components/icons";
+import { MoonIcon, RefreshIcon, SunIcon } from "../components/icons";
 import LanguageSetting from "../components/LanguageSetting";
 import SearchBar from "../components/SearchBar";
 import ShelfCard from "../components/ShelfCard";
@@ -46,30 +47,42 @@ function SectionHeading({ id, children }: { id: string; children: React.ReactNod
 
 // Shown when the library has no books at all: the Reader only reads what
 // `grimoire sync` downloaded (ADR-0004), so that's the way forward.
+// The empty Shelf over the empty-shelves painting (docs/ASSETS.md), its text
+// in the dark lower third the painting keeps free for it. The painting is
+// dark in both themes, so the text on it is always light.
 function EmptyShelf({ onRescan, rescanning }: { onRescan: () => void; rescanning: boolean }) {
   const { t } = useI18n();
   return (
-    <section className="mx-auto flex max-w-md flex-col items-center gap-4 py-20 text-center">
-      <BookIcon className="h-10 w-10 text-ink-400 dark:text-parchment-dark-500" />
-      <h2 className="font-display text-2xl font-semibold text-ink-900 dark:text-parchment-dark-100">
-        {t.shelf.emptyTitle}
-      </h2>
-      <p className="text-sm leading-relaxed text-ink-700 dark:text-parchment-dark-300">
-        {t.shelf.emptyBefore} <code className="font-mono text-[13px]">grimoire</code>{" "}
-        {t.shelf.emptyMiddle}{" "}
-        <code className="rounded bg-parchment-200/70 px-1.5 py-0.5 font-mono text-[13px] dark:bg-midnight-700">
-          grimoire sync
-        </code>{" "}
-        {t.shelf.emptyAfter}
-      </p>
-      <button
-        type="button"
-        onClick={onRescan}
-        disabled={rescanning}
-        className="rounded-full bg-arcane-500 px-4 py-2 text-sm font-medium text-parchment-100 transition hover:bg-arcane-600 disabled:opacity-50 dark:bg-arcane-300 dark:text-midnight-900"
-      >
-        {rescanning ? t.shelf.rescanning : t.shelf.rescan}
-      </button>
+    <section className="relative mx-auto aspect-[16/9] w-full max-w-5xl overflow-hidden rounded-2xl bg-midnight-900 shadow-xl">
+      <img
+        src="/art/empty-shelves-1344.webp"
+        srcSet="/art/empty-shelves-1344.webp 1344w, /art/empty-shelves-2688.webp 2688w"
+        sizes="(min-width: 1024px) 1024px, 100vw"
+        alt=""
+        className="absolute inset-0 h-full w-full object-cover"
+      />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/35 to-transparent" />
+      <div className="absolute inset-x-0 bottom-0 flex flex-col items-center gap-3 px-6 pb-8 text-center">
+        <h2 className="font-display text-2xl font-semibold text-parchment-100">
+          {t.shelf.emptyTitle}
+        </h2>
+        <p className="max-w-md text-sm leading-relaxed text-parchment-200">
+          {t.shelf.emptyBefore} <code className="font-mono text-[13px]">grimoire</code>{" "}
+          {t.shelf.emptyMiddle}{" "}
+          <code className="rounded bg-white/15 px-1.5 py-0.5 font-mono text-[13px]">
+            grimoire sync
+          </code>{" "}
+          {t.shelf.emptyAfter}
+        </p>
+        <button
+          type="button"
+          onClick={onRescan}
+          disabled={rescanning}
+          className="rounded-full bg-arcane-500 px-4 py-2 text-sm font-medium text-parchment-100 transition hover:bg-arcane-600 disabled:opacity-50 dark:bg-arcane-300 dark:text-midnight-900"
+        >
+          {rescanning ? t.shelf.rescanning : t.shelf.rescan}
+        </button>
+      </div>
     </section>
   );
 }
@@ -110,6 +123,8 @@ export default function ShelfPage({
   const [sortBy, setSortBy] = useState<SortKey>("recent");
   const [groupBy, setGroupBy] = useState<GroupKey>("none");
   const [status, setStatus] = useState<StatusKey>("all");
+  const [aboutOpen, setAboutOpen] = useState(false);
+  const closeAbout = useCallback(() => setAboutOpen(false), []);
   const { t } = useI18n();
   const continueId = useId();
   const allId = useId();
@@ -341,9 +356,17 @@ export default function ShelfPage({
 
       {/* The reading settings panel only exists inside a book, so the
           Interface Language can also be changed from here. */}
-      <footer className="mt-16 flex justify-end border-t border-parchment-200 pt-6 dark:border-midnight-700">
+      <footer className="mt-16 flex items-end justify-between gap-4 border-t border-parchment-200 pt-6 dark:border-midnight-700">
+        <button
+          type="button"
+          onClick={() => setAboutOpen(true)}
+          className="text-[12.5px] font-medium text-ink-500 hover:text-ink-900 dark:text-parchment-dark-500 dark:hover:text-parchment-dark-100"
+        >
+          {t.about.open}
+        </button>
         <LanguageSetting className="w-60" />
       </footer>
+      {aboutOpen && <AboutDialog onClose={closeAbout} />}
     </div>
   );
 }
