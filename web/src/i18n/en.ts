@@ -100,6 +100,8 @@ const en = {
     fitPage: "Fit page",
     singlePage: "Single page",
     continuous: "Continuous",
+    originalColors: "Original colours",
+    originalColorsTitle: "Show the pages as printed, not in the dark or sepia theme",
   },
   time: {
     lessThanAMinute: "less than a minute",

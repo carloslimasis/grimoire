@@ -55,6 +55,8 @@ export interface PDFView {
   fit: "width" | "page" | "custom";
   scale: number;
   layout: "paged" | "scroll";
+  /** Keep the pages as printed rather than following a dark or sepia theme. */
+  original_colors?: boolean;
 }
 
 /** Mirrors settings.go's Settings.Language — the Interface Language choice. */

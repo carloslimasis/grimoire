@@ -50,9 +50,10 @@ import {
   stepZoom,
 } from "../lib/pdfView";
 import { actionForKey, type ReaderAction } from "../lib/readerKeys";
+import { resolvePalette } from "../lib/readerSettings";
 import { ReadingHistory } from "../lib/readingHistory";
 import { pageAt } from "../lib/seek";
-import type { Annotation, HighlightColor, PageRect, PDFView } from "../types";
+import type { Annotation, HighlightColor, PageRect, PDFView, Typography } from "../types";
 
 // Must be set in this same module, before any <Document> renders — react-pdf
 // requires it (module-execution-order footgun documented in its own README:
@@ -157,6 +158,10 @@ export default function PdfReaderPage() {
   const navigate = useNavigate();
   const { t } = useI18n();
   const [theme, toggleTheme] = useDarkMode();
+  // The reading theme set for books (the EPUB settings panel): "auto"
+  // follows the app's light/dark mode, as it does for EPUBs.
+  const [readerTheme, setReaderTheme] = useState<Typography["theme"]>("auto");
+  const palette = resolvePalette(readerTheme, theme);
 
   const [ready, setReady] = useState(false);
   const [title, setTitle] = useState("");
@@ -218,6 +223,7 @@ export default function PdfReaderPage() {
       if (settings.status === "fulfilled") {
         const saved = settings.value.pdf?.[id];
         if (saved) setView(saved);
+        setReaderTheme(settings.value.typography?.theme ?? "auto");
       }
       setReady(true);
     });
@@ -572,6 +578,8 @@ export default function PdfReaderPage() {
   const closeShortcuts = useCallback(() => setShortcutsOpen(false), []);
 
   const progressPct = numPages ? Math.round((pageNumber / numPages) * 100) : null;
+  // The pages follow a dark or sepia theme unless this PDF keeps its own.
+  const pageColors = palette === "light" || view.original_colors ? undefined : palette;
   // The outline's top level as ticks on the bar, at each chapter's first page.
   const seekMarks = useMemo(
     () =>
@@ -706,6 +714,7 @@ export default function PdfReaderPage() {
           ref={areaRef}
           {...(paged ? swipeHandlers : {})}
           data-testid="pdf-area"
+          data-page-colors={pageColors}
           className={`absolute inset-0 overflow-auto py-6 ${paged ? "flex" : ""}`}
         >
           {ready && (
@@ -924,6 +933,23 @@ export default function PdfReaderPage() {
             >
               {t.pdf.continuous}
             </button>
+            {palette !== "light" && (
+              <>
+                <span
+                  className="mx-1 h-4 w-px bg-parchment-200 dark:bg-midnight-600"
+                  aria-hidden="true"
+                />
+                <button
+                  type="button"
+                  aria-pressed={Boolean(view.original_colors)}
+                  onClick={() => changeView({ original_colors: !view.original_colors })}
+                  title={t.pdf.originalColorsTitle}
+                  className={toolButton}
+                >
+                  {t.pdf.originalColors}
+                </button>
+              </>
+            )}
           </div>
           <span className="flex items-center gap-3 text-[11.5px] tabular-nums text-ink-500 dark:text-parchment-dark-500">
             {progressPct !== null && <span>{progressPct}%</span>}

@@ -60,6 +60,10 @@ type PDFView struct {
 	Scale float64 `json:"scale"`
 	// Layout is "paged" (one page at a time) or "scroll" (continuous).
 	Layout string `json:"layout"`
+	// OriginalColors keeps the pages as printed instead of following the
+	// reader's dark or sepia theme (ROADMAP item 12): for PDFs heavy with
+	// pictures, which inverting spoils.
+	OriginalColors bool `json:"original_colors,omitempty"`
 }
 
 const (

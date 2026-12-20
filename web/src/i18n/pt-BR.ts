@@ -98,6 +98,8 @@ const ptBR: Messages = {
     fitPage: "Ajustar à página",
     singlePage: "Uma página",
     continuous: "Contínuo",
+    originalColors: "Cores originais",
+    originalColorsTitle: "Mostrar as páginas como impressas, sem o tema escuro ou sépia",
   },
   time: {
     lessThanAMinute: "menos de um minuto",

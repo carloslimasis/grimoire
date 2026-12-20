@@ -145,4 +145,30 @@ test.describe("PDF reader", () => {
       /floorboard/i,
     );
   });
+
+  test("pages follow the dark reading theme unless the book keeps its colours", async ({
+    page,
+    request,
+  }) => {
+    const settings = await (await request.get("/api/settings")).json();
+    await request.put("/api/settings", {
+      data: { typography: { ...settings.typography, theme: "dark" } },
+    });
+    try {
+      await openPdf(page);
+      const area = page.getByTestId("pdf-area");
+      await expect(area).toHaveAttribute("data-page-colors", "dark");
+
+      const original = page.getByRole("button", { name: "Original colours" });
+      await original.click();
+      await expect(original).toHaveAttribute("aria-pressed", "true");
+      await expect(area).not.toHaveAttribute("data-page-colors");
+      // Remembered for this book, with its zoom and layout.
+      await expect
+        .poll(async () => (await (await request.get("/api/settings")).json()).pdf?.[PDF_ID])
+        .toMatchObject({ original_colors: true });
+    } finally {
+      await request.put("/api/settings", { data: { typography: settings.typography } });
+    }
+  });
 });
