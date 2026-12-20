@@ -54,6 +54,10 @@ _Avoid_: file, title, edition (an **Edition** is a revision over time, not a for
 The Reader's home screen: one entry per **Book** in the Local Library, with the ones in progress first. Not to be confused with a Platform's **Library** (what the user bought there).
 _Avoid_: library page, home, bookshelf
 
+## Opening
+The Reader's brief arcane intro — a grimoire coming to life — shown when the Reader starts, before handing over to the **Shelf**. Skippable, and reduced to a plain fade when the system asks for less motion.
+_Avoid_: splash, intro, loading screen, home
+
 ## Annotation
 A reader's mark in one file of a **Book**: a **bookmark** (a place) or a **highlight** (a passage), either of which can carry a **note** (the reader's own text). Like reading progress, it belongs to the file, not the Book — a location only means something in the format it was taken in. Exportable as Markdown.
 _Avoid_: comment, annotation layer
