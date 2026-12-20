@@ -11,10 +11,11 @@ import (
 )
 
 var listCmd = &cobra.Command{
-	Use:   "list [platform]",
-	Short: "List purchased ebooks from your library",
-	Args:  cobra.MaximumNArgs(1),
-	RunE:  runList,
+	Use:       "list [platform]",
+	Short:     "List purchased ebooks from your library",
+	Args:      cobra.MaximumNArgs(1),
+	ValidArgs: platformNames,
+	RunE:      runList,
 }
 
 func init() {

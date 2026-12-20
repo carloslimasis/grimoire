@@ -102,10 +102,11 @@ The full breakdown is in [`docs/CONVENTIONS.md`](docs/CONVENTIONS.md). In short:
 Full procedures in [`docs/CONTRIBUTING.md`](docs/CONTRIBUTING.md):
 
 - **Add a new platform** — implement `platform.Platform`, wire it into
-  `cmd/sync.go` `platformSpecs`, add `httptest`-based tests, document it.
+  `cmd/sync.go` `platformSpecs`, `cmd/platforms.go` `platformNames` and
+  `cmd/credentials.go` `credentialForms`, add `httptest`-based tests, document it.
 - **Add a new secret field** — add it to the struct in
-  `internal/config/config.go`, append to `secretFields`, update the wizard in
-  `cmd/config.go` and the docs.
+  `internal/config/config.go`, append to `secretFields`, add a field to the
+  Platform's form in `cmd/credentials.go` and update the docs.
 - **Work on the Reader** — backend lives in `internal/reader/`, frontend
   in `web/`, the desktop shell in `desktop/`. `make desktop-run` builds and
   opens the app; `make reader-dev` serves the UI + API on 127.0.0.1:8080

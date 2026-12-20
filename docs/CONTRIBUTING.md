@@ -70,6 +70,12 @@ flowchart LR
    matches), a `configured` credentials-present check, and a `build` func that
    calls your `New()`. `initPlatforms` handles the filter and isolates
    failures — a `New()` error is reported and the other platforms still sync.
+   Add the same Platform Name to `platformNames` in
+   [`cmd/platforms.go`](../cmd/platforms.go) (validation and shell completion)
+   and a `credentialForm` to `credentialForms` in
+   [`cmd/credentials.go`](../cmd/credentials.go) (the `set-credentials` /
+   `remove-credentials` prompts) — `TestPlatformNameListsAgree` fails until the
+   three lists match.
 3. **Add `<name>_test.go`** exercising `Books()` and `Download()` via
    `httptest.NewServer` (see [TESTING.md](TESTING.md)).
 4. **Document** the scraping strategy in [`CONTEXT.md`](../CONTEXT.md) and write
@@ -93,7 +99,9 @@ in [`internal/config/config.go`](../internal/config/config.go). To add one:
 1. **Add the field** to the relevant struct in `internal/config/config.go`.
 2. **Append an entry to `secretFields`** with the keychain account name and the
    `get`/`set` closures — that routes it to the keychain on its own.
-3. **Update the wizard** in [`cmd/config.go`](../cmd/config.go) to prompt for it.
+3. **Add a `credentialField`** to the Platform's form in
+   [`cmd/credentials.go`](../cmd/credentials.go) (`secret: true` so its value is
+   never echoed back) so the wizard prompts for it.
 4. **Update** the `README.md` example and `CONTEXT.md`.
 
 **Non-**sensitive fields (e.g. emails) stay out of `secretFields` and are

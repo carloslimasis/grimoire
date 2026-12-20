@@ -30,10 +30,11 @@ var (
 )
 
 var syncCmd = &cobra.Command{
-	Use:   "sync [platform]",
-	Short: "Download all purchased ebooks (all platforms or one)",
-	Args:  cobra.MaximumNArgs(1),
-	RunE:  runSync,
+	Use:       "sync [platform]",
+	Short:     "Download all purchased ebooks (all platforms or one)",
+	Args:      cobra.MaximumNArgs(1),
+	ValidArgs: platformNames,
+	RunE:      runSync,
 }
 
 func init() {
@@ -414,12 +415,15 @@ func platformSpecs(ctx context.Context, creds *config.Credentials) []platformSpe
 // rest. The only error returned is "nothing to sync": no configured platform
 // matched the filter.
 func initPlatforms(specs []platformSpec, filter []string) ([]initResult, error) {
-	want := func(name string) bool {
-		if len(filter) == 0 {
-			return true
+	selected := ""
+	if len(filter) > 0 {
+		name, err := resolvePlatformName(filter[0])
+		if err != nil {
+			return nil, err
 		}
-		return strings.EqualFold(filter[0], name)
+		selected = name
 	}
+	want := func(name string) bool { return selected == "" || selected == name }
 
 	var results []initResult
 	for _, spec := range specs {
@@ -435,6 +439,9 @@ func initPlatforms(specs []platformSpec, filter []string) ([]initResult, error) 
 	}
 
 	if len(results) == 0 {
+		if selected != "" {
+			return nil, fmt.Errorf("%s has no credentials — run `grimoire config set-credentials %s` first", selected, selected)
+		}
 		return nil, fmt.Errorf("no configured platforms found — run `grimoire config set-credentials` first")
 	}
 	return results, nil

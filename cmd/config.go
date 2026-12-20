@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -19,9 +20,32 @@ var configCmd = &cobra.Command{
 }
 
 var setCredentialsCmd = &cobra.Command{
-	Use:   "set-credentials",
-	Short: "Set login credentials for ebook platforms",
-	RunE:  runSetCredentials,
+	Use:   "set-credentials [platform]",
+	Short: "Set login credentials for every platform, or just one",
+	Long: `Interactive wizard for platform login credentials. With no argument it walks
+through every platform; with a platform name it asks only for that one.
+A blank answer keeps the saved value.
+
+Platforms: manning, pragprog, casa-do-codigo, humble-bundle, leanpub
+
+Examples:
+  grimoire config set-credentials
+  grimoire config set-credentials humble-bundle`,
+	Args:      cobra.MaximumNArgs(1),
+	ValidArgs: platformNames,
+	RunE:      runSetCredentials,
+}
+
+var removeCredentialsCmd = &cobra.Command{
+	Use:   "remove-credentials <platform>",
+	Short: "Remove the saved credentials of one platform",
+	Long: `Removes one platform's credentials from credentials.toml and the OS keychain,
+after confirmation. Books already downloaded from it are kept.
+
+Platforms: manning, pragprog, casa-do-codigo, humble-bundle, leanpub`,
+	Args:      cobra.ExactArgs(1),
+	ValidArgs: platformNames,
+	RunE:      runRemoveCredentials,
 }
 
 var showConfigCmd = &cobra.Command{
@@ -60,6 +84,7 @@ Examples:
 
 func init() {
 	configCmd.AddCommand(setCredentialsCmd)
+	configCmd.AddCommand(removeCredentialsCmd)
 	configCmd.AddCommand(showConfigCmd)
 	configCmd.AddCommand(setConfigCmd)
 	configCmd.AddCommand(migrateKeychainCmd)
@@ -83,49 +108,27 @@ func runMigrateKeychain(_ *cobra.Command, _ []string) error {
 	return nil
 }
 
-func runSetCredentials(_ *cobra.Command, _ []string) error {
+func runSetCredentials(_ *cobra.Command, args []string) error {
+	forms := credentialForms
+	if len(args) == 1 {
+		name, err := resolvePlatformName(args[0])
+		if err != nil {
+			return err
+		}
+		forms = []credentialForm{credentialFormFor(name)}
+	}
+
 	creds, err := config.LoadCredentials()
 	if err != nil {
 		return err
 	}
 
-	scanner := bufio.NewScanner(os.Stdin)
-
-	fmt.Println(ui.Platform("Manning"))
-	creds.Manning.Email = prompt(scanner, "  Email (leave blank to skip): ")
-	if creds.Manning.Email != "" {
-		creds.Manning.Password = promptPassword("  Password: ")
-	}
-
-	fmt.Println(ui.Platform("Pragprog"))
-	creds.Pragprog.Email = prompt(scanner, "  Email (leave blank to skip): ")
-	if creds.Pragprog.Email != "" {
-		creds.Pragprog.Password = promptPassword("  Password: ")
-	}
-
-	fmt.Println(ui.Platform("Casa do Código"))
-	fmt.Println("  (password is your order number from your first purchase)")
-	creds.CasaDoCodigo.Email = prompt(scanner, "  Email (leave blank to skip): ")
-	if creds.CasaDoCodigo.Email != "" {
-		creds.CasaDoCodigo.OrderNumber = prompt(scanner, "  Order number: ")
-	}
-
-	fmt.Println(ui.Platform("Humble Bundle"))
-	fmt.Println("  Session cookie: log into humblebundle.com, then in DevTools →")
-	fmt.Println("  Application → Cookies find the one named `ory_session_…` and paste")
-	fmt.Println("  its Name AND Value joined by `=` (e.g. `ory_session_abc123=MTc…`).")
-	fmt.Println("  The Value alone won't work: the name differs per account.")
-	cookie := prompt(scanner, "  Session cookie (blank to keep current): ")
-	if cookie != "" {
-		creds.HumbleBundle.SessionCookie = cookie
-	}
-
-	fmt.Println(ui.Platform("Leanpub"))
-	fmt.Println("  Cookie: log into leanpub.com, open DevTools → Application → Cookies →")
-	fmt.Println("  leanpub.com, and paste the cookies as `name1=value1; name2=value2`.")
-	leanpubCookie := prompt(scanner, "  Cookie (blank to keep current): ")
-	if leanpubCookie != "" {
-		creds.Leanpub.Cookie = leanpubCookie
+	p := terminalPrompter{scanner: bufio.NewScanner(os.Stdin)}
+	for i, form := range forms {
+		if i > 0 {
+			fmt.Println()
+		}
+		form.fill(p, creds)
 	}
 
 	fallbacks, err := config.SaveCredentials(creds)
@@ -145,6 +148,56 @@ func runSetCredentials(_ *cobra.Command, _ []string) error {
 	}
 	return nil
 }
+
+func runRemoveCredentials(_ *cobra.Command, args []string) error {
+	name, err := resolvePlatformName(args[0])
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	creds, err := config.LoadCredentials()
+	if err != nil {
+		return err
+	}
+	removed, err := removeCredentials(terminalPrompter{scanner: bufio.NewScanner(os.Stdin)}, cfg, creds, name)
+	if err != nil || !removed {
+		return err
+	}
+	if _, err := config.SaveCredentials(creds); err != nil {
+		return fmt.Errorf("saving credentials: %w", err)
+	}
+	ui.Success(fmt.Sprintf("%s: credentials removed.", name))
+	return nil
+}
+
+// removeCredentials clears one Platform's Credentials in creds after the user
+// confirms, reporting whether anything was cleared (and so needs saving). The
+// Local Library is never touched.
+func removeCredentials(p prompter, cfg *config.Config, creds *config.Credentials, name string) (bool, error) {
+	form := credentialFormFor(name)
+	if !form.hasAny(creds) {
+		fmt.Printf("%s: no credentials saved\n", name)
+		return false, nil
+	}
+	fmt.Printf("Books already in %s are kept.\n", filepath.Join(cfg.LibraryDir, name))
+	answer := strings.ToLower(strings.TrimSpace(p.Line(fmt.Sprintf("Remove the saved %s credentials? [y/N]: ", form.display))))
+	if answer != "y" && answer != "yes" {
+		fmt.Println("Nothing removed.")
+		return false, nil
+	}
+	form.clear(creds)
+	return true, nil
+}
+
+// terminalPrompter reads answers from stdin; Hidden turns echo off.
+type terminalPrompter struct{ scanner *bufio.Scanner }
+
+func (t terminalPrompter) Line(label string) string { return prompt(t.scanner, label) }
+
+func (terminalPrompter) Hidden(label string) string { return promptPassword(label) }
 
 func runSetConfig(_ *cobra.Command, args []string) error {
 	cfg, err := config.Load()

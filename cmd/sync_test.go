@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -580,11 +581,19 @@ func TestInitPlatforms(t *testing.T) {
 		}
 	})
 
+	t.Run("a known but unconfigured filter points at set-credentials for it", func(t *testing.T) {
+		var built []string
+		_, err := initPlatforms([]platformSpec{unconfigured("leanpub", &built)}, []string{"leanpub"})
+		if err == nil || !strings.Contains(err.Error(), "set-credentials leanpub") {
+			t.Fatalf("err = %v, want a hint to configure leanpub", err)
+		}
+	})
+
 	t.Run("unknown filter is an error", func(t *testing.T) {
 		var built []string
 		_, err := initPlatforms([]platformSpec{okSpec("manning", &built)}, []string{"kindle"})
-		if err == nil {
-			t.Fatal("want error for a filter matching no platform")
+		if err == nil || !strings.Contains(err.Error(), "unknown platform") {
+			t.Fatalf("err = %v, want an unknown platform error", err)
 		}
 		if len(built) != 0 {
 			t.Errorf("built = %v, want nothing constructed", built)

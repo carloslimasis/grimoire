@@ -66,7 +66,7 @@ The wizard prompts platform by platform; you can leave any prompt blank to skip 
 
 **Humble Bundle session cookie** — log in to `humblebundle.com` in your browser, open DevTools (F12), go to **Application → Cookies → `https://www.humblebundle.com`**, find the cookie whose name starts with `ory_session_`, and copy it **with its name** as `ory_session_<suffix>=<value>` (the suffix differs per account, so grimoire needs both). grimoire discovers every purchase from your library on its own — no order keys. The cookie typically lasts months; when it expires `grimoire doctor` and the next sync say so, and you re-do this one step.
 
-> Upgrading from before Humble's November 2026 redesign? The old `_simpleauth_sess` cookie and `order_keys` no longer work — re-run `grimoire config set-credentials` and paste the `ory_session_…` cookie. Leftover `order_keys` in `credentials.toml` are ignored.
+> Upgrading from before Humble's November 2026 redesign? The old `_simpleauth_sess` cookie and `order_keys` no longer work — re-run `grimoire config set-credentials humble-bundle` and paste the `ory_session_…` cookie. Leftover `order_keys` in `credentials.toml` are ignored.
 
 **Leanpub cookie** — Leanpub's sign-in form is reCAPTCHA-protected and its API is author-only, so grimoire uses the same cookie-paste model as Humble Bundle. Log in to `leanpub.com` in your browser, open DevTools (F12), and either copy each cookie under **Application → Cookies → `leanpub.com`** into a `name=value; name=value; …` string, or right-click the `/library` request in the Network tab and choose **Copy → Copy as cURL** to grab the entire `cookie:` header. Paste the result as `cookie` under `[leanpub]` in `credentials.toml`. The cookie typically lasts months; when it expires `grimoire doctor` reports it and the next sync fails clearly.
 
@@ -76,7 +76,7 @@ The wizard prompts platform by platform; you can leave any prompt blank to skip 
 grimoire config set-credentials
 ```
 
-On a desktop session this is the only command you need — the wizard walks through every platform. Sensitive values (passwords, the Casa do Código order number, the Humble Bundle session cookie) go to your **OS keychain** under the service name `grimoire`:
+On a desktop session this is the only command you need — the wizard walks through every platform (blank skips one). To set or refresh a single platform later, name it: `grimoire config set-credentials leanpub`. Sensitive values (passwords, the Casa do Código order number, the Humble Bundle session cookie) go to your **OS keychain** under the service name `grimoire`:
 
 - **Linux**: Secret Service (GNOME Keyring / KWallet). Your desktop session usually unlocks it at login; if not, you'll see a one-time unlock prompt.
 - **macOS**: Keychain.
@@ -276,11 +276,22 @@ grimoire doctor --deep   # also runs the Pragprog and Casa do Código browser lo
 
 A `[WARN]` line (e.g., Chromium missing, file mode looser than 0600) does *not* trigger a non-zero exit — only `[FAIL]` does.
 
-### `grimoire config set-credentials`
+### `grimoire config set-credentials [platform]`
 
-Interactive prompt to set login credentials for each platform. Sensitive values (passwords, the Casa do Código order number, the Humble Bundle session cookie) are stored in your **OS keychain** under the service name `grimoire` — Secret Service on Linux (GNOME Keyring / KWallet), Keychain on macOS, Credential Manager on Windows. Non-sensitive identifiers (emails, Humble Bundle order keys) are written to `~/.config/grimoire/credentials.toml` (mode 0600).
+Interactive prompt to set login credentials — for every platform, or only the one named (`manning`, `pragprog`, `casa-do-codigo`, `humble-bundle`, `leanpub`):
+
+```sh
+grimoire config set-credentials                # walk through every platform
+grimoire config set-credentials humble-bundle  # refresh just the Humble Bundle cookie
+```
+
+A blank answer keeps the saved value, so re-running the wizard never wipes another platform. The prompt shows a saved email, but never a saved secret — only `[saved]`. A platform left half-filled (e.g. an email without its password) is not saved. Sensitive values (passwords, the Casa do Código order number, the Humble Bundle session cookie) are stored in your **OS keychain** under the service name `grimoire` — Secret Service on Linux (GNOME Keyring / KWallet), Keychain on macOS, Credential Manager on Windows. Non-sensitive identifiers (emails, Humble Bundle order keys) are written to `~/.config/grimoire/credentials.toml` (mode 0600).
 
 If the keychain isn't available (headless SSH session without a running Secret Service, etc.), secrets are written to `credentials.toml` as a fallback and the wizard prints a warning naming the platforms that fell back. Existing plain-text credentials in `credentials.toml` continue to work as a fallback on read — you can opt in to the keychain at any time by re-running `set-credentials`.
+
+### `grimoire config remove-credentials <platform>`
+
+Removes one platform's credentials from `credentials.toml` and the OS keychain, after a `[y/N]` confirmation. Books already downloaded from it stay in the Local Library.
 
 ### `grimoire config show`
 

@@ -4,8 +4,13 @@
 The CLI tool. Downloads ebooks from supported Platforms into the Local Library.
 
 ## Platform
-One of the supported ebook stores. Currently four: Manning, Pragprog, Casa do Código, Humble Bundle. Leanpub is the planned fifth, authenticating via a manually-copied browser cookie (same shape as Humble Bundle) because the Leanpub sign-in page is reCAPTCHA-protected and the Leanpub API exposes only author-side endpoints — readers cannot list or download their library through it. Each Platform has its own authentication mechanism and Scraping Strategy.
+One of the supported ebook stores. Currently five: Manning, Pragprog, Casa do Código, Humble Bundle, Leanpub. Each Platform has its own authentication mechanism and Scraping Strategy, and a **Platform Name** that identifies it on the command line.
+_Avoid_: store, loja (in the CLI and code)
 pt-BR (Interface Language): **Loja**
+
+## Platform Name
+The short, lowercase name of a **Platform** typed on the command line — `manning`, `pragprog`, `casa-do-codigo`, `humble-bundle`, `leanpub`. The same names are accepted everywhere a command targets one Platform; matching ignores case, and there are no aliases.
+_Avoid_: slug, id, key
 
 ## Library
 The set of books a user has purchased on a given Platform. Grimoire reads the Library to determine what to sync.
