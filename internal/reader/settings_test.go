@@ -343,3 +343,72 @@ func TestLoadSettingsResetsAnUnknownLanguage(t *testing.T) {
 		t.Errorf("got language %q, font size %d; want auto and the saved 110", got.Language, got.Typography.FontSize)
 	}
 }
+
+func putShelf(t *testing.T, url, body string) int {
+	t.Helper()
+	req, err := http.NewRequest(http.MethodPut, url+"/api/settings/shelf", strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("PUT /api/settings/shelf: %v", err)
+	}
+	resp.Body.Close()
+	return resp.StatusCode
+}
+
+func TestShelfViewIsSavedAndSurvivesARestart(t *testing.T) {
+	srv, libraryDir, configDir := newTestServer(t)
+	ts := httptest.NewServer(srv.Handler())
+	if got := getSettings(t, ts.URL).Shelf; got != (ShelfView{Sort: "recent", Group: "none"}) {
+		t.Fatalf("default shelf view = %+v", got)
+	}
+	if code := putShelf(t, ts.URL, `{"sort":"author","group":"platform"}`); code != http.StatusNoContent {
+		t.Fatalf("PUT shelf status = %d, want 204", code)
+	}
+	// Changing the typography afterwards must not reset it.
+	putSettings(t, ts.URL, settingsJSON(t, func(ty *Typography) { ty.FontSize = 120 }))
+	ts.Close()
+
+	srv2, err := NewServer(libraryDir, configDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts2 := httptest.NewServer(srv2.Handler())
+	defer ts2.Close()
+	if got := getSettings(t, ts2.URL).Shelf; got != (ShelfView{Sort: "author", Group: "platform"}) {
+		t.Errorf("after restart shelf view = %+v", got)
+	}
+}
+
+func TestPutShelfRejectsInvalid(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+	for name, body := range map[string]string{
+		"unknown sort":  `{"sort":"size","group":"none"}`,
+		"unknown group": `{"sort":"title","group":"format"}`,
+		"missing group": `{"sort":"title"}`,
+		"unknown field": `{"sort":"title","group":"none","filter":"pdf"}`,
+		"not json":      `nope`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if code := putShelf(t, ts.URL, body); code != http.StatusBadRequest {
+				t.Errorf("status = %d, want 400", code)
+			}
+		})
+	}
+}
+
+func TestLoadSettingsResetsAnUnknownShelfView(t *testing.T) {
+	dir := t.TempDir()
+	mustWriteFile(t, filepath.Join(dir, settingsFileName), `{"shelf": {"sort": "mood", "group": "none"}}`)
+	got, err := loadSettings(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Shelf != DefaultSettings().Shelf {
+		t.Errorf("shelf view = %+v, want the default", got.Shelf)
+	}
+}

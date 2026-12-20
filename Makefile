@@ -248,6 +248,7 @@ desktop-run: desktop
 
 desktop-vet: reader-web-embed
 	cd desktop && $(DESKTOP_CGO) go vet -tags embedweb ./...
+	cd desktop && go test ./windowstate/...
 
 desktop-vuln: reader-web-embed
 	$(call require-tool,govulncheck)
