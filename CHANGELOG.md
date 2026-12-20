@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0](https://github.com/carloslimasis/grimoire/compare/v0.7.0...v0.8.0) (2026-12-20)
+
+
+### Features
+
+* **reader:** arcane Opening animation before the Shelf ([#87](https://github.com/carloslimasis/grimoire/issues/87)) ([0149725](https://github.com/carloslimasis/grimoire/commit/0149725ae83e6a57ca06f0804344bafb36e52f1c))
+
 ## [0.7.0](https://github.com/carloslimasis/grimoire/compare/v0.6.0...v0.7.0) (2026-12-19)
 
 
