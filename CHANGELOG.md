@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/carloslimasis/grimoire/compare/v0.11.0...v0.12.0) (2026-12-20)
+
+
+### Features
+
+* **sync:** Edition detection on by default ([#100](https://github.com/carloslimasis/grimoire/issues/100)) ([4907364](https://github.com/carloslimasis/grimoire/commit/490736484fd68b1029bf6752f376c3e23187288e))
+
 ## [0.11.0](https://github.com/carloslimasis/grimoire/compare/v0.10.0...v0.11.0) (2026-12-20)
 
 
