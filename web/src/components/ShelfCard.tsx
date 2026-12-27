@@ -88,8 +88,12 @@ export default function ShelfCard({
         </ul>
         <BookMenu
           label={t.finished.moreFor(book.title)}
-          finished={Boolean(book.finished)}
-          onToggleFinished={() => onToggleFinished(book)}
+          items={[
+            {
+              label: book.finished ? t.finished.markUnread : t.finished.markFinished,
+              onSelect: () => onToggleFinished(book),
+            },
+          ]}
           buttonClassName="-mt-0.5 flex h-5 w-6 flex-none items-center justify-center rounded text-[13px] font-bold text-ink-500 transition hover:bg-parchment-200/70 hover:text-ink-900 dark:text-parchment-dark-500 dark:hover:bg-midnight-700 dark:hover:text-parchment-dark-100"
         />
       </div>

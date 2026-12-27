@@ -1,6 +1,12 @@
 import { expect, type Page, test } from "@playwright/test";
 import { EPUB_ID, EPUB_TITLE } from "./build-fixtures";
-import { bookFrameWith, expectBookText, gotoShelf, resetReaderSettings } from "./helpers";
+import {
+  bookFrameWith,
+  chooseFromMenu,
+  expectBookText,
+  gotoShelf,
+  resetReaderSettings,
+} from "./helpers";
 
 async function openEpub(page: Page) {
   await gotoShelf(page);
@@ -75,14 +81,38 @@ test.describe("reading chrome", () => {
 
   test("full screen hides the controls until the pointer moves", async ({ page }) => {
     await openEpub(page);
-    await page.getByRole("button", { name: "Full screen" }).click();
+    await chooseFromMenu(page, "Full screen");
     const header = page.locator("header");
     await expect(header).toHaveCSS("opacity", "0", { timeout: 6_000 });
 
     await page.mouse.move(400, 300);
     await page.mouse.move(420, 320);
     await expect(header).toHaveCSS("opacity", "1");
-    await page.getByRole("button", { name: "Exit full screen" }).click();
-    await expect(page.getByRole("button", { name: "Full screen" })).toBeVisible();
+    await chooseFromMenu(page, "Exit full screen");
+    await page.getByRole("button", { name: "More" }).click();
+    await expect(page.getByRole("menuitem", { name: "Full screen", exact: true })).toBeVisible();
+  });
+
+  test("/ opens the search, and Escape closes only the search", async ({ page }) => {
+    await openEpub(page);
+    await page.keyboard.press("t");
+    await page.keyboard.press("/");
+    const field = page.getByRole("searchbox", { name: "Search in book" });
+    await expect(field).toBeFocused();
+    await page.keyboard.press("Escape");
+    await expect(field).toHaveCount(0);
+    await expect(page.getByRole("navigation", { name: "Table of contents" })).toBeVisible();
+  });
+
+  test("arrow keys move through the menu without turning the page", async ({ page }) => {
+    await openEpub(page);
+    await page.getByRole("button", { name: "More" }).click();
+    await expect(page.getByRole("menuitem").first()).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(page.getByRole("menuitem", { name: "Toggle dark mode" })).toBeFocused();
+    await page.keyboard.press("ArrowRight");
+    await expectBookText(page, "noticed the gap in the shelving");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "More" })).toBeFocused();
   });
 });

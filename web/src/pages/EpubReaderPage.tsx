@@ -12,23 +12,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import { fileURL, getBook, markOpened } from "../api/client";
 import AnnotationsPanel from "../components/AnnotationsPanel";
-import BookMenu from "../components/BookMenu";
 import FinishedToast from "../components/FinishedToast";
 import FootnotePopup from "../components/FootnotePopup";
 import HistoryNav, { type HistoryStop } from "../components/HistoryNav";
 import ImageLightbox from "../components/ImageLightbox";
-import InBookSearch, { type InBookSearchResult } from "../components/InBookSearch";
-import {
-  BookmarkIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  ExpandIcon,
-  ListIcon,
-  MoonIcon,
-  NotesIcon,
-  ShrinkIcon,
-  SunIcon,
-} from "../components/icons";
+import type { InBookSearchResult } from "../components/InBookSearch";
+import { BookmarkRibbon, PageEdges } from "../components/PageEdges";
+import ReaderHeader from "../components/ReaderHeader";
 import ReaderSettingsPanel from "../components/ReaderSettingsPanel";
 import SeekBar from "../components/SeekBar";
 import SelectionMenu from "../components/SelectionMenu";
@@ -93,12 +83,6 @@ function applyLayout(renderer: Element, attrs: Record<string, string>) {
 const FOOTNOTE_MIN_HEIGHT = 72;
 const FOOTNOTE_MAX_HEIGHT = 320;
 
-const iconButton =
-  "flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full border border-parchment-200 bg-white text-ink-700 transition hover:bg-parchment-200/60 dark:border-midnight-600 dark:bg-midnight-700 dark:text-parchment-dark-300 dark:hover:bg-midnight-800";
-
-const pageTurnButton =
-  "absolute top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-parchment-200 bg-white/90 text-ink-500 shadow-sm backdrop-blur transition hover:border-arcane-500 hover:bg-arcane-500 hover:text-parchment-100 dark:border-midnight-600 dark:bg-midnight-700/90 dark:text-parchment-dark-500 dark:hover:border-arcane-300 dark:hover:bg-arcane-300 dark:hover:text-midnight-900";
-
 export default function EpubReaderPage() {
   const { platform = "", filename = "" } = useParams();
   const id = `${platform}/${decodeURIComponent(filename)}`;
@@ -120,6 +104,7 @@ export default function EpubReaderPage() {
   const [timeLeft, setTimeLeft] = useState<RelocateDetail["time"]>(undefined);
   const [searchResults, setSearchResults] = useState<InBookSearchResult[]>([]);
   const [searching, setSearching] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   // Top-level chapters as points on the progress bar.
   const [marks, setMarks] = useState<ChapterMark[]>([]);
 
@@ -139,7 +124,6 @@ export default function EpubReaderPage() {
   const [selectionMenu, setSelectionMenu] = useState<{ x: number; y: number } | null>(null);
 
   const rootRef = useRef<HTMLDivElement>(null);
-  const headerRef = useRef<HTMLElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const footnoteHostRef = useRef<HTMLDivElement>(null);
   const viewRef = useRef<View | null>(null);
@@ -239,7 +223,7 @@ export default function EpubReaderPage() {
           setSettingsOpen((open) => !open);
           break;
         case "search":
-          headerRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+          setSearchOpen(true);
           break;
         case "fullscreen":
           toggleImmersive();
@@ -691,9 +675,11 @@ export default function EpubReaderPage() {
   const goBack = useCallback(() => historyRef.current?.back(), []);
   const goForward = useCallback(() => historyRef.current?.forward(), []);
   const pageColors = READING_COLORS[palette];
+  // The lines above and below the page are part of it: its colours, no edges.
+  const surface = { background: pageColors.background, color: pageColors.color };
   // In immersive mode the header and footer float over the page and slide
   // away when the pointer rests.
-  const hidden = immersive && !controlsVisible;
+  const hidden = immersive && !controlsVisible && !searchOpen;
   const chrome = immersive ? "absolute inset-x-0 z-20 transition duration-300" : "relative";
 
   return (
@@ -701,112 +687,47 @@ export default function EpubReaderPage() {
       ref={rootRef}
       onPointerMove={poke}
       className={`relative flex h-screen flex-col ${hidden ? "cursor-none" : ""}`}
-      style={{ background: pageColors.background }}
+      style={surface}
     >
-      <header
-        ref={headerRef}
-        className={`${chrome} top-0 flex items-center gap-4 border-b border-parchment-200 bg-white px-6 py-3 dark:border-midnight-600 dark:bg-midnight-700 ${
-          hidden ? "pointer-events-none -translate-y-full opacity-0" : ""
-        }`}
-      >
-        <button
-          type="button"
-          onClick={() => navigate("/")}
-          className="flex items-center gap-1.5 text-[13.5px] font-medium text-arcane-500 hover:text-arcane-600 dark:text-arcane-300 dark:hover:text-arcane-200"
-        >
-          <ChevronLeftIcon className="h-[15px] w-[15px]" />
-          {t.common.shelf}
-        </button>
-        <span className="text-parchment-300 dark:text-midnight-600" aria-hidden="true">
-          /
-        </span>
-        <h1 className="flex-1 truncate font-display text-[15px] font-semibold text-ink-900 dark:text-parchment-dark-100">
-          {title}
-        </h1>
-        <button
-          type="button"
-          onClick={() => setTocOpen((open) => !open)}
-          aria-label={t.reader.toc}
-          aria-expanded={tocOpen}
-          title={t.reader.tocTitle}
-          className={iconButton}
-        >
-          <ListIcon className="h-[15px] w-[15px]" />
-        </button>
-        <button
-          type="button"
-          data-settings-toggle
-          onClick={() => setSettingsOpen((open) => !open)}
-          aria-label={t.reader.settings}
-          aria-expanded={settingsOpen}
-          title={t.reader.settingsTitle}
-          className={`${iconButton} font-display text-[14px] font-semibold`}
-        >
-          Aa
-        </button>
-        <InBookSearch
-          onSearch={handleSearch}
-          results={searchResults}
-          searching={searching}
-          onJump={goTo}
-        />
-        {annotationsAvailable && (
-          <>
-            <button
-              type="button"
-              onClick={toggleBookmark}
-              aria-label={bookmarkHere ? t.reader.removeBookmark : t.reader.bookmarkThisPage}
-              aria-pressed={Boolean(bookmarkHere)}
-              title={t.reader.bookmarkTitle}
-              className={iconButton}
-            >
-              <BookmarkIcon filled={Boolean(bookmarkHere)} className="h-[15px] w-[15px]" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setAnnotationsOpen((open) => !open)}
-              aria-label={t.reader.annotations}
-              aria-expanded={annotationsOpen}
-              title={t.reader.annotationsTitle}
-              className={iconButton}
-            >
-              <NotesIcon className="h-[15px] w-[15px]" />
-            </button>
-          </>
-        )}
-        <BookMenu
-          label={t.finished.more}
-          finished={finished.finished === true}
-          onToggleFinished={() => finished.mark(finished.finished !== true)}
-          buttonClassName={`${iconButton} text-[13px] font-bold`}
-        />
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label={t.common.toggleDarkMode}
-          className={iconButton}
-        >
-          {theme === "dark" ? (
-            <SunIcon className="h-[15px] w-[15px]" />
-          ) : (
-            <MoonIcon className="h-[15px] w-[15px]" />
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={toggleImmersive}
-          aria-label={immersive ? t.reader.exitFullScreen : t.reader.fullScreen}
-          aria-pressed={immersive}
-          title={t.reader.fullScreenTitle}
-          className={iconButton}
-        >
-          {immersive ? (
-            <ShrinkIcon className="h-[15px] w-[15px]" />
-          ) : (
-            <ExpandIcon className="h-[15px] w-[15px]" />
-          )}
-        </button>
-      </header>
+      {bookmarkHere && <BookmarkRibbon />}
+      <ReaderHeader
+        title={title}
+        className={`${chrome} top-0 ${hidden ? "pointer-events-none -translate-y-full opacity-0" : ""}`}
+        style={surface}
+        toc={{ open: tocOpen, onToggle: () => setTocOpen((open) => !open) }}
+        settings={{ open: settingsOpen, onToggle: () => setSettingsOpen((open) => !open) }}
+        search={{
+          open: searchOpen,
+          onToggle: () => setSearchOpen((open) => !open),
+          onSearch: handleSearch,
+          results: searchResults,
+          searching,
+          onJump: goTo,
+        }}
+        bookmark={
+          annotationsAvailable
+            ? { marked: Boolean(bookmarkHere), onToggle: toggleBookmark }
+            : undefined
+        }
+        notes={
+          annotationsAvailable
+            ? { open: annotationsOpen, onToggle: () => setAnnotationsOpen((open) => !open) }
+            : undefined
+        }
+        menu={[
+          {
+            label: finished.finished === true ? t.finished.markUnread : t.finished.markFinished,
+            onSelect: () => finished.mark(finished.finished !== true),
+          },
+          { label: t.common.toggleDarkMode, onSelect: toggleTheme },
+          {
+            label: immersive ? t.reader.exitFullScreen : t.reader.fullScreen,
+            shortcut: "F",
+            onSelect: toggleImmersive,
+          },
+          { label: t.reader.shortcuts, shortcut: "?", onSelect: () => setShortcutsOpen(true) },
+        ]}
+      />
 
       <div className="relative flex-1 overflow-hidden">
         <div ref={containerRef} className="absolute inset-0" />
@@ -900,30 +821,14 @@ export default function EpubReaderPage() {
           hidden={hidden}
         />
 
-        <button
-          type="button"
-          aria-label={t.reader.previousPage}
-          onClick={goPrev}
-          className={`${pageTurnButton} left-4 ${hidden ? "pointer-events-none opacity-0" : ""}`}
-        >
-          <ChevronLeftIcon className="h-5 w-5" />
-        </button>
-        <button
-          type="button"
-          aria-label={t.reader.nextPage}
-          onClick={goNext}
-          className={`${pageTurnButton} right-4 ${hidden ? "pointer-events-none opacity-0" : ""}`}
-        >
-          <ChevronRightIcon className="h-5 w-5" />
-        </button>
+        <PageEdges onPrev={goPrev} onNext={goNext} hidden={hidden} />
       </div>
 
-      {/* On the page, so it takes the page's colours, not the app chrome's. */}
       <footer
-        className={`${chrome} bottom-0 flex flex-col ${
+        className={`${chrome} bottom-0 px-[7%] pb-2 ${
           hidden ? "pointer-events-none translate-y-full opacity-0" : ""
         }`}
-        style={{ background: pageColors.background }}
+        style={surface}
       >
         <SeekBar
           fraction={fraction}
@@ -932,12 +837,10 @@ export default function EpubReaderPage() {
           onSeek={seek}
           step={0.01}
           ariaLabel={t.reader.progress}
-          trackStyle={{ background: pageColors.rule }}
+          track={pageColors.rule}
+          accent={pageColors.accent}
         />
-        <div
-          className="flex h-8 items-center justify-between gap-4 px-6 text-[12px]"
-          style={{ color: pageColors.color, opacity: 0.75 }}
-        >
+        <div className="flex h-7 items-center justify-between gap-4 text-[12px] opacity-75">
           <span className="truncate">{chapter?.label ?? ""}</span>
           <span className="flex flex-none items-center gap-3 tabular-nums">
             {timeLeft && (
@@ -946,15 +849,6 @@ export default function EpubReaderPage() {
               </span>
             )}
             {percent !== null && <span>{percent}%</span>}
-            <button
-              type="button"
-              onClick={() => setShortcutsOpen(true)}
-              aria-label={t.reader.shortcuts}
-              title={t.reader.shortcutsTitle}
-              className="rounded px-1 font-semibold hover:opacity-100"
-            >
-              ?
-            </button>
           </span>
         </div>
       </footer>

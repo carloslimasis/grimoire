@@ -148,6 +148,7 @@ test.describe("bookmarks, highlights and notes", () => {
     await expect(button).toHaveAttribute("aria-pressed", "false");
 
     await page.keyboard.press("b");
+    await expect(page.getByTestId("bookmark-ribbon")).toBeVisible();
     await expect(page.getByRole("button", { name: "Remove bookmark" })).toHaveAttribute(
       "aria-pressed",
       "true",

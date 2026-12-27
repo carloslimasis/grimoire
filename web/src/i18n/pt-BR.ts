@@ -179,6 +179,7 @@ const ptBR: Messages = {
   search: {
     placeholder: "Buscar no livro…",
     label: "Buscar no livro",
+    title: "Buscar no livro (/)",
     submit: "Buscar",
     searching: "Buscando…",
     matches: (n) => `${n} ${n === 1 ? "resultado" : "resultados"}`,
