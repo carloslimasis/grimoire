@@ -25,6 +25,10 @@ export interface BookProgress {
   location?: string;
   /** How far through the file `location` is, 0–1. */
   fraction?: number;
+  /** The chapter `location` is in, when the book names it. */
+  chapter?: string;
+  /** Estimated reading time left in that chapter. */
+  chapter_minutes_left?: number;
   updated_at?: string;
   opened_at?: string;
 }

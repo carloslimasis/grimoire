@@ -73,6 +73,46 @@ describe("ShelfPage", () => {
     expect(within(reading).getByRole("progressbar")).toHaveAttribute("aria-valuenow", "50");
   });
 
+  it("leads with the Book read last: its chapter, the time left, and the way back", async () => {
+    const read = (at: string, extra = {}) => ({
+      progress: {
+        format: "epub" as const,
+        location: "cfi",
+        fraction: 0.4,
+        updated_at: at,
+        ...extra,
+      },
+    });
+    await renderShelf([
+      file("manning/Go.epub", read("2026-02-01T00:00:00Z")),
+      file(
+        "manning/Rust.epub",
+        read("2026-02-02T00:00:00Z", { chapter: "Queues", chapter_minutes_left: 3 }),
+      ),
+    ]);
+    const reading = await screen.findByRole("region", { name: "Continue reading" });
+    const [first, second] = within(reading).getAllByRole("article");
+    expect(within(first).getByText("Chapter: Queues")).toBeInTheDocument();
+    expect(within(first).getByText("3 min left in chapter")).toBeInTheDocument();
+    expect(within(first).getByRole("link", { name: "Continue Rust" })).toHaveAttribute(
+      "href",
+      "/read/epub/manning/Rust.epub",
+    );
+    expect(second).toHaveTextContent("Go");
+  });
+
+  it("leaves out what the book didn't say about the position", async () => {
+    await renderShelf([
+      file("manning/Go.epub", {
+        progress: { format: "epub", location: "cfi", updated_at: "2026-02-01T00:00:00Z" },
+      }),
+    ]);
+    const reading = await screen.findByRole("region", { name: "Continue reading" });
+    expect(within(reading).queryByText(/Chapter|left in/)).toBeNull();
+    expect(within(reading).queryByRole("progressbar")).toBeNull();
+    expect(within(reading).getByRole("link", { name: "Continue Go" })).toBeInTheDocument();
+  });
+
   it("searches without regard to accents", async () => {
     await renderShelf([
       file("casa-do-codigo/Algoritmos.epub", { title: "Algoritmos em Ação" }),
@@ -90,9 +130,8 @@ describe("ShelfPage", () => {
   it("groups by platform on request", async () => {
     await renderShelf([file("manning/Go.epub"), file("leanpub/Rust.pdf")]);
     await screen.findByRole("heading", { name: "All books" });
-    fireEvent.change(screen.getByRole("combobox", { name: "Group by" }), {
-      target: { value: "platform" },
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    fireEvent.click(screen.getByRole("radio", { name: "By platform" }));
     expect(within(allBooks()).getByRole("list", { name: "Manning" })).toBeInTheDocument();
     expect(within(allBooks()).getByRole("list", { name: "Leanpub" })).toBeInTheDocument();
     expect(saveShelfView).toHaveBeenCalledWith({ sort: "recent", group: "platform" });
@@ -123,8 +162,9 @@ describe("ShelfPage", () => {
     await renderShelf([file("manning/Go.epub"), file("leanpub/Rust.pdf")]);
     await screen.findByRole("heading", { name: "All books" });
     expect(screen.getByRole("combobox", { name: "Sort by" })).toHaveValue("title");
-    expect(screen.getByRole("combobox", { name: "Group by" })).toHaveValue("platform");
     // Filters are never remembered.
-    expect(screen.getByRole("combobox", { name: "Show" })).toHaveValue("all");
+    expect(screen.getByRole("radio", { name: "All" })).toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Filter" }));
+    expect(screen.getByRole("radio", { name: "By platform" })).toBeChecked();
   });
 });

@@ -38,9 +38,15 @@ type BookProgress struct {
 	// Fraction is how far through the file Location is, 0–1, as the
 	// reader reported it (foliate-js's fraction, or page/pages for PDF) —
 	// the Shelf's progress bar. Absent for entries saved before it existed.
-	Fraction  *float64 `json:"fraction,omitempty"`
-	UpdatedAt string   `json:"updated_at,omitempty"`
-	OpenedAt  string   `json:"opened_at,omitempty"`
+	Fraction *float64 `json:"fraction,omitempty"`
+	// Chapter names the chapter Location is in, and ChapterMinutesLeft is
+	// the reader's estimate of the time left in it — what the Shelf says
+	// about the Book read last. Both describe Location, so a position saved
+	// without them clears them.
+	Chapter            string `json:"chapter,omitempty"`
+	ChapterMinutesLeft *int   `json:"chapter_minutes_left,omitempty"`
+	UpdatedAt          string `json:"updated_at,omitempty"`
+	OpenedAt           string `json:"opened_at,omitempty"`
 }
 
 func progressPath(configDir string) string {

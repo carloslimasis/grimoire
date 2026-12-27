@@ -1,3 +1,4 @@
+import type { Place } from "../lib/progressSaver";
 import type {
   Annotation,
   BookWithProgress,
@@ -29,7 +30,13 @@ function encodeBookID(id: string): string {
   return id.split("/").map(encodeURIComponent).join("/");
 }
 
-export function listBooks(): Promise<BookWithProgress[]> {
+// The last position saved, while it's on its way: leaving a book sends it and
+// opens the Shelf in the same moment, and the Shelf must not list the books
+// from before it.
+let savingProgress: Promise<unknown> = Promise.resolve();
+
+export async function listBooks(): Promise<BookWithProgress[]> {
+  await savingProgress;
   return request<BookWithProgress[]>("/api/books");
 }
 
@@ -47,19 +54,25 @@ export function coverURL(id: string): string {
 
 // keepalive lets the request outlive the page that sent it — used when the
 // reader is leaving (navigating back to the Shelf, closing the tab) so the
-// last page turns aren't lost. fraction (0–1) is how far through the file
-// the location is, for the Shelf's progress bar.
+// last page turns aren't lost. place describes the location, for the Shelf.
 export function saveProgress(
   id: string,
   location: string,
-  { keepalive = false, fraction }: { keepalive?: boolean; fraction?: number } = {},
+  { keepalive = false, ...place }: { keepalive?: boolean } & Place = {},
 ): Promise<void> {
-  return request<void>(`/api/books/progress/${encodeBookID(id)}`, {
+  const saved = request<void>(`/api/books/progress/${encodeBookID(id)}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(fraction === undefined ? { location } : { location, fraction }),
+    body: JSON.stringify({
+      location,
+      fraction: place.fraction,
+      chapter: place.chapter,
+      chapter_minutes_left: place.minutesLeft,
+    }),
     keepalive,
   });
+  savingProgress = saved.catch(() => {});
+  return saved;
 }
 
 export function markOpened(id: string): Promise<void> {

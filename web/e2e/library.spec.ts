@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { EPUB_AUTHOR, EPUB_ID, EPUB_TITLE, PDF_ID, PDF_TITLE } from "./build-fixtures";
-import { collectCspViolations, gotoShelf, resetFinished } from "./helpers";
+import { collectCspViolations, expectBookText, gotoShelf, resetFinished } from "./helpers";
 
 function allBooks(page: Page) {
   return page.getByRole("region", { name: "All books" });
@@ -29,8 +29,9 @@ test.describe("Shelf", () => {
   test("the Shelf remembers its sort and grouping, not its filters", async ({ page }) => {
     await gotoShelf(page);
     await page.getByRole("combobox", { name: "Sort by" }).selectOption("title");
-    await page.getByRole("combobox", { name: "Group by" }).selectOption("platform");
-    await page.getByRole("combobox", { name: "Show" }).selectOption("finished");
+    await page.getByRole("button", { name: "Filter" }).click();
+    await page.getByText("By platform").click();
+    await page.getByRole("radiogroup", { name: "Show" }).getByText("Finished").click();
 
     await expect
       .poll(async () => (await (await page.request.get("/api/settings")).json()).shelf)
@@ -38,8 +39,8 @@ test.describe("Shelf", () => {
     await page.reload();
     await expect(page.getByRole("heading", { name: "All books" })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Sort by" })).toHaveValue("title");
-    await expect(page.getByRole("combobox", { name: "Group by" })).toHaveValue("platform");
-    await expect(page.getByRole("combobox", { name: "Show" })).toHaveValue("all");
+    await expect(allBooks(page).getByRole("list", { name: "Manning" })).toBeVisible();
+    await expect(page.getByRole("radio", { name: "All" })).toBeChecked();
   });
 
   test("lists every Book, with the author the book declares", async ({ page }) => {
@@ -67,20 +68,22 @@ test.describe("Shelf", () => {
     await expect(page.getByText("No books match your search/filter.")).toBeVisible();
   });
 
-  test("the platform filter chip narrows the grid", async ({ page }) => {
+  test("the platform filter narrows the grid", async ({ page }) => {
     await gotoShelf(page);
-    await page.getByRole("button", { name: "Leanpub" }).click();
+    const platform = page.getByRole("combobox", { name: "Platform" });
+    await platform.selectOption("leanpub");
 
     await expect(bookLink(page, PDF_TITLE)).toBeVisible();
     await expect(bookLink(page, EPUB_TITLE)).not.toBeVisible();
 
-    await page.getByRole("button", { name: "Leanpub" }).click();
+    await platform.selectOption("");
     await expect(bookLink(page, EPUB_TITLE)).toBeVisible();
   });
 
-  test("the format filter chip narrows the grid", async ({ page }) => {
+  test("the format filter narrows the grid", async ({ page }) => {
     await gotoShelf(page);
-    await page.getByRole("button", { name: "PDF" }).click();
+    await page.getByRole("button", { name: "Filter" }).click();
+    await page.getByRole("group", { name: "Filter" }).getByText("PDF").click();
 
     await expect(bookLink(page, PDF_TITLE)).toBeVisible();
     await expect(bookLink(page, EPUB_TITLE)).not.toBeVisible();
@@ -88,7 +91,8 @@ test.describe("Shelf", () => {
 
   test("grouping by platform splits the grid", async ({ page }) => {
     await gotoShelf(page);
-    await page.getByRole("combobox", { name: "Group by" }).selectOption("platform");
+    await page.getByRole("button", { name: "Filter" }).click();
+    await page.getByText("By platform").click();
 
     await expect(
       allBooks(page)
@@ -121,6 +125,37 @@ test.describe("Shelf", () => {
       "aria-valuenow",
       "37",
     );
+  });
+
+  test("reading leaves the chapter on the Shelf, and Continue goes back to it", async ({
+    page,
+  }) => {
+    await gotoShelf(page);
+    await bookLink(page, EPUB_TITLE).click();
+    await expectBookText(page, "hidden passage");
+    await page.keyboard.press("t");
+    await page
+      .getByRole("navigation", { name: "Table of contents" })
+      .getByRole("button", { name: "Chapter Two" })
+      .click();
+    // The footer names the chapter once the reader has really moved there.
+    await expect(page.locator("footer").getByText("Chapter Two")).toBeVisible();
+    await page.getByRole("button", { name: "Shelf", exact: true }).click();
+
+    const reading = page.getByRole("region", { name: "Continue reading" });
+    await expect(reading.getByText("Chapter: Chapter Two")).toBeVisible();
+    await expect(reading.getByText(/left in chapter/)).toBeVisible();
+    await reading.getByRole("link", { name: `Continue ${EPUB_TITLE}` }).click();
+    await expectBookText(page, "Step 1");
+  });
+
+  test("a card's formats and menu appear for the keyboard as for the pointer", async ({ page }) => {
+    await gotoShelf(page);
+    const format = allBooks(page).getByRole("link", { name: `Open ${PDF_TITLE} as PDF` });
+    const strip = format.locator("xpath=ancestor::ul[1]/..");
+    await expect(strip).toHaveCSS("opacity", "0");
+    await format.focus();
+    await expect(strip).toHaveCSS("opacity", "1");
   });
 
   test("renders covers and fonts under the Content-Security-Policy", async ({ page }) => {

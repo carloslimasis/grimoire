@@ -277,11 +277,11 @@ export default function PdfReaderPage() {
   }, [ready, numPages, pageNumber, reachedEnd]);
   useEffect(() => {
     if (!ready) return;
-    progress.current?.onLocation(
-      String(pageNumber),
-      numPages ? Math.min(1, pageNumber / numPages) : undefined,
-    );
-  }, [progress, pageNumber, numPages, ready]);
+    progress.current?.onLocation(String(pageNumber), {
+      fraction: numPages ? Math.min(1, pageNumber / numPages) : undefined,
+      chapter: outlineLabel(outline, pageNumber),
+    });
+  }, [progress, pageNumber, numPages, ready, outline]);
 
   const goToPage = useCallback(
     (updater: (current: number) => number) => {

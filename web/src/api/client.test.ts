@@ -76,6 +76,50 @@ describe("api/client", () => {
     );
   });
 
+  it("saveProgress describes the place for the Shelf", async () => {
+    fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
+    await saveProgress("manning/book.epub", "42", {
+      fraction: 0.5,
+      chapter: "One",
+      minutesLeft: 3,
+    });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/books/progress/manning/book.epub",
+      expect.objectContaining({
+        body: JSON.stringify({
+          location: "42",
+          fraction: 0.5,
+          chapter: "One",
+          chapter_minutes_left: 3,
+        }),
+      }),
+    );
+  });
+
+  // Leaving a book saves its position and lists the books in one go.
+  it.each([
+    ["saved", 204],
+    ["refused", 500],
+  ])("listBooks waits for a position still being saved (%s)", async (_, status) => {
+    let finishSave = (_: Response) => {};
+    fetchMock.mockImplementation((path: string) =>
+      path.includes("/progress/")
+        ? new Promise<Response>((resolve) => {
+            finishSave = resolve;
+          })
+        : Promise.resolve(jsonResponse([])),
+    );
+
+    saveProgress("manning/book.epub", "42").catch(() => {});
+    const books = listBooks();
+    await Promise.resolve();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    finishSave(new Response(null, { status }));
+    await expect(books).resolves.toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
   it("markOpened POSTs with no body", async () => {
     fetchMock.mockResolvedValue(new Response(null, { status: 204 }));
     await markOpened("manning/book.epub");
