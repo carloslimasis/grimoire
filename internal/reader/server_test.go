@@ -200,6 +200,33 @@ func TestHandlePutProgressUnknownBook404s(t *testing.T) {
 	}
 }
 
+func TestHandlePutProgressChapter(t *testing.T) {
+	srv, _, _ := newTestServer(t)
+	ts := httptest.NewServer(srv.Handler())
+	defer ts.Close()
+
+	if code := putProgress(t, ts.URL, `{"location":"cfi-a","chapter":"Queues","chapter_minutes_left":0}`); code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", code)
+	}
+	p := srv.progress.Books["manning/Real_Book.epub"]
+	if p.Chapter != "Queues" || p.ChapterMinutesLeft == nil || *p.ChapterMinutesLeft != 0 {
+		t.Fatalf("progress = %+v, want chapter Queues with 0 minutes left", p)
+	}
+
+	// They describe the position, so a new one without them clears them.
+	if code := putProgress(t, ts.URL, `{"location":"cfi-b"}`); code != http.StatusNoContent {
+		t.Fatalf("status = %d, want 204", code)
+	}
+	p = srv.progress.Books["manning/Real_Book.epub"]
+	if p.Chapter != "" || p.ChapterMinutesLeft != nil {
+		t.Fatalf("progress = %+v, want no chapter", p)
+	}
+
+	if code := putProgress(t, ts.URL, `{"location":"cfi-c","chapter_minutes_left":-1}`); code != http.StatusBadRequest {
+		t.Errorf("negative minutes: status = %d, want 400", code)
+	}
+}
+
 func TestHandlePostOpened(t *testing.T) {
 	srv, _, _ := newTestServer(t)
 	ts := httptest.NewServer(srv.Handler())
@@ -236,7 +263,7 @@ func TestHandlePostOpened(t *testing.T) {
 // configDir must see what the first one saved.
 func TestProgressSurvivesRestart(t *testing.T) {
 	srv, libraryDir, configDir := newTestServer(t)
-	if err := srv.saveLocation(Book{ID: "manning/Real_Book.epub", Format: "epub"}, "epubcfi(/6/4)", nil); err != nil {
+	if err := srv.saveLocation(Book{ID: "manning/Real_Book.epub", Format: "epub"}, position{Location: "epubcfi(/6/4)"}); err != nil {
 		t.Fatalf("saveLocation: %v", err)
 	}
 

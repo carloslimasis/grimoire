@@ -1,49 +1,33 @@
 import { useCallback, useEffect, useId, useMemo, useState } from "react";
 import { getSettings, listBooks, rescanLibrary, saveShelfView, setFinished } from "../api/client";
 import AboutDialog from "../components/AboutDialog";
-import FilterBar from "../components/FilterBar";
+import FeaturedBook from "../components/FeaturedBook";
 import { MoonIcon, RefreshIcon, SunIcon } from "../components/icons";
 import LanguageSetting from "../components/LanguageSetting";
 import SearchBar from "../components/SearchBar";
 import ShelfCard from "../components/ShelfCard";
+import ShelfControls, { type ShelfFilters } from "../components/ShelfControls";
 import { useI18n } from "../i18n";
 import { platformLabel } from "../lib/platforms";
 import {
   continueReading,
+  type GroupKey,
   groupBooks,
   matchesQuery,
   matchesStatus,
   type ShelfBook,
   type SortKey,
-  type StatusKey,
   sortBooks,
 } from "../lib/shelf";
 import type { BookWithProgress } from "../types";
 
-type GroupKey = "none" | "platform";
-
-const SORT_KEYS: SortKey[] = ["recent", "title", "author", "added"];
-const STATUS_KEYS: StatusKey[] = ["all", "unread", "finished"];
+const NO_FILTERS: ShelfFilters = { status: "all", platform: null, format: null };
 
 const iconButton =
   "flex h-9 w-9 items-center justify-center rounded-full text-ink-700 transition hover:bg-parchment-200/70 disabled:opacity-50 dark:text-parchment-dark-300 dark:hover:bg-midnight-700";
 
-const selectClass =
-  "rounded-lg border border-parchment-200 bg-transparent px-2.5 py-1.5 text-[12.5px] text-ink-700 focus:border-arcane-500 focus:outline-none dark:border-midnight-600 dark:text-parchment-dark-300 dark:[color-scheme:dark]";
-
 const GRID =
   "grid grid-cols-2 gap-x-6 gap-y-9 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6";
-
-function SectionHeading({ id, children }: { id: string; children: React.ReactNode }) {
-  return (
-    <h2
-      id={id}
-      className="font-display text-lg font-semibold text-ink-900 dark:text-parchment-dark-100"
-    >
-      {children}
-    </h2>
-  );
-}
 
 // Shown when the library has no books at all: the Reader only reads what
 // `grimoire sync` downloaded (ADR-0004), so that's the way forward.
@@ -118,11 +102,9 @@ export default function ShelfPage({
   const [error, setError] = useState<string | null>(null);
   const [rescanning, setRescanning] = useState(false);
   const [search, setSearch] = useState("");
-  const [platform, setPlatform] = useState<string | null>(null);
-  const [format, setFormat] = useState<string | null>(null);
+  const [filters, setFilters] = useState(NO_FILTERS);
   const [sortBy, setSortBy] = useState<SortKey>("recent");
   const [groupBy, setGroupBy] = useState<GroupKey>("none");
-  const [status, setStatus] = useState<StatusKey>("all");
   const [aboutOpen, setAboutOpen] = useState(false);
   const closeAbout = useCallback(() => setAboutOpen(false), []);
   const { t } = useI18n();
@@ -190,21 +172,21 @@ export default function ShelfPage({
     () => Array.from(new Set((files ?? []).map((f) => f.format))).sort(),
     [files],
   );
-  const reading = useMemo(() => continueReading(books).slice(0, 12), [books]);
+  const [featured, ...reading] = useMemo(() => continueReading(books).slice(0, 12), [books]);
 
   const shown = useMemo(
     () =>
       sortBooks(
         books.filter(
           (b) =>
-            (!platform || b.platform === platform) &&
-            (!format || b.files.some((f) => f.format === format)) &&
-            matchesStatus(b, status) &&
+            (!filters.platform || b.platform === filters.platform) &&
+            (!filters.format || b.files.some((f) => f.format === filters.format)) &&
+            matchesStatus(b, filters.status) &&
             matchesQuery(b, search),
         ),
         sortBy,
       ),
-    [books, platform, format, status, search, sortBy],
+    [books, filters, search, sortBy],
   );
 
   const groups = useMemo(() => {
@@ -218,11 +200,12 @@ export default function ShelfPage({
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
-      <header className="mb-8 flex items-center justify-between gap-4">
-        <h1 className="font-display text-2xl font-semibold tracking-tight text-ink-900 dark:text-parchment-dark-100">
+      <header className="mb-7 flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+        <h1 className="font-display text-2xl tracking-tight text-ink-900 dark:text-parchment-dark-100">
           {t.shelf.title}
         </h1>
         <div className="flex items-center gap-1">
+          {books.length > 0 && <SearchBar value={search} onChange={setSearch} />}
           <button
             type="button"
             onClick={handleRescan}
@@ -261,15 +244,27 @@ export default function ShelfPage({
         <EmptyShelf onRescan={handleRescan} rescanning={rescanning} />
       ) : (
         <div className="flex flex-col gap-12">
-          {reading.length > 0 && (
+          {featured && (
             <section aria-labelledby={continueId} className="flex flex-col gap-4">
-              <SectionHeading id={continueId}>{t.shelf.continueReading}</SectionHeading>
-              <div className="-mx-1 flex gap-6 overflow-x-auto px-1 pb-2">
-                {reading.map((book) => (
-                  <div key={book.key} className="w-32 flex-none sm:w-36">
-                    <ShelfCard book={book} showProgress onToggleFinished={toggleFinished} />
+              <h2
+                id={continueId}
+                className="font-display text-[17px] text-ink-500 dark:text-parchment-dark-500"
+              >
+                {t.shelf.continueReading}
+              </h2>
+              <div className="flex flex-col gap-8 lg:flex-row lg:items-center">
+                <div className="min-w-0 lg:flex-1">
+                  <FeaturedBook book={featured} onToggleFinished={toggleFinished} />
+                </div>
+                {reading.length > 0 && (
+                  <div className="-mx-1 flex min-w-0 gap-6 overflow-x-auto px-1 pb-2 pt-1 lg:mx-0 lg:max-w-[52%] lg:border-l lg:border-parchment-200 lg:pl-8 dark:lg:border-midnight-600">
+                    {reading.map((book) => (
+                      <div key={book.key} className="w-32 flex-none">
+                        <ShelfCard book={book} showProgress onToggleFinished={toggleFinished} />
+                      </div>
+                    ))}
                   </div>
-                ))}
+                )}
               </div>
             </section>
           )}
@@ -277,58 +272,28 @@ export default function ShelfPage({
           <section aria-labelledby={allId} className="flex flex-col gap-5">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div className="flex items-baseline gap-3">
-                <SectionHeading id={allId}>{t.shelf.allBooks}</SectionHeading>
-                <span className="text-[12px] tabular-nums text-ink-500 dark:text-parchment-dark-500">
+                <h2
+                  id={allId}
+                  className="font-display text-xl text-ink-900 dark:text-parchment-dark-100"
+                >
+                  {t.shelf.allBooks}
+                </h2>
+                <span className="text-[12.5px] tabular-nums text-ink-500 dark:text-parchment-dark-500">
                   {shown.length === books.length
                     ? books.length
                     : t.shelf.countOf(shown.length, books.length)}
                 </span>
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <SearchBar value={search} onChange={setSearch} />
-                <select
-                  aria-label={t.shelf.sortBy}
-                  value={sortBy}
-                  onChange={(e) => changeView({ sort: e.target.value as SortKey, group: groupBy })}
-                  className={selectClass}
-                >
-                  {SORT_KEYS.map((k) => (
-                    <option key={k} value={k}>
-                      {t.shelf.sort[k]}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label={t.shelf.show}
-                  value={status}
-                  onChange={(e) => setStatus(e.target.value as StatusKey)}
-                  className={selectClass}
-                >
-                  {STATUS_KEYS.map((k) => (
-                    <option key={k} value={k}>
-                      {t.shelf.status[k]}
-                    </option>
-                  ))}
-                </select>
-                <select
-                  aria-label={t.shelf.groupBy}
-                  value={groupBy}
-                  onChange={(e) => changeView({ sort: sortBy, group: e.target.value as GroupKey })}
-                  className={selectClass}
-                >
-                  <option value="none">{t.shelf.noGrouping}</option>
-                  <option value="platform">{t.shelf.byPlatform}</option>
-                </select>
-              </div>
+              <ShelfControls
+                platforms={platforms}
+                formats={formats}
+                filters={filters}
+                onFilter={(patch) => setFilters((f) => ({ ...f, ...patch }))}
+                sort={sortBy}
+                group={groupBy}
+                onView={changeView}
+              />
             </div>
-            <FilterBar
-              platforms={platforms}
-              formats={formats}
-              activePlatform={platform}
-              onPlatformChange={setPlatform}
-              activeFormat={format}
-              onFormatChange={setFormat}
-            />
 
             {shown.length === 0 ? (
               <p className="py-12 text-center text-sm text-ink-500 dark:text-parchment-dark-500">

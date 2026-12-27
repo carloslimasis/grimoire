@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useEffect, useId } from "react";
+import { useEffect, useId } from "react";
 import { useI18n } from "../i18n";
 import type { Messages } from "../i18n/en";
 import {
@@ -12,14 +12,7 @@ import { READING_COLORS } from "../lib/readingColors";
 import type { Typography } from "../types";
 import { CloseIcon, LinesIcon, MarginsIcon } from "./icons";
 import LanguageSetting from "./LanguageSetting";
-
-interface Option<V> {
-  value: V;
-  label: string;
-  /** Drawn instead of the label, which stays as the option's name. */
-  icon?: ReactNode;
-  style?: CSSProperties;
-}
+import Segmented, { legendClass, type Option } from "./Segmented";
 
 const iconSize = "h-[18px] w-[18px]";
 
@@ -71,66 +64,6 @@ function options(t: Messages["settings"]) {
       icon: <LinesIcon ends={[20, 20, 20, 20].slice(i)} className={iconSize} />,
     })),
   };
-}
-
-const legendClass = "text-[12.5px] text-ink-500 dark:text-parchment-dark-500";
-
-const segment =
-  "flex h-8 cursor-pointer items-center justify-center rounded-md text-[12.5px] text-ink-700 transition hover:text-ink-900 peer-checked:bg-arcane-500/12 peer-checked:font-medium peer-checked:text-arcane-600 peer-focus-visible:outline-2 peer-focus-visible:outline-arcane-500 dark:text-parchment-dark-300 dark:hover:text-parchment-dark-100 dark:peer-checked:bg-arcane-300/20 dark:peer-checked:text-arcane-200 dark:peer-focus-visible:outline-arcane-300";
-
-// A set of mutually exclusive options: native radio buttons (keyboard and
-// screen-reader behaviour for free), drawn as a segmented control — under its
-// name, or beside it in a compact row.
-function Segmented<V extends string | number | boolean>({
-  label,
-  options,
-  value,
-  onChange,
-  row = false,
-}: {
-  label: string;
-  options: readonly Option<V>[];
-  value: V;
-  onChange: (value: V) => void;
-  row?: boolean;
-}) {
-  const name = useId();
-  const labelId = useId();
-  return (
-    <div
-      role="radiogroup"
-      aria-labelledby={labelId}
-      className={row ? "flex items-center justify-between gap-3" : "flex flex-col gap-2"}
-    >
-      <span
-        id={labelId}
-        className={row ? "text-[13px] text-ink-900 dark:text-parchment-dark-100" : legendClass}
-      >
-        {label}
-      </span>
-      <div className="flex flex-none rounded-lg border border-parchment-200 p-0.5 dark:border-midnight-600">
-        {options.map((o) => (
-          <label
-            key={String(o.value)}
-            title={o.icon ? o.label : undefined}
-            className={row ? "" : "flex-1"}
-          >
-            <input
-              type="radio"
-              name={name}
-              checked={o.value === value}
-              onChange={() => onChange(o.value)}
-              className="peer sr-only"
-            />
-            <span className={`${segment} ${o.icon ? "w-9" : "px-2.5"}`} style={o.style}>
-              {o.icon}
-              <span className={o.icon ? "sr-only" : ""}>{o.label}</span>
-            </span>
-          </label>
-        ))}
-      </div>
-    </div>
-  );
 }
 
 // The page-colour choice: a scrap of each page, in its own colours ("Auto"
@@ -300,28 +233,28 @@ export default function ReaderSettingsPanel({
 
       <div className="flex flex-col gap-3 border-t border-parchment-200 pt-5 dark:border-midnight-600">
         <Segmented
-          row
+          layout="row"
           label={s.lineSpacing}
           options={o.lineHeights}
           value={t.line_height}
           onChange={(line_height) => onChange({ line_height })}
         />
         <Segmented
-          row
+          layout="row"
           label={s.margins}
           options={o.margins}
           value={t.margins}
           onChange={(margins) => onChange({ margins })}
         />
         <Segmented
-          row
+          layout="row"
           label={s.alignment}
           options={o.alignment}
           value={t.justify}
           onChange={(justify) => onChange({ justify })}
         />
         <Segmented
-          row
+          layout="row"
           label={s.layout}
           options={o.flow}
           value={t.flow}
@@ -329,7 +262,7 @@ export default function ReaderSettingsPanel({
         />
         {t.flow === "paginated" && (
           <Segmented
-            row
+            layout="row"
             label={s.pagesPerScreen}
             options={o.spread}
             value={t.spread}

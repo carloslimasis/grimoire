@@ -39,9 +39,9 @@ test.describe("Finished", () => {
     await expect.poll(() => finishedOf(page, EPUB_ID)).toBeTruthy();
 
     // The Finished filter shows it; Unread hides it.
-    await page.getByRole("combobox", { name: "Show" }).selectOption("unread");
+    await page.getByRole("radiogroup", { name: "Show" }).getByText("Unread").click();
     await expect(all.getByRole("link", { name: new RegExp(`^${EPUB_TITLE}`) })).toHaveCount(0);
-    await page.getByRole("combobox", { name: "Show" }).selectOption("finished");
+    await page.getByRole("radiogroup", { name: "Show" }).getByText("Finished").click();
     await expect(all.getByRole("link", { name: new RegExp(`^${EPUB_TITLE}`) })).toBeVisible();
 
     await all.getByRole("button", { name: `More for ${EPUB_TITLE}` }).click();

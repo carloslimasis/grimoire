@@ -202,18 +202,28 @@ func (s *Server) booksWithProgressSnapshot() []BookWithProgress {
 	return out
 }
 
+// position is a reading position as a reader page reports it.
+type position struct {
+	Location           string   `json:"location"`
+	Fraction           *float64 `json:"fraction"`
+	Chapter            string   `json:"chapter"`
+	ChapterMinutesLeft *int     `json:"chapter_minutes_left"`
+}
+
 // saveLocation records a reading-position update (debounced client-side, so
 // called at most a few times a minute) for book. Format is stamped from the
 // catalog, not trusted from the request, since the server already knows it.
-func (s *Server) saveLocation(book Book, location string, fraction *float64) error {
+func (s *Server) saveLocation(book Book, pos position) error {
 	s.progressMu.Lock()
 	defer s.progressMu.Unlock()
 	bp := s.progress.Books[book.ID]
 	bp.Format = book.Format
-	bp.Location = location
-	if fraction != nil {
-		bp.Fraction = fraction
+	bp.Location = pos.Location
+	if pos.Fraction != nil {
+		bp.Fraction = pos.Fraction
 	}
+	bp.Chapter = pos.Chapter
+	bp.ChapterMinutesLeft = pos.ChapterMinutesLeft
 	bp.UpdatedAt = time.Now().UTC().Format(time.RFC3339)
 	s.progress.Books[book.ID] = bp
 	return saveProgress(s.configDir, s.progress)
@@ -337,19 +347,18 @@ func (s *Server) handleGetBook(w http.ResponseWriter, r *http.Request) {
 }
 
 // handlePutProgress records a reading-position update. Body:
-// {"location": "…", "fraction": 0.42} — location is an EPUB CFI string or a
-// stringified PDF page number, opaque to the server; the optional fraction
-// (0–1) is how far through the file that is.
+// {"location": "…", "fraction": 0.42, "chapter": "…",
+// "chapter_minutes_left": 3} — location is an EPUB CFI string or a
+// stringified PDF page number, opaque to the server. The rest is optional:
+// fraction (0–1) is how far through the file that is; chapter and
+// chapter_minutes_left are what the Shelf shows about it.
 func (s *Server) handlePutProgress(w http.ResponseWriter, r *http.Request) {
 	book, ok := s.findBook(r.PathValue("id"))
 	if !ok {
 		http.NotFound(w, r)
 		return
 	}
-	var body struct {
-		Location string   `json:"location"`
-		Fraction *float64 `json:"fraction"`
-	}
+	var body position
 	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 		http.Error(w, "invalid request body", http.StatusBadRequest)
 		return
@@ -362,7 +371,11 @@ func (s *Server) handlePutProgress(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "fraction must be between 0 and 1", http.StatusBadRequest)
 		return
 	}
-	if err := s.saveLocation(book, body.Location, body.Fraction); err != nil {
+	if m := body.ChapterMinutesLeft; m != nil && *m < 0 {
+		http.Error(w, "chapter_minutes_left must not be negative", http.StatusBadRequest)
+		return
+	}
+	if err := s.saveLocation(book, body); err != nil {
 		http.Error(w, "saving progress failed", http.StatusInternalServerError)
 		return
 	}

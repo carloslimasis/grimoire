@@ -492,16 +492,18 @@ make desktop-package   # this OS's installers, into build/desktop/dist/
   and PDF (pdf.js), with a table of contents, full-text search inside the
   book, and keyboard, wheel and swipe navigation. JavaScript embedded in a
   book never runs (blocked by a Content-Security-Policy).
-- Remembers your reading position per file and shows a "Continue reading"
-  row with how far along each book is.
+- Remembers your reading position per file. The Shelf leads with the book you
+  read last (its chapter, the time left in it and a **Continue** button), next
+  to the other books you have started and how far along each one is.
 - While reading EPUB/MOBI/AZW3: footnotes open in a popup, pictures enlarge
   on click, the footer shows the time left in the chapter (and the book, on
   hover) with a progress bar, **F** goes full screen with controls that hide
   while you read, and **?** lists every keyboard shortcut.
 - Reading settings for EPUB/MOBI/AZW3 (the **Aa** button): page colour
   (auto, light, sepia, dark), font, text size, line spacing, margins,
-  justification, pages or scrolling, one or two pages per screen. They apply
-  to every book.
+  justification, pages or scrolling, one or two pages per screen. They open
+  beside the text, so you see each change as you make it, and apply to every
+  book.
 - PDFs: zoom (+/−, fit width, fit page), single page or continuous scroll,
   the PDF's own bookmarks as a table of contents, and search matches
   highlighted on the page. Each PDF remembers its own zoom and layout.

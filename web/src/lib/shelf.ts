@@ -32,6 +32,8 @@ export interface ShelfBook {
 
 export type SortKey = "recent" | "title" | "author" | "added";
 
+export type GroupKey = "none" | "platform";
+
 /** The Shelf's Finished filter. */
 export type StatusKey = "all" | "unread" | "finished";
 

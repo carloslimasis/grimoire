@@ -482,7 +482,14 @@ export default function EpubReaderPage() {
           if (reason === "anchor") return;
           if (reason === "page" || reason === "scroll" || reason === "snap") onTurnRef.current();
           const cfi = view.lastLocation?.cfi;
-          if (cfi) progress.current?.onLocation(cfi, view.lastLocation?.fraction);
+          if (cfi) {
+            const { fraction, tocItem, time } = view.lastLocation ?? {};
+            progress.current?.onLocation(cfi, {
+              fraction,
+              chapter: tocItem?.label?.trim() || undefined,
+              minutesLeft: time && Math.max(0, Math.round(time.section)),
+            });
+          }
           // The last page finishes the Book (ADR-0009).
           if ((renderer as { atEnd?: boolean }).atEnd) reachedEndRef.current();
         });
