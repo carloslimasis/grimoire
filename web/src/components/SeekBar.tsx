@@ -1,4 +1,4 @@
-import { type CSSProperties, type KeyboardEvent, type PointerEvent, useRef, useState } from "react";
+import { type KeyboardEvent, type PointerEvent, useRef, useState } from "react";
 
 const clamp = (f: number) => Math.min(1, Math.max(0, f));
 
@@ -14,8 +14,8 @@ export default function SeekBar({
   onSeek,
   step,
   ariaLabel,
-  trackClassName = "",
-  trackStyle,
+  track,
+  accent,
 }: {
   /** Where the reader is, 0–1 (null before the book reports it). */
   fraction: number | null;
@@ -26,8 +26,9 @@ export default function SeekBar({
   onSeek: (fraction: number) => void;
   step: number;
   ariaLabel: string;
-  trackClassName?: string;
-  trackStyle?: CSSProperties;
+  /** The bar's colours: it sits on the page, whose theme can differ from the app's. */
+  track: string;
+  accent: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const dragRef = useRef<number | null>(null);
@@ -101,29 +102,39 @@ export default function SeekBar({
       onPointerCancel={() => setDragging(null)}
       onPointerLeave={() => setHover(null)}
       onKeyDown={onKeyDown}
-      // A taller hit area than the 3px bar, without changing the layout.
+      // A taller hit area than the 2px bar, without changing the layout.
       className="group relative z-10 -my-1 h-[11px] w-full cursor-pointer touch-none outline-none"
     >
       <div
-        className={`absolute inset-x-0 top-1/2 h-[3px] -translate-y-1/2 transition-[height] group-hover:h-[6px] group-focus-visible:h-[6px] group-focus-visible:ring-2 group-focus-visible:ring-arcane-500/60 ${
-          drag !== null ? "h-[6px]" : ""
-        } ${trackClassName}`}
-        style={trackStyle}
+        className={`absolute inset-x-0 top-1/2 h-[2px] -translate-y-1/2 rounded-full transition-[height] group-hover:h-[4px] group-focus-visible:h-[4px] group-focus-visible:ring-2 group-focus-visible:ring-arcane-500/60 ${
+          drag !== null ? "h-[4px]" : ""
+        }`}
+        style={{ background: track }}
       >
         <div
-          className={`h-full bg-arcane-500 dark:bg-arcane-300 ${
+          className={`h-full rounded-full ${
             drag === null ? "transition-[width] duration-300" : ""
           }`}
-          style={{ width: `${shown * 100}%` }}
+          style={{ width: `${shown * 100}%`, background: accent }}
         />
         {marks.map((m) => (
           <span
             key={m}
             aria-hidden="true"
-            className="absolute top-0 h-full w-px bg-black/25 dark:bg-white/30"
+            className="absolute top-1/2 h-1.5 w-px -translate-y-1/2 bg-current opacity-40"
             style={{ left: `${m * 100}%` }}
           />
         ))}
+        {fraction !== null && (
+          <span
+            aria-hidden="true"
+            data-testid="seek-thumb"
+            className={`absolute top-1/2 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full ${
+              drag === null ? "transition-[left] duration-300" : ""
+            }`}
+            style={{ left: `${shown * 100}%`, background: accent }}
+          />
+        )}
       </div>
       {tip !== null && (
         <div

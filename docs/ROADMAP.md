@@ -129,6 +129,17 @@ Output of the grill-with-docs session on 2026-12-19, a UX sweep of the Reader's 
 
 **Progress:** (1) shipped in #95, (2) in #97, (3) in #98, and (4) closes the item.
 
+### 13. Reader visual redesign
+
+Designed in Google Stitch on 2026-12-26 with the Reader's own palette and typefaces, then approved by the maintainer. The covers and the page are the interface; the chrome recedes.
+
+- **Reading.** The header and footer take the page's colours and lose their edges. The header keeps what is used while reading: contents, search, appearance, bookmark, notes. Dark mode, full screen, the shortcuts list and Finished live in the `⋯` menu. The page-turn buttons become faint chevrons in the margins, and a bookmarked page wears a gold ribbon.
+- **Appearance.** The reading settings dock beside the text instead of covering it, so a change is seen as it's made.
+- **Shelf.** The book read last leads the page, with its chapter and a Continue button. One line of quiet controls replaces the row of chips and the three selects.
+- **Not taken from the design:** the shadow between two facing pages (it read as a stain, above all on the light page).
+
+**Execution order:** (1) reading, then (2) appearance, then (3) the Shelf.
+
 ---
 
 ## Rejected (do not pursue without new signal)
@@ -158,4 +169,4 @@ Smallest blast radius first; each item independently shippable:
 7. **Pragprog parallel page fetches** (item 7) — *done 2026-07-02.* Measured first per this doc's own guidance; page-load wait dominated, so parallelism was worth coding.
 8. **Quieter default output** (item 8) — *done 2026-07-02.* Measured first per this doc's own guidance; the Chromium-noise hypothesis was disproven (Rod already discards it), the real source was an ungated per-book skip line.
 
-All roadmap items are now decided or shipped; nothing left in "measure or investigate first". Items 9–12 (the Reader) carry their own execution order in their sections; nothing is left open.
+Every roadmap item is decided; nothing left in "measure or investigate first". Items 9–13 (the Reader) carry their own execution order in their sections; item 13 is in progress.

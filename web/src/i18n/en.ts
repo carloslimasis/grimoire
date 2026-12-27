@@ -185,6 +185,7 @@ const en = {
   search: {
     placeholder: "Search in book…",
     label: "Search in book",
+    title: "Search in book (/)",
     submit: "Search",
     searching: "Searching…",
     matches: (n: number) => `${n} ${n === 1 ? "match" : "matches"}`,

@@ -3,27 +3,17 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import pdfWorkerSrc from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Document, Page, pdfjs } from "react-pdf";
-import { useNavigate, useParams } from "react-router-dom";
+import { useParams } from "react-router-dom";
 import "react-pdf/dist/Page/AnnotationLayer.css";
 import "react-pdf/dist/Page/TextLayer.css";
 import { fileURL, getBook, getSettings, markOpened, savePdfView } from "../api/client";
 import AnnotationsPanel from "../components/AnnotationsPanel";
-import BookMenu from "../components/BookMenu";
 import FinishedToast from "../components/FinishedToast";
 import HistoryNav from "../components/HistoryNav";
-import InBookSearch, { type InBookSearchResult } from "../components/InBookSearch";
-import {
-  BookmarkIcon,
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  ExpandIcon,
-  ListIcon,
-  MoonIcon,
-  NotesIcon,
-  ShrinkIcon,
-  SunIcon,
-} from "../components/icons";
+import type { InBookSearchResult } from "../components/InBookSearch";
+import { BookmarkRibbon, PageEdges } from "../components/PageEdges";
 import PdfPageHighlights from "../components/PdfPageHighlights";
+import ReaderHeader from "../components/ReaderHeader";
 import SeekBar from "../components/SeekBar";
 import SelectionMenu from "../components/SelectionMenu";
 import ShortcutsDialog from "../components/ShortcutsDialog";
@@ -84,13 +74,13 @@ const VIEW_SAVE_DEBOUNCE_MS = 400;
 /** In continuous scroll, pages this far from the current one aren't drawn. */
 const SCROLL_RENDER_RADIUS = 2;
 
-const iconButton =
-  "flex h-[34px] w-[34px] flex-none items-center justify-center rounded-full border border-parchment-200 bg-white text-ink-700 transition hover:bg-parchment-200/60 dark:border-midnight-600 dark:bg-midnight-700 dark:text-parchment-dark-300 dark:hover:bg-midnight-800";
-const toolButton =
-  "rounded-md px-2 py-1 text-[12px] text-ink-700 transition hover:bg-parchment-200/70 disabled:opacity-40 aria-pressed:bg-parchment-200 aria-pressed:font-semibold aria-pressed:text-ink-900 dark:text-parchment-dark-300 dark:hover:bg-midnight-800 dark:aria-pressed:bg-midnight-600 dark:aria-pressed:text-parchment-dark-100";
-const pageTurnButton =
-  "absolute top-1/2 z-10 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full border border-parchment-200 bg-white/90 text-ink-500 shadow-sm backdrop-blur transition hover:border-arcane-500 hover:bg-arcane-500 hover:text-parchment-100 disabled:pointer-events-none disabled:opacity-30 dark:border-midnight-600 dark:bg-midnight-700/90 dark:text-parchment-dark-500 dark:hover:border-arcane-300 dark:hover:bg-arcane-300 dark:hover:text-midnight-900";
+const DESK = {
+  light: { background: "#ece6da", color: "#362b1d", rule: "#d3c8b2", accent: "#5b3a8e" },
+  dark: { background: "#0f0b08", color: "#e7dac0", rule: "#382c1e", accent: "#9b7fd4" },
+} as const;
 
+const toolButton =
+  "whitespace-nowrap rounded-md px-2 py-1 text-[12px] text-ink-700 transition hover:bg-parchment-200/70 disabled:opacity-40 aria-pressed:bg-parchment-200 aria-pressed:font-semibold aria-pressed:text-ink-900 dark:text-parchment-dark-300 dark:hover:bg-midnight-800 dark:aria-pressed:bg-midnight-600 dark:aria-pressed:text-parchment-dark-100";
 type TextRenderer = (layer: { str: string }) => string;
 
 // One page of the continuous-scroll layout: a box the page's size whether or
@@ -155,7 +145,6 @@ function ScrollPage({
 export default function PdfReaderPage() {
   const { platform = "", filename = "" } = useParams();
   const id = `${platform}/${decodeURIComponent(filename)}`;
-  const navigate = useNavigate();
   const { t } = useI18n();
   const [theme, toggleTheme] = useDarkMode();
   // The reading theme set for books (the EPUB settings panel): "auto"
@@ -175,6 +164,7 @@ export default function PdfReaderPage() {
   const [outline, setOutline] = useState<OutlineItem[]>([]);
   const [searchResults, setSearchResults] = useState<InBookSearchResult[]>([]);
   const [searching, setSearching] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [tocOpen, setTocOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
@@ -185,7 +175,6 @@ export default function PdfReaderPage() {
   const [scrollRequest, setScrollRequest] = useState<{ page: number; nonce: number } | null>(null);
 
   const rootRef = useRef<HTMLDivElement>(null);
-  const headerRef = useRef<HTMLElement>(null);
   const areaRef = useRef<HTMLDivElement>(null);
   const docRef = useRef<PDFDocumentProxy | null>(null);
   const slotRefs = useRef(new Map<number, HTMLDivElement>());
@@ -493,7 +482,7 @@ export default function PdfReaderPage() {
           setTocOpen((open) => !open);
           break;
         case "search":
-          headerRef.current?.querySelector<HTMLInputElement>('input[type="search"]')?.focus();
+          setSearchOpen(true);
           break;
         case "fullscreen":
           toggleImmersive();
@@ -600,114 +589,58 @@ export default function PdfReaderPage() {
     },
     [numPages, outline, t],
   );
-  const hidden = immersive && !controlsVisible;
+  const hidden = immersive && !controlsVisible && !searchOpen;
   const chrome = immersive ? "absolute inset-x-0 z-20 transition duration-300" : "relative";
   const paged = view.layout === "paged";
+  // The desk the pages lie on. The header and footer are part of it.
+  const desk = DESK[theme];
+  const surface = { background: desk.background, color: desk.color };
 
   return (
     <div
       ref={rootRef}
       onPointerMove={poke}
-      className={`relative flex h-screen flex-col bg-[#ece6da] dark:bg-[#0f0b08] ${hidden ? "cursor-none" : ""}`}
+      className={`relative flex h-screen flex-col ${hidden ? "cursor-none" : ""}`}
+      style={surface}
     >
-      <header
-        ref={headerRef}
-        className={`${chrome} top-0 flex items-center gap-4 border-b border-parchment-200 bg-white px-6 py-3 dark:border-midnight-600 dark:bg-midnight-700 ${
-          hidden ? "pointer-events-none -translate-y-full opacity-0" : ""
-        }`}
-      >
-        <button
-          type="button"
-          onClick={() => navigate("/")}
-          className="flex items-center gap-1.5 text-[13.5px] font-medium text-arcane-500 hover:text-arcane-600 dark:text-arcane-300 dark:hover:text-arcane-200"
-        >
-          <ChevronLeftIcon className="h-[15px] w-[15px]" />
-          {t.common.shelf}
-        </button>
-        <span className="text-parchment-300 dark:text-midnight-600" aria-hidden="true">
-          /
-        </span>
-        <h1 className="flex-1 truncate font-display text-[15px] font-semibold text-ink-900 dark:text-parchment-dark-100">
-          {title}
-        </h1>
-        {numPages !== null && (
-          <span className="text-xs tabular-nums text-ink-500 dark:text-parchment-dark-500">
-            {t.pdf.pageOf(pageNumber, numPages)}
-          </span>
-        )}
-        <button
-          type="button"
-          onClick={() => setTocOpen((open) => !open)}
-          aria-label={t.reader.toc}
-          aria-expanded={tocOpen}
-          title={t.reader.tocTitle}
-          className={iconButton}
-        >
-          <ListIcon className="h-[15px] w-[15px]" />
-        </button>
-        <InBookSearch
-          onSearch={handleSearch}
-          results={searchResults}
-          searching={searching}
-          onJump={(target) => jumpTo(Number(target))}
-        />
-        {annotationsAvailable && (
-          <>
-            <button
-              type="button"
-              onClick={toggleBookmark}
-              aria-label={bookmarkHere ? t.reader.removeBookmark : t.reader.bookmarkThisPage}
-              aria-pressed={Boolean(bookmarkHere)}
-              title={t.reader.bookmarkTitle}
-              className={iconButton}
-            >
-              <BookmarkIcon filled={Boolean(bookmarkHere)} className="h-[15px] w-[15px]" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setAnnotationsOpen((open) => !open)}
-              aria-label={t.reader.annotations}
-              aria-expanded={annotationsOpen}
-              title={t.reader.annotationsTitle}
-              className={iconButton}
-            >
-              <NotesIcon className="h-[15px] w-[15px]" />
-            </button>
-          </>
-        )}
-        <BookMenu
-          label={t.finished.more}
-          finished={finished.finished === true}
-          onToggleFinished={() => finished.mark(finished.finished !== true)}
-          buttonClassName={`${iconButton} text-[13px] font-bold`}
-        />
-        <button
-          type="button"
-          onClick={toggleTheme}
-          aria-label={t.common.toggleDarkMode}
-          className={iconButton}
-        >
-          {theme === "dark" ? (
-            <SunIcon className="h-[15px] w-[15px]" />
-          ) : (
-            <MoonIcon className="h-[15px] w-[15px]" />
-          )}
-        </button>
-        <button
-          type="button"
-          onClick={toggleImmersive}
-          aria-label={immersive ? t.reader.exitFullScreen : t.reader.fullScreen}
-          aria-pressed={immersive}
-          title={t.reader.fullScreenTitle}
-          className={iconButton}
-        >
-          {immersive ? (
-            <ShrinkIcon className="h-[15px] w-[15px]" />
-          ) : (
-            <ExpandIcon className="h-[15px] w-[15px]" />
-          )}
-        </button>
-      </header>
+      {bookmarkHere && <BookmarkRibbon />}
+      <ReaderHeader
+        title={title}
+        className={`${chrome} top-0 ${hidden ? "pointer-events-none -translate-y-full opacity-0" : ""}`}
+        style={surface}
+        toc={{ open: tocOpen, onToggle: () => setTocOpen((open) => !open) }}
+        search={{
+          open: searchOpen,
+          onToggle: () => setSearchOpen((open) => !open),
+          onSearch: handleSearch,
+          results: searchResults,
+          searching,
+          onJump: (target) => jumpTo(Number(target)),
+        }}
+        bookmark={
+          annotationsAvailable
+            ? { marked: Boolean(bookmarkHere), onToggle: toggleBookmark }
+            : undefined
+        }
+        notes={
+          annotationsAvailable
+            ? { open: annotationsOpen, onToggle: () => setAnnotationsOpen((open) => !open) }
+            : undefined
+        }
+        menu={[
+          {
+            label: finished.finished === true ? t.finished.markUnread : t.finished.markFinished,
+            onSelect: () => finished.mark(finished.finished !== true),
+          },
+          { label: t.common.toggleDarkMode, onSelect: toggleTheme },
+          {
+            label: immersive ? t.reader.exitFullScreen : t.reader.fullScreen,
+            shortcut: "F",
+            onSelect: toggleImmersive,
+          },
+          { label: t.reader.shortcuts, shortcut: "?", onSelect: () => setShortcutsOpen(true) },
+        ]}
+      />
 
       <div ref={readingRef} className="relative flex-1 overflow-hidden">
         <div
@@ -830,33 +763,24 @@ export default function PdfReaderPage() {
         />
 
         {paged && (
-          <>
-            <button
-              type="button"
-              aria-label={t.reader.previousPage}
-              onClick={() => goToPage((p) => p - 1)}
-              disabled={pageNumber <= 1}
-              className={`${pageTurnButton} left-4 ${hidden ? "pointer-events-none opacity-0" : ""}`}
-            >
-              <ChevronLeftIcon className="h-5 w-5" />
-            </button>
-            <button
-              type="button"
-              aria-label={t.reader.nextPage}
-              onClick={() => goToPage((p) => p + 1)}
-              disabled={numPages !== null && pageNumber >= numPages}
-              className={`${pageTurnButton} right-4 ${hidden ? "pointer-events-none opacity-0" : ""}`}
-            >
-              <ChevronRightIcon className="h-5 w-5" />
-            </button>
-          </>
+          <PageEdges
+            onPrev={() => goToPage((p) => p - 1)}
+            onNext={() => goToPage((p) => p + 1)}
+            atStart={pageNumber <= 1}
+            atEnd={numPages !== null && pageNumber >= numPages}
+            hidden={hidden}
+            slim
+            width={area?.width || undefined}
+            backing={desk.background}
+          />
         )}
       </div>
 
       <footer
-        className={`${chrome} bottom-0 flex flex-col border-t border-parchment-200 bg-white dark:border-midnight-600 dark:bg-midnight-700 ${
+        className={`${chrome} bottom-0 px-[7%] pb-1.5 ${
           hidden ? "pointer-events-none translate-y-full opacity-0" : ""
         }`}
+        style={surface}
       >
         <SeekBar
           fraction={numPages ? pageNumber / numPages : null}
@@ -865,10 +789,11 @@ export default function PdfReaderPage() {
           onSeek={(f) => numPages && jumpTo(pageAt(f, numPages))}
           step={numPages ? 1 / numPages : 0.01}
           ariaLabel={t.reader.progress}
-          trackClassName="bg-parchment-200 dark:bg-midnight-600"
+          track={desk.rule}
+          accent={desk.accent}
         />
-        <div className="flex h-10 items-center justify-between gap-4 px-4">
-          <div role="toolbar" aria-label={t.pdf.pageView} className="flex items-center gap-1">
+        <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 pt-1.5">
+          <div role="toolbar" aria-label={t.pdf.pageView} className="-ml-2 flex items-center gap-1">
             <button
               type="button"
               aria-label={t.pdf.zoomOut}
@@ -951,18 +876,12 @@ export default function PdfReaderPage() {
               </>
             )}
           </div>
-          <span className="flex items-center gap-3 text-[11.5px] tabular-nums text-ink-500 dark:text-parchment-dark-500">
-            {progressPct !== null && <span>{progressPct}%</span>}
-            <button
-              type="button"
-              onClick={() => setShortcutsOpen(true)}
-              aria-label={t.reader.shortcuts}
-              title={t.reader.shortcutsTitle}
-              className="rounded px-1 font-semibold hover:text-ink-900 dark:hover:text-parchment-dark-100"
-            >
-              ?
-            </button>
-          </span>
+          {numPages !== null && (
+            <span className="flex flex-none items-center gap-3 text-[12px] tabular-nums opacity-75">
+              <span>{t.pdf.pageOf(pageNumber, numPages)}</span>
+              <span>{progressPct}%</span>
+            </span>
+          )}
         </div>
       </footer>
     </div>

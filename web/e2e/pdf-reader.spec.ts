@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { PDF_ID, PDF_TITLE } from "./build-fixtures";
-import { collectCspViolations, gotoShelf } from "./helpers";
+import { chooseFromMenu, collectCspViolations, gotoShelf, openSearch } from "./helpers";
 
 async function openPdf(page: import("@playwright/test").Page) {
   await gotoShelf(page);
@@ -47,8 +47,9 @@ test.describe("PDF reader", () => {
     await openPdf(page);
     await expect(page.getByText("Page 1 / 2")).toBeVisible({ timeout: 15_000 });
 
+    await openSearch(page);
     await page.getByRole("searchbox", { name: "Search in book" }).fill("ledger");
-    await page.getByRole("button", { name: "Search" }).click();
+    await page.getByRole("button", { name: "Search", exact: true }).click();
 
     await expect(page.getByText(/matches/)).toBeVisible({ timeout: 10_000 });
 
@@ -62,7 +63,7 @@ test.describe("PDF reader", () => {
 
   test("the dark mode toggle works from the PDF reader too", async ({ page }) => {
     await openPdf(page);
-    await page.getByRole("button", { name: "Toggle dark mode" }).click();
+    await chooseFromMenu(page, "Toggle dark mode");
     await expect(page.locator("html")).toHaveClass(/dark/);
   });
 
@@ -139,8 +140,9 @@ test.describe("PDF reader", () => {
   test("search marks the matches on the page", async ({ page }) => {
     await openPdf(page);
     await expect(page.getByText("Page 1 / 2")).toBeVisible({ timeout: 15_000 });
+    await openSearch(page);
     await page.getByRole("searchbox", { name: "Search in book" }).fill("floorboard");
-    await page.getByRole("button", { name: "Search" }).click();
+    await page.getByRole("button", { name: "Search", exact: true }).click();
     await expect(page.locator(".react-pdf__Page__textContent mark").first()).toHaveText(
       /floorboard/i,
     );

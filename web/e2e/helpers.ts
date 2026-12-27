@@ -6,6 +6,17 @@ export async function gotoShelf(page: Page) {
   await expect(page.getByRole("heading", { name: "All books" })).toBeVisible();
 }
 
+/** Opens the reader's search field, which lives behind its header button. */
+export async function openSearch(page: Page) {
+  await page.getByRole("button", { name: "Search in book" }).click();
+}
+
+/** Picks an item of the reader's "⋯" menu. */
+export async function chooseFromMenu(page: Page, item: string) {
+  await page.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: item, exact: true }).click();
+}
+
 // foliate-js renders each book section in an iframe (a blob: document) inside
 // closed shadow roots, which CSS/role selectors — and so frameLocator() —
 // can't pierce. Playwright still tracks every frame, though, so these helpers

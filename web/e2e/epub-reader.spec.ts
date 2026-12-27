@@ -2,9 +2,11 @@ import { expect, test } from "@playwright/test";
 import { EPUB_ID, EPUB_TITLE } from "./build-fixtures";
 import {
   bookFrameWith,
+  chooseFromMenu,
   collectCspViolations,
   expectBookText,
   gotoShelf,
+  openSearch,
   resetReaderSettings,
 } from "./helpers";
 
@@ -56,8 +58,9 @@ test.describe("EPUB reader", () => {
   test("in-book search finds both occurrences of a repeated phrase", async ({ page }) => {
     await openEpub(page);
 
+    await openSearch(page);
     await page.getByRole("searchbox", { name: "Search in book" }).fill("hidden passage");
-    await page.getByRole("button", { name: "Search" }).click();
+    await page.getByRole("button", { name: "Search", exact: true }).click();
 
     await expect(page.getByText(/2 matches/)).toBeVisible();
   });
@@ -65,8 +68,9 @@ test.describe("EPUB reader", () => {
   test("clicking a search result closes the results panel", async ({ page }) => {
     await openEpub(page);
 
+    await openSearch(page);
     await page.getByRole("searchbox", { name: "Search in book" }).fill("hidden passage");
-    await page.getByRole("button", { name: "Search" }).click();
+    await page.getByRole("button", { name: "Search", exact: true }).click();
     await expect(page.getByText(/2 matches/)).toBeVisible();
 
     // Scoped to a result button specifically — a bare getByText("hidden
@@ -81,7 +85,7 @@ test.describe("EPUB reader", () => {
 
   test("the dark mode toggle updates the reading colors", async ({ page }) => {
     await openEpub(page);
-    await page.getByRole("button", { name: "Toggle dark mode" }).click();
+    await chooseFromMenu(page, "Toggle dark mode");
     await expect(page.locator("html")).toHaveClass(/dark/);
   });
 
@@ -129,7 +133,7 @@ test.describe("EPUB reader", () => {
   test("dark mode replaces the publisher's light code background", async ({ page }) => {
     await openEpub(page);
     const pre = (await bookFrameWith(page, "const lantern")).locator("pre");
-    await page.getByRole("button", { name: "Toggle dark mode" }).click();
+    await chooseFromMenu(page, "Toggle dark mode");
     // #241b13 — READING_COLORS.dark.codeBackground.
     await expect(pre).toHaveCSS("background-color", "rgb(36, 27, 19)");
   });
