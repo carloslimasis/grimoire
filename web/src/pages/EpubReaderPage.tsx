@@ -729,35 +729,126 @@ export default function EpubReaderPage() {
         ]}
       />
 
-      <div className="relative flex-1 overflow-hidden">
-        <div ref={containerRef} className="absolute inset-0" />
+      <div className="relative flex min-h-0 flex-1">
+        <div className="relative flex min-w-0 flex-1 flex-col">
+          <div className="relative flex-1 overflow-hidden">
+            <div ref={containerRef} className="absolute inset-0" />
 
-        {loadState === "loading" && (
-          <p
-            className="absolute inset-0 flex items-center justify-center text-[13px]"
-            style={{ color: pageColors.color }}
-          >
-            {t.reader.openingBook}
-          </p>
-        )}
-        {loadState === "error" && (
-          <div
-            role="alert"
-            className="absolute inset-0 flex flex-col items-center justify-center gap-3"
-            style={{ color: pageColors.color }}
-          >
-            <p className="text-[15px] font-medium">{t.reader.bookFailed}</p>
-            <p className="max-w-sm text-center text-[13px] opacity-75">{t.reader.bookFailedHint}</p>
-            <button
-              type="button"
-              onClick={() => navigate("/")}
-              className="text-[13px] font-medium text-arcane-500 hover:text-arcane-600 dark:text-arcane-300"
-            >
-              {t.common.backToShelf}
-            </button>
+            {loadState === "loading" && (
+              <p
+                className="absolute inset-0 flex items-center justify-center text-[13px]"
+                style={{ color: pageColors.color }}
+              >
+                {t.reader.openingBook}
+              </p>
+            )}
+            {loadState === "error" && (
+              <div
+                role="alert"
+                className="absolute inset-0 flex flex-col items-center justify-center gap-3"
+                style={{ color: pageColors.color }}
+              >
+                <p className="text-[15px] font-medium">{t.reader.bookFailed}</p>
+                <p className="max-w-sm text-center text-[13px] opacity-75">
+                  {t.reader.bookFailedHint}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => navigate("/")}
+                  className="text-[13px] font-medium text-arcane-500 hover:text-arcane-600 dark:text-arcane-300"
+                >
+                  {t.common.backToShelf}
+                </button>
+              </div>
+            )}
+
+            {tocOpen && (
+              <TocPanel
+                toc={toc}
+                currentHref={chapter?.href}
+                onSelect={(href) => {
+                  goTo(href);
+                  setTocOpen(false);
+                }}
+                onClose={closeToc}
+              />
+            )}
+
+            <FootnotePopup
+              ref={footnoteHostRef}
+              open={footnoteOpen}
+              height={footnoteHeight}
+              background={pageColors.background}
+              onClose={closeFootnote}
+            />
+            {image && <ImageLightbox src={image.src} alt={image.alt} onClose={closeImage} />}
+            {shortcutsOpen && <ShortcutsDialog onClose={closeShortcuts} />}
+            {finished.notice && (
+              <FinishedToast onUndo={finished.undo} onDismiss={finished.dismissNotice} />
+            )}
+            {annotationsOpen && (
+              <AnnotationsPanel
+                bookId={id}
+                saved={annotationsSaved}
+                annotations={annotations}
+                focusId={focusAnnotation}
+                onFocus={setFocusAnnotation}
+                onGo={goToAnnotation}
+                onUpdate={updateAnnotation}
+                onRemove={removeAnnotation}
+                onClose={closeAnnotations}
+              />
+            )}
+            {selectionMenu && annotationsAvailable && (
+              <SelectionMenu
+                x={selectionMenu.x}
+                y={selectionMenu.y}
+                onHighlight={(color) => highlightSelection(color, false)}
+                onNote={() => highlightSelection("yellow", true)}
+                onCopy={copySelection}
+              />
+            )}
+
+            <HistoryNav
+              back={historyNav.back}
+              forward={historyNav.forward}
+              onBack={goBack}
+              onForward={goForward}
+              hidden={hidden}
+            />
+
+            <PageEdges onPrev={goPrev} onNext={goNext} hidden={hidden} />
           </div>
-        )}
 
+          <footer
+            className={`${chrome} bottom-0 px-[7%] pb-2 ${
+              hidden ? "pointer-events-none translate-y-full opacity-0" : ""
+            }`}
+            style={surface}
+          >
+            <SeekBar
+              fraction={fraction}
+              marks={marks.length <= 80 ? marks.map((m) => m.fraction).filter((f) => f > 0) : []}
+              label={seekLabel}
+              onSeek={seek}
+              step={0.01}
+              ariaLabel={t.reader.progress}
+              track={pageColors.rule}
+              accent={pageColors.accent}
+            />
+            <div className="flex h-7 items-center justify-between gap-4 text-[12px] opacity-75">
+              <span className="truncate">{chapter?.label ?? ""}</span>
+              <span className="flex flex-none items-center gap-3 tabular-nums">
+                {timeLeft && (
+                  <span title={t.reader.leftInBook(formatMinutes(timeLeft.total, t.time))}>
+                    {t.reader.leftInChapter(formatMinutes(timeLeft.section, t.time))}
+                  </span>
+                )}
+                {percent !== null && <span>{percent}%</span>}
+              </span>
+            </div>
+          </footer>
+        </div>
         {settingsOpen && (
           <ReaderSettingsPanel
             typography={typography}
@@ -765,93 +856,7 @@ export default function EpubReaderPage() {
             onClose={closeSettings}
           />
         )}
-
-        {tocOpen && (
-          <TocPanel
-            toc={toc}
-            currentHref={chapter?.href}
-            onSelect={(href) => {
-              goTo(href);
-              setTocOpen(false);
-            }}
-            onClose={closeToc}
-          />
-        )}
-
-        <FootnotePopup
-          ref={footnoteHostRef}
-          open={footnoteOpen}
-          height={footnoteHeight}
-          background={pageColors.background}
-          onClose={closeFootnote}
-        />
-        {image && <ImageLightbox src={image.src} alt={image.alt} onClose={closeImage} />}
-        {shortcutsOpen && <ShortcutsDialog onClose={closeShortcuts} />}
-        {finished.notice && (
-          <FinishedToast onUndo={finished.undo} onDismiss={finished.dismissNotice} />
-        )}
-        {annotationsOpen && (
-          <AnnotationsPanel
-            bookId={id}
-            saved={annotationsSaved}
-            annotations={annotations}
-            focusId={focusAnnotation}
-            onFocus={setFocusAnnotation}
-            onGo={goToAnnotation}
-            onUpdate={updateAnnotation}
-            onRemove={removeAnnotation}
-            onClose={closeAnnotations}
-          />
-        )}
-        {selectionMenu && annotationsAvailable && (
-          <SelectionMenu
-            x={selectionMenu.x}
-            y={selectionMenu.y}
-            onHighlight={(color) => highlightSelection(color, false)}
-            onNote={() => highlightSelection("yellow", true)}
-            onCopy={copySelection}
-          />
-        )}
-
-        <HistoryNav
-          back={historyNav.back}
-          forward={historyNav.forward}
-          onBack={goBack}
-          onForward={goForward}
-          hidden={hidden}
-        />
-
-        <PageEdges onPrev={goPrev} onNext={goNext} hidden={hidden} />
       </div>
-
-      <footer
-        className={`${chrome} bottom-0 px-[7%] pb-2 ${
-          hidden ? "pointer-events-none translate-y-full opacity-0" : ""
-        }`}
-        style={surface}
-      >
-        <SeekBar
-          fraction={fraction}
-          marks={marks.length <= 80 ? marks.map((m) => m.fraction).filter((f) => f > 0) : []}
-          label={seekLabel}
-          onSeek={seek}
-          step={0.01}
-          ariaLabel={t.reader.progress}
-          track={pageColors.rule}
-          accent={pageColors.accent}
-        />
-        <div className="flex h-7 items-center justify-between gap-4 text-[12px] opacity-75">
-          <span className="truncate">{chapter?.label ?? ""}</span>
-          <span className="flex flex-none items-center gap-3 tabular-nums">
-            {timeLeft && (
-              <span title={t.reader.leftInBook(formatMinutes(timeLeft.total, t.time))}>
-                {t.reader.leftInChapter(formatMinutes(timeLeft.section, t.time))}
-              </span>
-            )}
-            {percent !== null && <span>{percent}%</span>}
-          </span>
-        </div>
-      </footer>
     </div>
   );
 }

@@ -105,6 +105,8 @@ const ptBR: Messages = {
     lessThanAMinute: "menos de um minuto",
   },
   settings: {
+    title: "Aparência",
+    restoreDefaults: "Restaurar padrão",
     pageColour: "Cor da página",
     font: "Fonte",
     textSize: "Tamanho do texto",

@@ -77,7 +77,6 @@ export default function ReaderHeader({
         {settings && (
           <button
             type="button"
-            data-settings-toggle
             onClick={settings.onToggle}
             aria-label={t.reader.settings}
             aria-expanded={settings.open}

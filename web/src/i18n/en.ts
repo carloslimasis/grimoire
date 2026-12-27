@@ -107,6 +107,8 @@ const en = {
     lessThanAMinute: "less than a minute",
   },
   settings: {
+    title: "Appearance",
+    restoreDefaults: "Restore defaults",
     pageColour: "Page colour",
     font: "Font",
     textSize: "Text size",

@@ -12,7 +12,7 @@ async function openEpub(page: import("@playwright/test").Page) {
 }
 
 function settingsPanel(page: import("@playwright/test").Page) {
-  return page.getByRole("dialog", { name: "Reading settings" });
+  return page.getByRole("complementary", { name: "Reading settings" });
 }
 
 test.describe("reading settings", () => {
@@ -73,6 +73,22 @@ test.describe("reading settings", () => {
       .toBe("scrolled");
     // "Pages per screen" only makes sense for pages.
     await expect(settingsPanel(page).getByText("One page")).not.toBeVisible();
+  });
+
+  test("the panel stands beside the text, which reflows and stays put", async ({ page }) => {
+    await openEpub(page);
+    const book = page.locator("foliate-view");
+    const before = await book.boundingBox();
+    await page.getByRole("button", { name: "Reading settings" }).click();
+    const panel = await settingsPanel(page).boundingBox();
+    await expect
+      .poll(async () => (await book.boundingBox())?.width)
+      .toBeCloseTo((before?.width ?? 0) - (panel?.width ?? 0), 0);
+    await bookFrameWith(page, "hidden passage");
+
+    // Still open after turning pages: it's for trying things out.
+    await page.getByRole("button", { name: "Next page" }).click();
+    await expect(settingsPanel(page)).toBeVisible();
   });
 
   test("Escape closes the panel", async ({ page }) => {
