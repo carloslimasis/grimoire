@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.14.0](https://github.com/carloslimasis/grimoire/compare/v0.13.0...v0.14.0) (2026-12-27)
+
+
+### Features
+
+* **reader:** appearance settings beside the text they change ([#107](https://github.com/carloslimasis/grimoire/issues/107)) ([44b2d83](https://github.com/carloslimasis/grimoire/commit/44b2d836b8e2a93cd47529d309465af46453aa25))
+* **reader:** the page is the interface while reading ([#106](https://github.com/carloslimasis/grimoire/issues/106)) ([b6b1b42](https://github.com/carloslimasis/grimoire/commit/b6b1b4265d9c9f1f23de86f601bb710b00a737f9))
+* **reader:** the Shelf leads with the book you're reading ([#108](https://github.com/carloslimasis/grimoire/issues/108)) ([e27c17d](https://github.com/carloslimasis/grimoire/commit/e27c17d953f8589427ddb9541001144b4432c5b8))
+
 ## [0.13.0](https://github.com/carloslimasis/grimoire/compare/v0.12.0...v0.13.0) (2026-12-20)
 
 
