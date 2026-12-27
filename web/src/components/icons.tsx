@@ -96,3 +96,33 @@ export function NotesIcon(props: SVGProps<SVGSVGElement>) {
     </Icon>
   );
 }
+
+export function CloseIcon(props: SVGProps<SVGSVGElement>) {
+  return (
+    <Icon {...props}>
+      <path d="M6 6l12 12M18 6 6 18" />
+    </Icon>
+  );
+}
+
+/** Lines of text, evenly spread, each running to its own `ends` (x, 4–20). */
+export function LinesIcon({ ends, ...props }: SVGProps<SVGSVGElement> & { ends: number[] }) {
+  const gap = 15 / (ends.length - 1);
+  return (
+    <Icon {...props}>
+      <path d={ends.map((x, i) => `M4 ${4.5 + i * gap}H${x}`).join("")} />
+    </Icon>
+  );
+}
+
+/** A page with its text column standing `inset` in from each edge. */
+export function MarginsIcon({ inset, ...props }: SVGProps<SVGSVGElement> & { inset: number }) {
+  return (
+    <Icon {...props}>
+      <rect x="3" y="4" width="18" height="16" rx="1.5" />
+      <path
+        d={`M${3 + inset} 8.5H${21 - inset}M${3 + inset} 12H${21 - inset}M${3 + inset} 15.5H${21 - inset}`}
+      />
+    </Icon>
+  );
+}

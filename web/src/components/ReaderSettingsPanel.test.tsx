@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_TYPOGRAPHY, MAX_FONT_SIZE } from "../lib/readerSettings";
 import type { Typography } from "../types";
@@ -55,13 +55,30 @@ describe("ReaderSettingsPanel", () => {
     expect(screen.queryByRole("radio", { name: "One page" })).toBeNull();
   });
 
-  it("closes on Escape and on a click outside, but not inside", () => {
+  it("sets the text size from the slider", () => {
+    const { onChange } = renderPanel();
+    fireEvent.change(screen.getByRole("slider", { name: "Text size" }), {
+      target: { value: "150" },
+    });
+    expect(onChange).toHaveBeenLastCalledWith({ font_size: 150 });
+  });
+
+  it("restores the defaults, once there is something to restore", () => {
+    renderPanel();
+    expect(screen.getByRole("button", { name: "Restore defaults" })).toBeDisabled();
+    cleanup();
+    const { onChange } = renderPanel({ font_size: 150, theme: "sepia" });
+    fireEvent.click(screen.getByRole("button", { name: "Restore defaults" }));
+    expect(onChange).toHaveBeenLastCalledWith(DEFAULT_TYPOGRAPHY);
+  });
+
+  it("closes on Escape and its button, and stays open on a click outside", () => {
     const { onClose } = renderPanel();
-    fireEvent.pointerDown(screen.getByRole("radio", { name: "Sans" }));
+    fireEvent.pointerDown(document.body);
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.keyDown(document, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
-    fireEvent.pointerDown(document.body);
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 });
